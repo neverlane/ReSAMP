@@ -481,12 +481,17 @@ rw::bool32 Initialise3D(void* param)
 
 void ValidateVersion()
 {
+#ifdef __APPLE__
+    strncpy(version_name, "macOS", sizeof(version_name) - 1);
+    version_name[sizeof(version_name) - 1] = '\0';
+    return;
+#endif
     char buffer[128];
     const char* pGta3 = "grandtheftauto3";
     s_native id = CFileMgr::OpenFile("models\\coll\\peds.col", "rb");
     int32 i = 0;
 
-    if (id != -1)
+    if (id)
     {
         CFileMgr::Seek(id, 100, 0);
 
@@ -506,6 +511,7 @@ void ValidateVersion()
             CFileMgr::CloseFile(id);
             return;
         }
+        CFileMgr::CloseFile(id);
     }
 
     LoadingScreen("Invalid version", NULL, NULL);
@@ -1657,18 +1663,30 @@ void CTimeCycle::Initialise(bool bPalFile)
     s_native fid;
     int16 i;
     int16 Weathers;
-    char* pLine;
+    const char* pLine;
 
     CFileMgr::SetDir("DATA");
     fid = CFileMgr::OpenFile(CModData::GetPath("DATA\\TIMECYC.DAT", "TIMECYC.DAT"), "rb");
     CFileMgr::SetDir("");
+    static constexpr char fallback[] =
+        "100 105 115 110 110 110 255 255 255 65 130 210 185 210 235 "
+        "255 250 220 255 240 200 1 1 1 80 60 60 1000 500 1 "
+        "210 220 230 180 190 205 40 95 130 160 0 0 0 0 0 0 0 0 128 220 0 1";
 
     for (i = 0; i < NUM_TIMECYCLE_WEATHERS; i++)
     {
         for (Weathers = 0; Weathers < NUM_TIMECYCLE_HOURS; Weathers++)
         {
-            for (pLine = CFileLoader::LoadLine(fid); pLine && (pLine[0] == '/' || pLine[0] == '\0'); pLine = CFileLoader::LoadLine(fid))
-                ;
+            pLine = nullptr;
+            if (fid)
+            {
+                do
+                {
+                    pLine = CFileLoader::LoadLine(fid);
+                } while (pLine && (pLine[0] == '/' || pLine[0] == '\0'));
+            }
+            if (!pLine)
+                pLine = fallback;
 
             // silentpatch: the pc file has no directional multiplier
             fDirLightMult = 1.0f;
@@ -1759,7 +1777,8 @@ void CTimeCycle::Initialise(bool bPalFile)
         }
     }
 
-    CFileMgr::CloseFile(fid);
+    if (fid)
+        CFileMgr::CloseFile(fid);
 
     // -3 * PI / 4 rounded to float
     m_vecDirnLightToSun.x = cos(-2.3561945f) * cos(PI / 4.0f);

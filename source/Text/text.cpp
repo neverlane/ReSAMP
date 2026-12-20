@@ -300,6 +300,11 @@ void CText::Load()
     }
 
     s_native FileId = CFileMgr::OpenFile(Filename, "rb");
+    if (!FileId)
+    {
+        CFileMgr::SetDir("");
+        return;
+    }
 
     CFileMgr::Read(FileId, (char*)&TempUInt16, sizeof(uint16));
     CFileMgr::Read(FileId, (char*)&TempUInt16, sizeof(uint16));

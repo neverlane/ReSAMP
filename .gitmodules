@@ -15,7 +15,7 @@
 	url = https://github.com/nothings/stb.git
 [submodule "third-party/librw"]
 	path = third-party/librw
-	url = https://github.com/1therealcloud/librw.git
+	url = https://github.com/neverlane/librw.git
 [submodule "third-party/librwgta"]
 	path = third-party/librwgta
 	url = https://github.com/aap/librwgta.git

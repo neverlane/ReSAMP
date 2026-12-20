@@ -8,7 +8,10 @@ class CTempColModels
 {
 public:
     static CColModel ms_colModelBBox;
-    alignas(4) static CColModel ms_colModelCutObj[NUM_CUTOBJ_COLMODELS];
+#ifdef _WIN32
+    alignas(4)
+#endif
+    static CColModel ms_colModelCutObj[NUM_CUTOBJ_COLMODELS];
     static CColModel ms_colModelPed1;
     static CColModel ms_colModelPed2;
     static CColModel ms_colModelDoor1;

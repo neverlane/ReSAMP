@@ -6,8 +6,14 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <libgen.h>
+#endif
+
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 // GetTickCount counts from boot, sdl from its start; an hour on top keeps tests like `now - last > n`
 // against a zero-initialised last true from the start, as they are with the system's uptime
@@ -57,6 +63,17 @@ bool MakeDirectory(const char* path)
 
 bool GetWorkingDirectory(char* buffer, size_t size)
 {
+#ifdef __APPLE__
+    uint32_t length = 0;
+    _NSGetExecutablePath(NULL, &length);
+    std::string executable(length, '\0');
+    if (_NSGetExecutablePath(executable.data(), &length) == 0)
+    {
+        char* directory = dirname(executable.data());
+        if (directory && SDL_strlcpy(buffer, directory, size) < size)
+            return true;
+    }
+#endif
     char* current = SDL_GetCurrentDirectory();
     bool result = false;
     if (current)

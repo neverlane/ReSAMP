@@ -640,6 +640,17 @@ void ProcessEvents()
     }
     s_inPump = FALSE;
 
+#if defined(__APPLE__)
+    if (bRWInitialised && gWindow && !gToggling && !gInSizeMove &&
+        !(SDL_GetWindowFlags(gWindow) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)))
+    {
+        int width, height;
+        if (SDL_GetWindowSizeInPixels(gWindow, &width, &height) && width > 0 && height > 0 &&
+            (width != RsGlobal.screenWidth || height != RsGlobal.screenHeight))
+            WindowSized(width, height);
+    }
+#endif
+
     // its key, esc or its window's close button
     if (CImGuiMenu::IsOpen() != s_menuWasOpen)
         MenuToggled();

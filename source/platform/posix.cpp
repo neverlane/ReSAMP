@@ -19,6 +19,15 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
+static uint64_t StatWriteTime(const struct stat& info)
+{
+#ifdef __APPLE__
+    return (uint64_t)info.st_mtimespec.tv_sec * 1000000000 + (uint64_t)info.st_mtimespec.tv_nsec;
+#else
+    return (uint64_t)info.st_mtim.tv_sec * 1000000000 + (uint64_t)info.st_mtim.tv_nsec;
+#endif
+}
+
 uint32_t GetWheelScrollLines()
 {
     return 3;
@@ -326,7 +335,7 @@ bool ReadDirectory(Directory* directory, DirectoryEntry* entry)
     bool bFound = stat(full, &info) == 0;
     entry->isDirectory = bFound && S_ISDIR(info.st_mode);
     entry->size = bFound && !entry->isDirectory ? (uint64_t)info.st_size : 0;
-    entry->writeTime = bFound ? (uint64_t)info.st_mtim.tv_sec * 1000000000 + (uint64_t)info.st_mtim.tv_nsec : 0;
+    entry->writeTime = bFound ? StatWriteTime(info) : 0;
     return true;
 }
 
@@ -352,7 +361,7 @@ bool GetFileInfo(const char* path, uint64_t* size, uint64_t* writeTime)
     if (stat(ResolveGamePath(path, resolved, sizeof(resolved)), &info) != 0)
         return false;
     *size = S_ISDIR(info.st_mode) ? 0 : (uint64_t)info.st_size;
-    *writeTime = (uint64_t)info.st_mtim.tv_sec * 1000000000 + (uint64_t)info.st_mtim.tv_nsec;
+    *writeTime = StatWriteTime(info);
     return true;
 }
 

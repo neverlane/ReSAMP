@@ -615,9 +615,11 @@ void CRunningScript::ReadTextLabelFromScript(char* pStringToFill, uint8 MaxStrin
             LengthOfString = CTheScripts::ReadInt8FromScript(PCPointer);
             for (CharLoop = 0; CharLoop < LengthOfString; CharLoop++)
             {
-                pStringToFill[CharLoop] = CTheScripts::ReadInt8FromScript(PCPointer);
+                int8 character = CTheScripts::ReadInt8FromScript(PCPointer);
+                if (CharLoop < MaxStringLength)
+                    pStringToFill[CharLoop] = character;
             }
-            for (CharLoop = LengthOfString; CharLoop < MaxStringLength; CharLoop++)
+            for (CharLoop = LengthOfString < MaxStringLength ? LengthOfString : MaxStringLength; CharLoop < MaxStringLength; CharLoop++)
             {
                 pStringToFill[CharLoop] = 0;
             }
