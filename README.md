@@ -66,6 +66,17 @@ cmake --preset windows-x64          # or windows-x86, linux
 cmake --build build/cmake/windows-x64 --config Release
 ```
 
+on apple silicon, build the gl3 renderer with:
+
+```sh
+brew install cmake ninja pkgconf sdl3 freetype fontconfig libvorbis
+git clone --branch macos-arm-support https://github.com/neverlane/ReSAMP
+cd ReSAMP
+git submodule update --init --depth 1
+cmake -S . -B build/cmake/macos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_ARCHITECTURES=arm64 -DGTA_RENDERER=GL3
+cmake --build build/cmake/macos-arm64 --target gta_sa
+```
+
 `-DGTA_RENDERER=VULKAN` picks Vulkan (the default is `GL3`). The executable goes to
 `build/binaries/<arch>[-vulkan]/<config>/`. `GTA_GAME_DIR` and `GTA_DEBUG_ARGS` set the debugger's working folder and
 command line; `-DGTA_TRACY=ON` builds with the Tracy profiler.
