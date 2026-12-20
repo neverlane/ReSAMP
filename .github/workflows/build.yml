@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [master]
+    branches: [master, macos-arm-support]
   pull_request:
   workflow_dispatch:
 
@@ -171,6 +171,35 @@ jobs:
             build/binaries/${{ matrix.out }}/RelWithDebInfo/gta_sa
             build/binaries/${{ matrix.out }}/RelWithDebInfo/gta_sa.debug
             build/binaries/${{ matrix.out }}/RelWithDebInfo/samp
+
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: dependencies
+        run: brew install ninja pkgconf sdl3 freetype fontconfig libvorbis
+      - name: submodules
+        run: |
+          git submodule update --init --depth 1
+          git -C third-party/librw submodule update --init --depth 1
+
+      - name: configure
+        run: >
+          cmake -S . -B build/ci -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_OSX_ARCHITECTURES=arm64
+          -DGTA_RENDERER=GL3 -DLIBRW_METAL_TEST=ON
+
+      - name: build
+        run: |
+          cmake --build build/ci --target gta_sa rw_metal_test
+          lipo -verify_arch arm64 build/binaries/x64/RelWithDebInfo/gta_sa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RelWithDebInfo-macOS-ARM64-GL3
+          path: build/binaries/x64/RelWithDebInfo/gta_sa
 
   # every master build that passes replaces the nightly release
   nightly:
