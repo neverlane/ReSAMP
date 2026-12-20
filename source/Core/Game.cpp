@@ -479,51 +479,44 @@ rw::bool32 Initialise3D(void* param)
     return FALSE;
 }
 
-void ValidateVersion()
+static bool ValidateVersion()
 {
-#ifdef __APPLE__
-    strncpy(version_name, "macOS", sizeof(version_name) - 1);
-    version_name[sizeof(version_name) - 1] = '\0';
-    return;
-#endif
-    char buffer[128];
-    const char* pGta3 = "grandtheftauto3";
+    static constexpr char prefix[] = "grandtheftauto3";
+    constexpr int32 prefixLength = sizeof(prefix) - 1;
+    char buffer[prefixLength + sizeof(version_name)];
     s_native id = CFileMgr::OpenFile("models\\coll\\peds.col", "rb");
-    int32 i = 0;
+    if (!id)
+        return false;
 
-    if (id)
+    size_t length = 0;
+    while (length < sizeof(buffer))
     {
-        CFileMgr::Seek(id, 100, 0);
-
-        while (i < 128)
+        if (CFileMgr::Seek(id, (length + 1) * 100, SEEK_SET) || CFileMgr::Read(id, &buffer[length], 1) != 1)
+            break;
+        buffer[length] -= 23;
+        if (buffer[length] == '\0')
         {
-            CFileMgr::Read(id, &buffer[i], 1);
-            buffer[i] -= 23;
-            if (buffer[i] == 0)
+            if (length <= prefixLength || memcmp(buffer, prefix, prefixLength) != 0)
                 break;
-            i++;
-            CFileMgr::Seek(id, 99, 1);
-        }
-
-        if (strncmp(buffer, pGta3, 15) == 0)
-        {
-            strncpy(version_name, &buffer[15], 64);
+            memcpy(version_name, buffer + prefixLength, length - prefixLength + 1);
             CFileMgr::CloseFile(id);
-            return;
+            return true;
         }
-        CFileMgr::CloseFile(id);
+        length++;
     }
-
-    LoadingScreen("Invalid version", NULL, NULL);
-    while (true)
-        ;
+    CFileMgr::CloseFile(id);
+    return false;
 }
 
 bool CGame::InitialiseRenderWare()
 {
     rw::BBox bbox;
 
-    ValidateVersion();
+    if (!ValidateVersion())
+    {
+        LoadingScreen("Invalid version", NULL, NULL);
+        return false;
+    }
     CTxdStore::Initialise();
     CVisibilityPlugins::Initialise();
 
