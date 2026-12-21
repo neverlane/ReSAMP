@@ -591,6 +591,9 @@ static int GameMain(void* instance)
 #endif
     if (!RsEventHandler(rsRWINITIALIZE, PSGLOBAL(m_field0)))
     {
+        // the render backend's threads and its surface go before the window they use, a thread
+        // left joinable terminates the process in its destructor at exit
+        RsRwTerminate();
         SDL_DestroyWindow(gWindow);
         gWindow = NULL;
         RsEventHandler(rsTERMINATE, NULL);

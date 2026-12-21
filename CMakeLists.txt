@@ -12,7 +12,8 @@ else()
 endif()
 
 if(APPLE)
-	set(GTA_RENDERER METAL CACHE STRING "librw's backend: GL3, VULKAN or METAL")
+	# moltenvk; gl3 is apple's opengl, with angle's in angle/ when they are there
+	set(GTA_RENDERER VULKAN CACHE STRING "librw's backend: GL3, VULKAN or METAL")
 else()
 	set(GTA_RENDERER GL3 CACHE STRING "librw's backend: GL3, VULKAN or METAL")
 endif()

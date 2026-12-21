@@ -21,6 +21,10 @@
 #endif
 #endif
 
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+
 namespace
 {
 using Days = std::chrono::duration<int32, std::ratio<86400>>;
@@ -52,6 +56,13 @@ static int32 GetBuildNumber()
 static void GetCpuName(char* name, size_t size)
 {
     snprintf(name, size, "unknown");
+#if defined(__APPLE__)
+    // the arm64 ones have no cpuid, the kernel knows the name for all of them
+    size_t len = size;
+    if (sysctlbyname("machdep.cpu.brand_string", name, &len, NULL, 0) == 0 && len > 1)
+        return;
+    snprintf(name, size, "unknown");
+#endif
 #ifdef HAVE_CPUID
     uint32 regs[13] = {};
 #ifdef _MSC_VER
@@ -85,6 +96,8 @@ void LogStartup(int argc, char** argv)
 #endif
 #ifdef _WIN32
     const char* system = "Windows";
+#elif defined(__APPLE__)
+    const char* system = "macOS";
 #else
     const char* system = "Linux";
 #endif
