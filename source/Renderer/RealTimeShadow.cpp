@@ -433,6 +433,7 @@ rw::Texture* CShadowCamera::GetRwRenderTexture()
     return m_pShadowTexture;
 }
 
+#if defined(RW_GL3) || defined(RW_VULKAN)
 #ifdef RW_VULKAN
 // built from librw's im2d.vert and vk/shadowblur.frag by vk/gen.py
 #include "vk/spv/im2d_vert.spv.inc"
@@ -462,6 +463,7 @@ static rwshadow::Shader* GetShadowFilterShader()
     }
     return s_pShader;
 }
+#endif
 
 // no half texel offset, gl doesn't need d3d9's
 const float TEXELOFFSET = 0.0f;
@@ -584,6 +586,7 @@ rw::Raster* CShadowCamera::RasterGradient(rw::Raster* pSourceRaster)
     return shadowRaster;
 }
 
+#if defined(RW_GL3) || defined(RW_VULKAN)
 // optimisation: the inversion, resample, blur passes and gradient in one pass, see shadowblur.frag. a raster of the
 // size the shadow camera's is resampled from, into this camera's
 rw::Raster* CShadowCamera::RasterFilter(rw::Raster* pSourceRaster, rw::Texture* pGradientTexture)
@@ -616,6 +619,7 @@ rw::Raster* CShadowCamera::RasterFilter(rw::Raster* pSourceRaster, rw::Texture* 
 
     return destRaster;
 }
+#endif
 
 // not android's four quads with no camera update, which fault here as nothing's being rendered to
 rw::Raster* CShadowCamera::DrawOutlineBorder(const rw::RGBA& color)
@@ -815,7 +819,11 @@ CShadowCamera* CRealTimeShadow::GetShadowCamera()
 rw::Texture* CRealTimeShadow::Update()
 {
     // the filter's the passes CRealTimeShadowManager::Init creates every shadow with
+#if defined(RW_GL3) || defined(RW_VULKAN)
     const bool bFilter = m_bAAResample && m_nNumBlurPass == REALTIME_SHADOW_BLUR_PASSES && m_bGradientDistDisappear && GetShadowFilterShader();
+#else
+    const bool bFilter = false;
+#endif
     // optimisation: the filter's texture at 250 fps at most, a pose moves no further in between. it's in the camera's
     // space, which follows the object
     const uint32 now = CTimer::m_snTimeInMillisecondsNonClipped;
@@ -859,11 +867,13 @@ rw::Texture* CRealTimeShadow::Update()
 
     rw::Raster* shadowRaster = m_ShadowCamera.GetRwRenderRaster();
 
+#if defined(RW_GL3) || defined(RW_VULKAN)
     if (bFilter)
     {
         m_ResampleCamera.RasterFilter(shadowRaster, g_realTimeShadowMan.m_IPCameraGradient.GetRwRenderTexture());
         return GetShadowRwTexture();
     }
+#endif
 
     if (m_bAAResample)
         shadowRaster = m_ResampleCamera.RasterResample(shadowRaster);

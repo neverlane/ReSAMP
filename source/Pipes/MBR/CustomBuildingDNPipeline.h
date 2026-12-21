@@ -34,7 +34,9 @@ private:
     static rw::Stream* pluginExtraVertColourStreamReadCB(rw::Stream* pStream, int32 len, void* pData, int32 offset, int32 size);
     static rw::Stream* pluginExtraVertColourStreamWriteCB(rw::Stream* pStream, int32 len, void* pData, int32 offset, int32 size);
     static int32 pluginExtraVertColourStreamGetSizeCB(void* pData, int32 offset, int32 size);
+#ifndef RW_METAL
     static void CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header);
+#endif
     static rwpipe::ObjPipeline* CreateCustomObjPipe();
 
 public:

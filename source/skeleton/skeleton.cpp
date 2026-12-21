@@ -371,7 +371,7 @@ static void* RwFileOpen(const char* path, const char* mode)
 
 rw::bool32 RsRwInitialize(void* displayID)
 {
-    rw::EngineOpenParams openParams;
+    rw::EngineOpenParams openParams{};
 
     // librw has no resource arena, the original asked for 4 mb
     if (!rw::Engine::init(psGetMemoryFunctions()))
@@ -387,8 +387,7 @@ rw::bool32 RsRwInitialize(void* displayID)
     if (RsEventHandler(rsINPUTDEVICEATTACH, NULL) == rsEVENTERROR)
         return FALSE;
 
-    // the platform's sdl window in place of the win32 handle (displayID), librw's gl3 device makes its
-    // context in it and leaves its size and fullscreen to the platform
+    // The platform owns the SDL window, its size and fullscreen state.
     static SDL_Window* window;
     window = gWindow;
     openParams.window = &window;

@@ -90,6 +90,8 @@ void LogStartup(int argc, char** argv)
 #endif
 #ifdef RW_VULKAN
     const char* renderer = "Vulkan";
+#elif defined(RW_METAL)
+    const char* renderer = "Metal";
 #else
     const char* renderer = "OpenGL";
 #endif
@@ -128,7 +130,7 @@ void LogRenderDevice()
     // vulkan.h's VK_API_VERSION_ packing, the header isn't in the game's
     CConsole::Print("* driver: %s, vulkan %u.%u.%u", info.driver, (info.apiVersion >> 22) & 0x7F, (info.apiVersion >> 12) & 0x3FF, info.apiVersion & 0xFFF);
     CConsole::Print("* video memory: %u mb", (uint32)(info.memory / (1024 * 1024)));
-#else
+#elif defined(RW_GL3)
     rw::gl3::DeviceInfo info;
     rw::gl3::getDeviceInfo(&info);
     CConsole::Print("* GPU: %s (%s)", info.name ? info.name : "unknown", info.vendor ? info.vendor : "unknown");

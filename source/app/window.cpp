@@ -41,7 +41,7 @@ static rw::bool32 multiMonitor;
 
 rw::bool32 bMultipleMonitors;
 
-// the sdl window librw's gl3 device draws into; PSGLOBAL(m_field0) keeps its win32 handle
+// the sdl window librw's device draws into; PSGLOBAL(m_field0) keeps its win32 handle
 SDL_Window* gWindow;
 
 CGamma GammaTable;
@@ -61,6 +61,8 @@ void* InitInstance(void* instance)
 #ifdef RW_VULKAN
     // librw's vulkan device makes its own d24s8 attachment
     SDL_WindowFlags api = SDL_WINDOW_VULKAN;
+#elif defined(RW_METAL)
+    SDL_WindowFlags api = SDL_WINDOW_METAL;
 #else
     // the d3d9 device's d24s8 depth and stencil, sdl's default has no stencil and may be 16-bit depth
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);

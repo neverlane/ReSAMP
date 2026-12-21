@@ -3,7 +3,9 @@
 #include "../../Core/dma.h"
 
 // the librw backend the custom pipelines are built on
-#ifdef RW_VULKAN
+#if defined(RW_METAL)
+namespace rwpipe = rw;
+#elif defined(RW_VULKAN)
 #include <src/vk/rwvkpipe.h>
 namespace rwpipe = rw::vk;
 #else
@@ -83,9 +85,11 @@ void CustomPipeClose();
 // the world space direction of the car pipeline's specular light (CClouds::RenderHorizon)
 void CustomPipeSetSpecularLight(const rw::V3d& dir);
 // a mesh's passes, filled in by each pipeline. The colour lighting uses can be changed through pColour
+#ifndef RW_METAL
 typedef void (*CustomPipeMeshParamsCB)(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour);
 // renders the atomic's meshes with the shared shader
 void CustomPipeRender(rw::Atomic* pAtomic, rwpipe::InstanceDataHeader* pHeader, CustomPipeMeshParamsCB getParams);
+#endif
 
 // which of the atomics' meshes CustomPipeRender draws, the blended ones can wait for all that's solid
 enum ePipeMeshes
@@ -102,7 +106,9 @@ bool CustomPipeSkippedAlpha();
 void CustomPipeBatchBegin();
 void CustomPipeBatchEnd();
 // the getParams a pipeline's atomics are batched with, the buildings' register theirs
+#ifndef RW_METAL
 void CustomPipeSetBatchParams(uint32 pipeId, CustomPipeMeshParamsCB getParams);
+#endif
 // the gpu culled draws (CGpuScene): whether they're on this frame, once before the scan
 bool CustomPipeSceneBegin();
 // an atomic's model as BatchAtomic batches it whole, -1 if it can't be
@@ -110,7 +116,13 @@ int32 CustomPipeSceneModel(rw::Atomic* pAtomic);
 // the frame's culled draws of a group in the current pass
 void CustomPipeSceneDraw(int32 group);
 // a librw object pipeline with the default instancing and the render callback
+#ifdef RW_METAL
+rw::ObjPipeline* CustomPipeCreate(uint32 pipeId);
+void CustomPipeRenderBuilding(rw::ObjPipeline*, rw::Atomic* atomic);
+void CustomPipeRenderLit(rw::Atomic* atomic, rw::metal::EnvironmentCallback environment);
+#else
 rwpipe::ObjPipeline* CustomPipeCreate(uint32 pipeId, void (*renderCB)(rw::Atomic*, rwpipe::InstanceDataHeader*));
+#endif
 // moves the wind's noise along with the weather's wind, once a frame
 void CustomPipeUpdateWind();
 // the curved triangles of the tessellation setting near the main camera, the cars' and the peds', once a frame

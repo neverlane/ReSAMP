@@ -150,7 +150,9 @@ private:
     static void SetCustomEnvMapPipeMaterialDataDefaults(CustomEnvMapPipeMaterialData* pData);
     static rw::Material* CustomPipeMaterialSetup(rw::Material* pMaterial, void* __unused__);
     static rwpipe::ObjPipeline* CreateCustomObjPipe();
+#ifndef RW_METAL
     static void CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header);
+#endif
 
 public:
     CCustomCarEnvMapPipeline();

@@ -1427,7 +1427,7 @@ static void UpdateDebugRates()
     rw::vk::getFrameStats(&frameStats);
     sum.wait += frameStats.waitTime;
     sum.gpu += frameStats.gpuTime;
-#else
+#elif !defined(RW_METAL)
     sum.gpu += (std::max)(rw::gl3::getGpuTime(), 0.0f);
 #endif
     s_debugRates.numFrames++;
@@ -1517,6 +1517,8 @@ static void DrawDebug(float k)
     float cpu = times.update + times.scene + times.ui + times.net + times.present - times.wait;
 #ifdef RW_VULKAN
     snprintf(lines[numLines++], sizeof(lines[0]), "cpu: %s ms, gpu: %s ms", FormatFloat(a, sizeof(a), cpu), FormatFloat(b, sizeof(b), times.gpu));
+#elif defined(RW_METAL)
+    snprintf(lines[numLines++], sizeof(lines[0]), "cpu: %s ms", FormatFloat(a, sizeof(a), cpu));
 #else
     // no timer queries on gles and below gl 3.3
     if (rw::gl3::getGpuTime() >= 0.0f)
@@ -1532,6 +1534,8 @@ static void DrawDebug(float k)
     rw::vk::FrameStats frameStats;
     rw::vk::getFrameStats(&frameStats);
     snprintf(lines[numLines++], sizeof(lines[0]), "draws: %u, pipeline: %u", frameStats.numDraws, frameStats.numPipelineBinds);
+#elif defined(RW_METAL)
+    snprintf(lines[numLines++], sizeof(lines[0]), "ram: %d/%d mb", ram, SDL_GetSystemRAM());
 #else
     rw::uint64 vramTotal, vramAvailable;
     if (!rw::gl3::getVideoMemory(&vramTotal, &vramAvailable))

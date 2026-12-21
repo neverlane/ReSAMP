@@ -369,6 +369,7 @@ void CClouds::SetUpOneSkyPoly(CVector Coors1, CVector Coors2, CVector Coors3, CV
 }
 
 // the sky gradient is dithered (as skygrad), the 8-bit gradients between close colours band
+#if defined(RW_GL3) || defined(RW_VULKAN)
 #ifdef RW_VULKAN
 // built from vk/sky.frag and librw's im3d.vert by vk/gen.py
 #include "vk/spv/im3d_vert.spv.inc"
@@ -477,6 +478,7 @@ static rwsky::Shader* SetUpSkyAtmosphere(int32 nVertices)
     }
     return pShader;
 }
+#endif
 
 // as skygrad, wide enough for the fov and aspect ratio (and the camera's roll), never narrower than the original's 1.4
 static float GetSkyPolysWidth()
@@ -545,7 +547,9 @@ void CClouds::RenderSkyPolys()
                     InterpolatedGreyColour.blue);
 
     CRenderZone zone("RenderSkyPolys");
+#if defined(RW_GL3) || defined(RW_VULKAN)
     rwsky::im3dOverrideShader = SetUpSkyAtmosphere(TempBufferVerticesStored);
+#endif
 #ifdef RW_VULKAN
     // optimisation: the gradient and the glow are smooth, shaded 2x2 pixels at a time
     rw::vk::setCoarseShading(TRUE);
@@ -554,7 +558,9 @@ void CClouds::RenderSkyPolys()
 #ifdef RW_VULKAN
     rw::vk::setCoarseShading(FALSE);
 #endif
+#if defined(RW_GL3) || defined(RW_VULKAN)
     rwsky::im3dOverrideShader = NULL;
+#endif
 }
 
 void CClouds::RenderBottomFromHeight()

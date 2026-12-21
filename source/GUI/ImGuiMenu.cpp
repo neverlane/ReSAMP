@@ -9,6 +9,8 @@
 #include <imgui_impl_sdl3.h>
 #ifdef RW_VULKAN
 #include <imgui_impl_vulkan.h>
+#elif defined(RW_METAL)
+#include <src/metal/overlay.h>
 #else
 #include <imgui_impl_opengl3.h>
 #endif
@@ -438,12 +440,44 @@ static void DrawOverlay(VkCommandBuffer cmd)
     UpdateTextures(pData);
     ImGui_ImplVulkan_RenderDrawData(pData, cmd);
 }
+#elif defined(RW_METAL)
+namespace ImGuiMenuMetal
+{
+bool Init(void* device);
+void Shutdown();
+void Render(void* commandBuffer, void* encoder, void* pass);
+}
+
+static bool InitRenderer()
+{
+    return ImGuiMenuMetal::Init(rw::metal::getDevice());
+}
+
+static void ShutdownRenderer()
+{
+    ImGuiMenuMetal::Shutdown();
+}
+
+static void DrawOverlay(void* commandBuffer, void* encoder, void* pass)
+{
+    if (!s_bFrameReady)
+        return;
+    s_bFrameReady = false;
+
+    ZoneScopedN("ImGuiMenu render");
+    ImGuiMenuMetal::Render(commandBuffer, encoder, pass);
+}
 #else
 static bool InitRenderer()
 {
-    // its gl loader is the desktop one
     if (rw::gl3::gl3Caps.gles)
+    {
+#if defined(__APPLE__)
+        return rw::gl3::gl3Caps.glversion >= 30 && ImGui_ImplOpenGL3_Init("#version 300 es");
+#else
         return false;
+#endif
+    }
     return ImGui_ImplOpenGL3_Init(rw::gl3::gl3Caps.glversion >= 32 ? "#version 150" : "#version 130");
 }
 
@@ -479,6 +513,8 @@ void CImGuiMenu::Init(SDL_Window* pWindow)
 
 #ifdef RW_VULKAN
     bool bPlatform = ImGui_ImplSDL3_InitForVulkan(pWindow);
+#elif defined(RW_METAL)
+    bool bPlatform = ImGui_ImplSDL3_InitForMetal(pWindow);
 #else
     bool bPlatform = ImGui_ImplSDL3_InitForOpenGL(pWindow, SDL_GL_GetCurrentContext());
 #endif
@@ -500,6 +536,8 @@ void CImGuiMenu::Init(SDL_Window* pWindow)
 #ifdef RW_VULKAN
     rw::vk::setOverlayCallback(DrawOverlay);
     rw::vk::setOverlayPrepareCallback(PrepareOverlay);
+#elif defined(RW_METAL)
+    rw::metal::setOverlayCallback(DrawOverlay);
 #else
     rw::gl3::setOverlayCallback(DrawOverlay);
 #endif
@@ -515,6 +553,8 @@ void CImGuiMenu::Shutdown()
 #ifdef RW_VULKAN
     rw::vk::setOverlayCallback(NULL);
     rw::vk::setOverlayPrepareCallback(NULL);
+#elif defined(RW_METAL)
+    rw::metal::setOverlayCallback(NULL);
 #else
     rw::gl3::setOverlayCallback(NULL);
 #endif
@@ -524,6 +564,7 @@ void CImGuiMenu::Shutdown()
     s_bInitialised = false;
     s_bOpen = false;
     s_bFrameReady = false;
+    s_bOverlayDrawn = false;
     CConsole::SetOpen(false);
 }
 
@@ -778,7 +819,7 @@ void CImGuiMenu::Frame()
 
 #ifdef RW_VULKAN
     ImGui_ImplVulkan_NewFrame();
-#else
+#elif !defined(RW_METAL) // Metal needs the render pass in DrawOverlay
     ImGui_ImplOpenGL3_NewFrame();
 #endif
     // the fps counter alone leaves the cursor to the game

@@ -1112,6 +1112,7 @@ void CWaterLevel::RenderDetailedSeaBedSegment(int32 BlockX, int32 BlockY, float 
 // texture shifts and water colour
 
 // the water is drawn with skygfx extended's stochastic sampling, so its texture doesn't tile in squares
+#if defined(RW_GL3) || defined(RW_VULKAN)
 #ifdef RW_VULKAN
 // built from librw's im3d.vert and ../Renderer/vk/water.frag by ../Renderer/vk/gen.py
 #include "../Renderer/vk/spv/im3d_vert.spv.inc"
@@ -1176,6 +1177,7 @@ static bool CanTraceWaterReflections()
 {
     return CustomPipeCanTraceReflections() && !CMirrors::bRenderingReflection && CWeather::UnderWaterness <= 0.0f && GetWaterRtShader();
 }
+#endif
 
 // the vertices from nFirst on are of WaterLayer: water.vert takes it from their normals' x, 1 for the second layer, which
 // the reflections go on as it's drawn over the main one
@@ -1347,8 +1349,10 @@ void CWaterLevel::RenderWater()
     rw::SetRenderState(rw::FOGENABLE, TRUE);
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDSRCALPHA);
     rw::SetRenderState(rw::DESTBLEND, rw::BLENDINVSRCALPHA);
+#if defined(RW_GL3) || defined(RW_VULKAN)
     s_bWaterRtReflections = bAnyWater && CanTraceWaterReflections();
     rwwater::im3dOverrideShader = s_bWaterRtReflections ? GetWaterRtShader() : GetWaterShader();
+#endif
 
     for (int32 Poly = 0; Poly < m_nNumOfWaterTriangles; Poly++)
     {
@@ -1393,8 +1397,10 @@ void CWaterLevel::RenderWater()
     }
 
     RenderAndEmptyRenderBuffer();
+#if defined(RW_GL3) || defined(RW_VULKAN)
     rwwater::im3dOverrideShader = NULL;
     s_bWaterRtReflections = false;
+#endif
 
     if (bRtShadows)
     {

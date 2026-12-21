@@ -226,6 +226,12 @@ static bool CalculateEnvMapTransScale(rw::Atomic* pAtomic, CustomEnvMapPipeMater
 }
 
 // the passes of a mesh: an env map on the camera space normal (1) or on the second uv set (2), and the specular light
+void CCustomCarEnvMapPipeline::SetDirtLevel(uint32 dirtLevel)
+{
+    s_nDirtLevel = dirtLevel;
+}
+
+#ifndef RW_METAL
 static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
     float fLightingMult = CCustomCarEnvMapPipeline::GetEnvMapLightingMult() * 1.85f;
@@ -363,20 +369,44 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
     }
 }
 
-void CCustomCarEnvMapPipeline::SetDirtLevel(uint32 dirtLevel)
-{
-    s_nDirtLevel = dirtLevel;
-}
-
 void CCustomCarEnvMapPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header)
 {
     ZoneScopedN("CarEnvMapRender");
     CustomPipeRender(atomic, header, CarPipeMeshParams);
 }
 
+#endif
+
 rwpipe::ObjPipeline* CCustomCarEnvMapPipeline::CreateCustomObjPipe()
 {
+#ifdef RW_METAL
+    auto* pipe = CustomPipeCreate(CUSTOM_CAR_ENVMAP_PIPE_ID);
+    if (!pipe)
+        return nullptr;
+    pipe->impl.render = [](rw::ObjPipeline*, rw::Atomic* atomic) {
+        CustomPipeRenderLit(atomic, [](rw::Atomic* object, rw::Material* material) -> rw::metal::Environment {
+            if (CVisibilityPlugins::GetAtomicId(object) & (VEHICLE_ATOMIC_PIPE_NO_EXTRA_PASSES_LOD | VEHICLE_ATOMIC_PIPE_NO_EXTRA_PASSES))
+                return {};
+            const uint32 mask = CARFX_GET_PASS_CFG(material);
+            auto* data = ENVMAPPIPEDATAPTR(material);
+            if (!(mask & (CARFX_ENVMAP1_PASS_BIT | CARFX_ENVMAP2_PASS_BIT)) || !data || !data->pEnvTexture)
+                return {};
+            rw::V2d offset{};
+            const float light = GetEnvMapLightingMult() * 1.85f;
+            if (mask & CARFX_ENVMAP2_PASS_BIT) {
+                if (auto* state = AllocEnvMapPipeAtomicData(object))
+                    CalculateEnvMapTransScale(object, data, state, &offset);
+                return {data->pEnvTexture->raster, 1, 1, offset.x, offset.y, fminf(1.f, light * (24.f / 255.f)), true};
+            }
+            D3D9GetTransScaleVector(data, object, &offset);
+            float strength = data->GetfShininess() * light * ENVMAP_SHININESS_SCALE / 255.f;
+            return {data->pEnvTexture->raster, data->GetfEnvScaleX(), data->GetfEnvScaleY(), offset.x, offset.y, fminf(1.f, strength), false};
+        });
+    };
+    return pipe;
+#else
     return CustomPipeCreate(CUSTOM_CAR_ENVMAP_PIPE_ID, CustomPipeRenderCB);
+#endif
 }
 
 rw::bool32 CCustomCarEnvMapPipeline::CreatePipe()

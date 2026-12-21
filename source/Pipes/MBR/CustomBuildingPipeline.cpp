@@ -64,6 +64,7 @@ rw::Atomic* CCustomBuildingPipeline::CustomPipeAtomicSetup(rw::Atomic* pAtomic)
 }
 
 // the env map pass: the camera space normal map, times the shininess, added
+#ifndef RW_METAL
 static void BuildingPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
     rw::Material* material = pInst->material;
@@ -90,10 +91,19 @@ void CCustomBuildingPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::Ins
     CustomPipeRender(atomic, header, BuildingPipeMeshParams);
 }
 
+#endif
+
 rwpipe::ObjPipeline* CCustomBuildingPipeline::CreateCustomObjPipe()
 {
+#ifdef RW_METAL
+    auto* pipe = CustomPipeCreate(CUSTOM_BUILDING_PIPE_ID);
+    if (pipe)
+        pipe->impl.render = CustomPipeRenderBuilding;
+    return pipe;
+#else
     CustomPipeSetBatchParams(CUSTOM_BUILDING_PIPE_ID, BuildingPipeMeshParams);
     return CustomPipeCreate(CUSTOM_BUILDING_PIPE_ID, CustomPipeRenderCB);
+#endif
 }
 
 void CCustomBuildingPipeline::SetFxEnvTexture(rw::Material* pMaterial, rw::Texture* fxTexture)

@@ -1,6 +1,9 @@
 // the game's start, its main loop and what renderware's skeleton asks of the platform (ps*)
 // windows' types and messages, which the gui takes (windows.h itself on windows)
 #include "../platform/wintypes.h"
+#ifdef RW_METAL
+#include <src/metal/overlay.h>
+#endif
 
 #include <SDL3/SDL.h>
 // WinMain is the game's own, sdl only registers the window class
@@ -40,6 +43,7 @@
 #include <SDL3/SDL_main.h>
 
 #include <string.h>
+#include <string>
 
 extern bool anisotropySupported;
 
@@ -355,12 +359,52 @@ rw::bool32 psInitialize()
     // fullscreen is the game's own, sdl mustn't minimize the window on focus loss for it
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 #endif
+#if defined(__APPLE__) && defined(RW_GL3)
+    char gameDir[GAME_MAX_PATH];
+    const bool haveDir = GetWorkingDirectory(gameDir, sizeof(gameDir));
+    const std::string angleDir = haveDir ? std::string(gameDir) + "/angle/" : "";
+    const std::string egl = angleDir + "libEGL.dylib";
+    const std::string gles = angleDir + "libGLESv2.dylib";
+    const bool haveAngle = haveDir && PathExists(egl.c_str()) && PathExists(gles.c_str());
+    const bool angleMetal = SDL_GetHintBoolean("RESAMP_ANGLE_METAL", haveAngle);
+    if (angleMetal)
+    {
+        if (!haveAngle)
+        {
+            ShowMessageBox(RsGlobal.appName, "Missing ANGLE libraries in angle/", MESSAGEBOX_ERROR);
+            return FALSE;
+        }
+        SDL_SetHint("LIBRW_ANGLE_METAL", "1");
+        SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, gles.c_str());
+        SDL_SetHint(SDL_HINT_EGL_LIBRARY, egl.c_str());
+        SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+        SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_GETDISPLAY_FALLBACK, "0");
+    }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         ShowMessageBox(RsGlobal.appName, SDL_GetError(), MESSAGEBOX_ERROR);
         return FALSE;
     }
 
+#if defined(__APPLE__) && defined(RW_GL3)
+    if (angleMetal)
+    {
+        constexpr int platformAngle = 0x3202;
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_EGL_PLATFORM, platformAngle);
+        SDL_EGL_SetAttributeCallbacks([](void*) -> SDL_EGLAttrib* {
+            constexpr SDL_EGLAttrib angleType = 0x3203, metal = 0x3489, end = 0x3038;
+            const SDL_EGLAttrib values[] = {angleType, metal, end};
+            auto* attrs = static_cast<SDL_EGLAttrib*>(SDL_malloc(sizeof(values)));
+            if (attrs)
+                SDL_memcpy(attrs, values, sizeof(values));
+            return attrs;
+        }, nullptr, nullptr, nullptr);
+    }
+#endif
 #if defined(_WIN32)
     s_displayModesThread = SDL_CreateThread(ListDisplayModes, "ListDisplayModes", NULL);
 #endif
@@ -624,8 +668,7 @@ static int GameMain(void* instance)
     CMoonLoader::Initialise();
 
     // boot goes straight from engine init to the world, no frontend or restart
-    while (!RsGlobal.quit)
-    {
+    auto runFrame = [&]() {
         if (bStartWindowed && bRWInitialised && Scene.camera)
         {
             bStartWindowed = FALSE;
@@ -646,7 +689,7 @@ static int GameMain(void* instance)
         ProcessEvents();
         if (RsGlobal.quit)
         {
-            break;
+            return;
         }
         // sa-mp's window mode patches ForegroundApp's clear out (windowmode.cpp SetKeepRunning), fullscreen still stops
         else if (ForegroundApp || RunsInBackground())
@@ -742,7 +785,13 @@ static int GameMain(void* instance)
 
             SDL_Delay(100);
         }
-    }
+    };
+    while (!RsGlobal.quit)
+#ifdef RW_METAL
+        rw::metal::withAutoreleasePool(runFrame);
+#else
+        runFrame();
+#endif
 
     bRWInitialised = FALSE;
 
@@ -780,6 +829,12 @@ static int GameMain(void* instance)
 int main(int argc, char** argv)
 {
     SetCommandLineArgs(argc, argv);
+#ifdef RW_METAL
+    int result;
+    rw::metal::withAutoreleasePool([&] { result = GameMain(NULL); });
+    return result;
+#else
     return GameMain(NULL);
+#endif
 }
 #endif

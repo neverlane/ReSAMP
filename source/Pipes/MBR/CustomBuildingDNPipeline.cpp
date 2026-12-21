@@ -37,6 +37,7 @@ void CCustomBuildingDNPipeline::DestroyPipe()
 }
 
 // the env map pass: the camera space normal map, times the lit vertex colour, added
+#ifndef RW_METAL
 static void DNPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
     rw::Material* material = pInst->material;
@@ -64,10 +65,29 @@ void CCustomBuildingDNPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::I
     CustomPipeRender(atomic, header, DNPipeMeshParams);
 }
 
+#endif
+
+void UpdateAtomicPrelitColours(rw::Atomic* pAtomic, float fBalance);
+
 rwpipe::ObjPipeline* CCustomBuildingDNPipeline::CreateCustomObjPipe()
 {
+#ifdef RW_METAL
+    auto* pipe = CustomPipeCreate(CUSTOM_BUILDING_DN_PIPE_ID);
+    if (!pipe)
+        return nullptr;
+
+    pipe->impl.render = [](rw::ObjPipeline* pipeline, rw::Atomic* atomic) {
+        auto* geom = atomic ? atomic->geometry : nullptr;
+        if (geom && ms_extraVertColourPluginOffset > 0 && geom->colors && DNGEOMDAYCOLTABLE(geom) && DNGEOMNIGHTCOLTABLE(geom) &&
+            DNGEOMEXTENSION(geom)->m_fCurrentDNValue != GetDNBalanceParam())
+            UpdateAtomicPrelitColours(atomic, GetDNBalanceParam());
+        CustomPipeRenderBuilding(pipeline, atomic);
+    };
+    return pipe;
+#else
     CustomPipeSetBatchParams(CUSTOM_BUILDING_DN_PIPE_ID, DNPipeMeshParams);
     return CustomPipeCreate(CUSTOM_BUILDING_DN_PIPE_ID, CustomPipeRenderCB);
+#endif
 }
 
 void UpdateDNWorkingIndex(uint32 index)
@@ -180,7 +200,11 @@ rw::Stream* CCustomBuildingDNPipeline::pluginExtraVertColourStreamReadCB(rw::Str
     {
         pGeomExtension->m_pNightColTable = (rw::RGBA*)CMemoryMgr::Malloc(pGeom->numVertices * sizeof(rw::RGBA), 0);
         pGeomExtension->m_pDayColTable = (rw::RGBA*)CMemoryMgr::Malloc(pGeom->numVertices * sizeof(rw::RGBA), 0);
+#ifdef RW_METAL
+        pGeomExtension->m_fCurrentDNValue = 0.0f;
+#else
         pGeomExtension->m_fCurrentDNValue = 1.0f;
+#endif
 
         pStream->read8(pGeomExtension->m_pNightColTable, pGeom->numVertices * sizeof(rw::RGBA));
 

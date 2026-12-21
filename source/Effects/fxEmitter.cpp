@@ -36,6 +36,7 @@ static const int32 FX_NUM_SOFT_TEXTURES = sizeof(FX_SOFT_TEXTURES) / sizeof(FX_S
 // how deep the particles RenderAddTri adds fade in, in their normals' x: 0 for not at all
 static float s_softDepth;
 
+#if defined(RW_GL3) || defined(RW_VULKAN)
 #ifdef RW_VULKAN
 // built from Renderer/vk/softparticle.vert and softparticle.frag by Renderer/vk/gen.py
 #include "../Renderer/vk/spv/softparticle_frag.spv.inc"
@@ -105,6 +106,14 @@ static void FxSoftEnd()
     // the raster is librw's, lent for the draws: librw's shutdown destroys the textures left, it mustn't take it
     s_pSoftDistance->raster = NULL;
 }
+#else
+static bool FxSoftBegin(rw::Camera*)
+{
+    return false;
+}
+
+static void FxSoftEnd() {}
+#endif
 
 rw::RWDEVICE::Im3DVertex* g_pVertex3d;
 rw::Matrix* g_pMatrix;

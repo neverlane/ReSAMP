@@ -11,13 +11,23 @@ else()
 	set(GTA_ARCH x86)
 endif()
 
-set(GTA_RENDERER GL3 CACHE STRING "librw's backend: GL3 or VULKAN")
-set_property(CACHE GTA_RENDERER PROPERTY STRINGS GL3 VULKAN)
+if(APPLE)
+	set(GTA_RENDERER METAL CACHE STRING "librw's backend: GL3, VULKAN or METAL")
+else()
+	set(GTA_RENDERER GL3 CACHE STRING "librw's backend: GL3, VULKAN or METAL")
+endif()
+set_property(CACHE GTA_RENDERER PROPERTY STRINGS GL3 VULKAN METAL)
 
-# the vulkan build goes next to the gl3 one, not over it
+# keep each renderer's binaries and libraries separate
 set(GTA_OUT_DIR ${GTA_ARCH})
 if(GTA_RENDERER STREQUAL "VULKAN")
 	set(GTA_OUT_DIR ${GTA_ARCH}-vulkan)
+elseif(GTA_RENDERER STREQUAL "METAL")
+	if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+		message(FATAL_ERROR "GTA_RENDERER=METAL requires macOS")
+	endif()
+	enable_language(OBJCXX)
+	set(GTA_OUT_DIR ${GTA_ARCH}-metal)
 endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/build/binaries/${GTA_OUT_DIR}/$<CONFIG>)

@@ -338,6 +338,7 @@ void CRenderer::PrefetchRenderData(CEntity* const* apEntities, int32 i, int32 n)
         }
     }
     // the rest is the meshes', up to a few
+#ifndef RW_METAL
     rwpipe::InstanceDataHeader* apHeaders[3] = {};
     for (int32 k = 0; k < 3; k++)
     {
@@ -377,6 +378,7 @@ void CRenderer::PrefetchRenderData(CEntity* const* apEntities, int32 i, int32 n)
                     Prefetch(pMaterial->texture->raster, 3);
             }
     }
+#endif
 }
 
 // a building's or an object's atomic, whose blended meshes can wait

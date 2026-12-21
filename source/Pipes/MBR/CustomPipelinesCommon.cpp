@@ -2,6 +2,224 @@
 // the original's d3d9 fixed-function material, extra specular light and env map texture stages per vertex and pixel
 #include "CustomPipelinesCommon.h"
 
+#ifdef RW_METAL
+#include "../../Core/ExtraSettings.h"
+#include "../../RwStuff/WindPlugin.h"
+#include <cmath>
+#include <vector>
+
+static float BuildingLightFactor(rw::Light* light, const rw::V3d& normal, const rw::V3d& position)
+{
+    const auto* frame = light->getFrame()->getLTM();
+    if (light->getType() == rw::Light::DIRECTIONAL)
+        return fmaxf(0.0f, -rw::dot(normal, frame->at));
+
+    auto dir = rw::sub(position, frame->pos);
+    const float distance = rw::length(dir);
+    if (distance <= 0.0f || distance >= light->radius)
+        return 0.0f;
+    dir = rw::scale(dir, 1.0f / distance);
+    float factor = fmaxf(0.0f, -rw::dot(normal, dir)) * (1.0f - distance / light->radius);
+    if (light->getType() != rw::Light::POINT)
+    {
+        const float cone = rw::dot(dir, frame->at) + light->minusCosAngle;
+        if (cone < 0.0f)
+            return 0.0f;
+        if (light->getType() == rw::Light::SOFTSPOT && light->minusCosAngle > -1.0f)
+            factor *= cone / (1.0f + light->minusCosAngle);
+    }
+    return factor;
+}
+
+void CustomPipeRenderBuilding(rw::ObjPipeline*, rw::Atomic* atomic)
+{
+    CustomPipeRenderLit(atomic, nullptr);
+}
+
+void CustomPipeRenderLit(rw::Atomic* atomic, rw::metal::EnvironmentCallback environment)
+{
+    auto* geom = atomic ? atomic->geometry : nullptr;
+    if (!geom || !atomic->getFrame() || geom->numVertices <= 0 || geom->numVertices > 65536 ||
+        !geom->morphTargets || geom->numMorphTargets < 1 || !geom->morphTargets[0].vertices)
+        return;
+
+    const auto flags = geom->flags;
+    auto* colors = geom->colors;
+    const bool prelit = (flags & rw::Geometry::PRELIT) && colors;
+    const bool lighting = flags & rw::Geometry::LIGHT;
+    const bool wind = !environment && CExtraSettings::Get(EXTRA_SETTING_VEGETATION_WIND) && IsAtomicWindShaded(atomic);
+    const bool textured = (lighting || prelit) && (flags & (rw::Geometry::TEXTURED | rw::Geometry::TEXTURED2));
+    const bool modulate = environment || ((lighting || prelit) && (flags & rw::Geometry::MODULATE));
+    auto& materials = geom->matList;
+    static thread_local std::vector<rw::RGBA> shaded;
+    if (lighting || !prelit || wind)
+    {
+        rw::WorldLights lights{};
+        rw::Light* directionals[8];
+        rw::Light* locals[8];
+        if (lighting && rw::engine->currentWorld)
+        {
+            lights.directionals = directionals;
+            lights.locals = locals;
+            lights.numDirectionals = lights.numLocals = 8;
+            ((rw::World*)rw::engine->currentWorld)->enumerateLights(atomic, &lights);
+        }
+
+        shaded.resize(geom->numVertices);
+        const auto& target = geom->morphTargets[0];
+        const auto* world = atomic->getFrame()->getLTM();
+        auto shade = [&](int32 i, rw::Material* material) {
+            if (i < 0 || i >= geom->numVertices)
+                return;
+            auto& color = shaded[i];
+            color = prelit ? colors[i] : rw::RGBA{0, 0, 0, 255};
+            if (wind)
+                color.alpha = 255;
+            if (!lighting || !material)
+                return;
+            const auto& surface = material->surfaceProps;
+            rw::RGBAf light = lights.ambient;
+            light.red *= surface.ambient;
+            light.green *= surface.ambient;
+            light.blue *= surface.ambient;
+            if (target.normals && (lights.numDirectionals || lights.numLocals))
+            {
+                rw::V3d normal, position{};
+                rw::V3d::transformVectors(&normal, &target.normals[i], 1, world);
+                if (lights.numLocals)
+                    rw::V3d::transformPoints(&position, &target.vertices[i], 1, world);
+                const float lengthSq = rw::dot(normal, normal);
+                if (lengthSq > 0.0f)
+                    normal = rw::scale(normal, 1.0f / sqrtf(lengthSq));
+                for (int32 j = 0; j < 8 && j < lights.numDirectionals + lights.numLocals; j++)
+                {
+                    auto* source = j < lights.numDirectionals ? directionals[j] : locals[j - lights.numDirectionals];
+                    const float factor = BuildingLightFactor(source, normal, position) * surface.diffuse;
+                    light.red += source->color.red * factor;
+                    light.green += source->color.green * factor;
+                    light.blue += source->color.blue * factor;
+                }
+            }
+            auto channel = [](uint8 base, float add) {
+                return (uint8)fminf(255.0f, fmaxf(0.0f, base + 255.0f * add + 0.5f));
+            };
+            color.red = channel(color.red, light.red);
+            color.green = channel(color.green, light.green);
+            color.blue = channel(color.blue, light.blue);
+        };
+
+        auto* header = geom->meshHeader;
+        auto* first = materials.numMaterials ? materials.materials[0] : nullptr;
+        bool uniform = true;
+        for (int32 i = 1; lighting && i < materials.numMaterials; i++)
+        {
+            auto* next = materials.materials[i];
+            if (!first || !next || first->surfaceProps.ambient != next->surfaceProps.ambient ||
+                first->surfaceProps.diffuse != next->surfaceProps.diffuse)
+            {
+                uniform = false;
+                break;
+            }
+        }
+        static thread_local std::vector<rw::Material*> owners;
+        if (!uniform)
+        {
+            owners.assign(geom->numVertices, first);
+            if ((!header || (header->flags & rw::MeshHeader::TRISTRIP)) && geom->triangles && geom->numTriangles > 0)
+            {
+                for (int32 i = 0; i < geom->numTriangles; i++)
+                {
+                    const auto& tri = geom->triangles[i];
+                    if ((uint32)tri.matId < (uint32)materials.numMaterials)
+                        for (auto index : tri.v)
+                            if (index < owners.size())
+                                owners[index] = materials.materials[tri.matId];
+                }
+            }
+            else if (header)
+            {
+                auto* mesh = header->getMeshes();
+                for (int32 i = 0; i < header->numMeshes; i++, mesh++)
+                    for (uint32 j = 0; mesh->indices && j < mesh->numIndices; j++)
+                        if (mesh->indices[j] < owners.size())
+                            owners[mesh->indices[j]] = mesh->material;
+            }
+        }
+        for (int32 i = 0; i < geom->numVertices; i++)
+            shade(i, uniform ? first : owners[i]);
+        geom->colors = shaded.data();
+        geom->flags |= rw::Geometry::PRELIT;
+    }
+
+    struct SavedMaterial
+    {
+        rw::Material* material;
+        rw::RGBA color;
+        rw::Texture* texture;
+    };
+    static thread_local std::vector<SavedMaterial> saved;
+    saved.clear();
+    if (!modulate || !textured)
+    {
+        for (int32 i = 0; i < materials.numMaterials; i++)
+        {
+            auto* material = materials.materials[i];
+            if (!material)
+                continue;
+            saved.push_back({material, material->color, material->texture});
+            if (!modulate)
+                material->color = {255, 255, 255, 255};
+            if (!textured)
+                material->texture = nullptr;
+        }
+    }
+    rw::metal::renderEnvironment(atomic, environment);
+    for (auto it = saved.rbegin(); it != saved.rend(); ++it)
+    {
+        it->material->color = it->color;
+        it->material->texture = it->texture;
+    }
+    geom->flags = flags;
+    geom->colors = colors;
+}
+
+rw::ObjPipeline* CustomPipeCreate(uint32 pipeId)
+{
+    auto* driver = rw::engine->driver[rw::platform];
+    if (!driver || !driver->defaultPipeline)
+        return nullptr;
+
+    auto* pipe = rw::ObjPipeline::create();
+    if (!pipe)
+        return nullptr;
+
+    *pipe = *driver->defaultPipeline;
+    pipe->pluginID = pipeId;
+    pipe->pluginData = pipeId;
+    return pipe;
+}
+
+void CustomPipeRegisterUniforms() {}
+bool CustomPipeOpen() { return true; }
+void CustomPipeClose() {}
+void CustomPipeSetSpecularLight(const rw::V3d&) {}
+void CustomPipeSetMeshes(ePipeMeshes) {}
+bool CustomPipeSkippedAlpha() { return false; }
+void CustomPipeBatchBegin() {}
+void CustomPipeBatchEnd() {}
+bool CustomPipeSceneBegin() { return false; }
+int32 CustomPipeSceneModel(rw::Atomic*) { return -1; }
+void CustomPipeSceneDraw(int32) {}
+void CustomPipeUpdateWind() {}
+void CustomPipeUpdateTessellation() {}
+bool CustomPipeGetWindParams(rw::Atomic*, const rw::V3d&, float*) { return false; }
+void CustomPipeTakeSceneCopy() {}
+rw::Texture* CustomPipeGetSceneCopy() { return nullptr; }
+int32 CustomPipeGetReflectionMode() { return 0; }
+bool CustomPipeCanTraceReflections() { return false; }
+void CustomPipeTraceGlass(rw::Atomic*, CPipeMeshParams*, float) {}
+#else
+
 #include "../../Core/Camera.h"
 #include "../../Core/ExtraSettings.h"
 #include "../../Core/TimeCycle.h"
@@ -881,6 +1099,8 @@ void CustomPipeTraceGlass(rw::Atomic* pAtomic, CPipeMeshParams* pParams, float f
     pParams->rtFade[0] = RT_GLASS_FADE_START;
     pParams->rtFade[1] = RT_GLASS_RANGE;
 }
+
+#endif
 
 rw::Texture* GetFXMatEnvTexture(rw::Material* pMaterial)
 {
