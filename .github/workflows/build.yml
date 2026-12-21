@@ -201,6 +201,36 @@ jobs:
           name: RelWithDebInfo-macOS-ARM64-GL3
           path: build/binaries/x64/RelWithDebInfo/gta_sa
 
+  # vulkan through moltenvk at runtime (homebrew: molten-vk vulkan-loader); nothing vulkan is needed to build
+  macos-arm64-vulkan:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: dependencies
+        run: brew install ninja pkgconf sdl3 freetype fontconfig libvorbis
+      - name: submodules
+        run: |
+          git submodule update --init --depth 1
+          git -C third-party/librw submodule update --init --depth 1
+
+      - name: configure
+        run: >
+          cmake -S . -B build/ci -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_OSX_ARCHITECTURES=arm64
+          -DGTA_RENDERER=VULKAN
+
+      - name: build
+        run: |
+          cmake --build build/ci --target gta_sa
+          lipo -verify_arch arm64 build/binaries/x64-vulkan/RelWithDebInfo/gta_sa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RelWithDebInfo-macOS-ARM64-VULKAN
+          path: build/binaries/x64-vulkan/RelWithDebInfo/gta_sa
+
   # every master build that passes replaces the nightly release
   nightly:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
