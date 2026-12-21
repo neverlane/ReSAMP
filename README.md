@@ -66,22 +66,24 @@ cmake --preset windows-x64          # or windows-x86, linux
 cmake --build build/cmake/windows-x64 --config Release
 ```
 
-on apple silicon, build the gl3 renderer with:
+on apple silicon, build with:
 
 ```sh
-brew install cmake ninja pkgconf sdl3 freetype fontconfig libvorbis
+brew install cmake ninja pkgconf sdl3 freetype fontconfig libvorbis molten-vk vulkan-loader
 git clone --branch macos-arm-support https://github.com/neverlane/ReSAMP
 cd ReSAMP
 git submodule update --init --depth 1
-cmake -S . -B build/cmake/macos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_ARCHITECTURES=arm64 -DGTA_RENDERER=GL3
+cmake -S . -B build/cmake/macos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build build/cmake/macos-arm64 --target gta_sa
 ```
 
-`-DGTA_RENDERER=VULKAN` picks Vulkan (the default is `GL3`). The executable goes to
-`build/binaries/<arch>[-vulkan]/<config>/`. `GTA_GAME_DIR` and `GTA_DEBUG_ARGS` set the debugger's working folder and
-command line; `-DGTA_TRACY=ON` builds with the Tracy profiler.
+on macOS the renderer is Vulkan through MoltenVK (`molten-vk`, which `vulkan-loader`'s libvulkan loads at run time), so
+there `-DGTA_RENDERER=VULKAN` is the default. `-DGTA_RENDERER=GL3` is the fallback: Apple's own OpenGL, or ANGLE's
+OpenGL ES 3 on Metal when its `libEGL.dylib` and `libGLESv2.dylib` are in the game's `angle/` folder. Elsewhere the
+default is `GL3`. The executable goes to `build/binaries/<arch>[-vulkan]/<config>/`. `GTA_GAME_DIR` and
+`GTA_DEBUG_ARGS` set the debugger's working folder and command line; `-DGTA_TRACY=ON` builds with the Tracy profiler.
 
-CI builds Windows x64 and Linux x64 and publishes a nightly release from `master`.
+CI builds Windows x64 and Linux x64 and macOS arm64 (GL3 and Vulkan) and publishes a nightly release from `master`.
 
 ## Running
 
@@ -89,6 +91,9 @@ Put the executable in your GTA San Andreas folder together with SA-MP's client f
 
 Windows: launching via samp.exe\
 On Windows you can also start the game with ReSAMP's own samp.exe launcher.
+
+macOS: `./gta_sa -w` from a terminal, or from Finder. A game in Desktop, Documents or Downloads asks for access to
+its folder when started from Finder: allow it once, or keep the game elsewhere.
 
 | Argument | |
 |---|---|
