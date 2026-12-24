@@ -207,10 +207,6 @@ public:
     {
         m_drivesWhichCars = drives;
     }
-    bool CanPedDriveCars(uint32 type)
-    {
-        return (m_drivesWhichCars & (1 << type)) ? true : false;
-    }
     void SetFlags(uint32 flags)
     {
         m_flags = flags;

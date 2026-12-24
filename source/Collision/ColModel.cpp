@@ -1,10 +1,10 @@
 #include "ColModel.h"
 
-#include "../Core/Camera.h"
 #include "../Core/General.h"
-#include "../Core/Pools.h"
-#include "../RwStuff/MemoryMgr.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../Core/MemoryMgr.h"
+#include "../Vehicles/HandlingMgr.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Pools.h"
 #include "ColBvh.h"
 #include "ColTriangle.h"
 #include "Collision.h"
@@ -243,8 +243,8 @@ CCollisionData& CCollisionData::Copy(const CCollisionData& cCol)
 // the pointer-aligned slots after the planes: the link pointer, then the tree's
 static void** LinkSlot(CColTrianglePlane* aPlanes, int32 nTriangles)
 {
-    u_native ptr = (u_native)&aPlanes[nTriangles];
-    ptr = (ptr + sizeof(void*) - 1) & ~(u_native)(sizeof(void*) - 1);
+    uintptr_t ptr = (uintptr_t)&aPlanes[nTriangles];
+    ptr = (ptr + sizeof(void*) - 1) & ~(uintptr_t)(sizeof(void*) - 1);
     return (void**)ptr;
 }
 

@@ -1,13 +1,13 @@
 #include "PlayerSlots.h"
 
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Renderer/Streaming.h"
-#include "../Task/TaskPlayer.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/World.h"
 #include "Ped.h"
 #include "PedIntelligence.h"
 #include "PedSpecialActions.h"
+#include "Player.h"
 #include "PlayerPed.h"
+#include "Tasks/TaskPlayer.h"
 
 static bool bSlotUsed[MAX_PLAYER_SLOTS];
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../Collision/ColPoint.h"
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "Automobile.h"
 
 class CColPoint;

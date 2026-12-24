@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "AtomicModelInfo.h"
 #include "LodAtomicModelInfo.h"
 

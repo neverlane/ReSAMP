@@ -3,48 +3,44 @@
 #include "../Animation/AnimBlendHierarchy.h"
 #include "../Animation/AnimManager.h"
 #include "../Animation/RpAnimBlend.h"
-#include "../Audio/PC/GlobalSpeechContexts.h"
-#include "../Clothes/clothes.h"
 #include "../Collision/ColSphere.h"
-#include "../Control/gamelogic.h"
-#include "../Core/Camera.h"
-#include "../Core/FileMgr.h"
-#include "../Core/Fire.h"
 #include "../Core/General.h"
-#include "../Core/ModelIndices.h"
-#include "../Core/Pools.h"
-#include "../Core/PtrList.h"
+#include "../Core/Templates/PtrList.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Effects/fxSystem.h"
-#include "../Event/EventSources.h"
-#include "../Event/EventTypes.h"
-#include "../Event/Events.h"
-#include "../EventHandler/EventHandler.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Objects/Object.h"
-#include "../Ragdoll/IKChain.h"
-#include "../Renderer/2DEffect.h"
-#include "../Renderer/weather.h"
-#include "../RwStuff/handy.h"
-#include "../Task/TaskAttack.h"
-#include "../Task/TaskBasic.h"
-#include "../Task/TaskCar.h"
-#include "../Task/TaskGoTo.h"
-#include "../Task/TaskPlayer.h"
-#include "../Task/TaskSecondary.h"
-#include "../Task/TaskTimer.h"
-#include "../Task/TaskTypes.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/World/Effects/FxSystem.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/Weapon.h"
+#include "../World/2dEffect.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Objects/Object.h"
+#include "../World/Pools.h"
+#include "../World/Weather/Weather.h"
+#include "../World/World.h"
+#include "Clothes/Clothes.h"
+#include "Events/EventHandler.h"
+#include "Events/EventTypes.h"
+#include "Events/Events.h"
+#include "IK/IKChain.h"
 #include "Ped.h"
 #include "PedGeometryAnalyser.h"
 #include "PedTaskRecord.h"
+#include "Player.h"
 #include "PlayerPed.h"
+#include "Tasks/TaskAttack.h"
+#include "Tasks/TaskBasic.h"
+#include "Tasks/TaskCar.h"
+#include "Tasks/TaskGoTo.h"
+#include "Tasks/TaskPlayer.h"
+#include "Tasks/TaskSecondary.h"
+#include "Tasks/TaskTimer.h"
+#include "Tasks/TaskTypes.h"
 
 #include <float.h>
 #include <stdio.h>
@@ -604,7 +600,7 @@ void CEventScanner::ScanForEvents(CPed& ped)
         if (ped.m_pEntityStandingOn)
         {
             const int iModelIndex = ped.m_pEntityStandingOn->GetModelIndex();
-            if (MI_ESCALATORSTEP == iModelIndex || MI_ESCALATORSTEP8 == iModelIndex)
+            if (MODEL_ESC_STEP == iModelIndex || MODEL_ESC_STEP8 == iModelIndex)
             {
                 CEventEscalator event;
                 ped.GetPedIntelligence()->AddEvent(event, false);
@@ -764,7 +760,7 @@ bool CPedIntelligence::GetUsingParachute() const
         CAnimBlendAssociation* pAnim = RpAnimBlendClumpGetFirstAssociation((rw::Clump*)m_pPed->m_pRwObject, ABA_FLAG_ISPARTIAL);
         for (; pAnim; pAnim = RpAnimBlendGetNextAssociation(pAnim))
         {
-            if (!_stricmp(CAnimManager::GetAnimationBlock(pAnim->GetAnimHierarchy()->GetAnimBlock())->m_name, "parachute"))
+            if (!StrICmp(CAnimManager::GetAnimationBlock(pAnim->GetAnimHierarchy()->GetAnimBlock())->m_name, "parachute"))
                 return true;
         }
     }
@@ -900,12 +896,15 @@ void CPedIntelligence::FlushImmediately(const bool bRestartDefaultTasks)
         AddTaskSecondaryFacialComplex(pTaskFacial);
 
     if (bRestartDefaultTasks)
-    {
-        if (m_pPed->IsPlayer())
-            AddTaskDefault(new CTaskSimplePlayerOnFoot(), false);
-        else // sa-mp: every other ped is a mission char
-            AddTaskDefault(new CTaskSimpleStandStill(0, true, false, 8.0f), false);
-    }
+        RestartDefaultTask();
+}
+
+void CPedIntelligence::RestartDefaultTask()
+{
+    if (m_pPed->IsPlayer())
+        AddTaskDefault(new CTaskSimplePlayerOnFoot(), false);
+    else // sa-mp: every other ped is a mission char
+        AddTaskDefault(new CTaskSimpleStandStill(0, true, false, 8.0f), false);
 }
 
 void CPedIntelligence::ProcessFirst()

@@ -4,15 +4,15 @@
 #include "../Collision/ColPoint.h"
 #include "../Collision/ColSphere.h"
 #include "../Collision/Collision.h"
-#include "../Core/Camera.h"
-#include "../Core/ModelIds.h"
-#include "../Core/SurfaceTable.h"
+#include "../Collision/SurfaceTable.h"
+#include "../Core/MemoryMgr.h"
 #include "../Core/Timer.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Network/vehiclepool.h"
-#include "../RwStuff/MemoryMgr.h"
-#include "handlingMgr.h"
+#include "../Network/Pools/VehiclePool.h"
+#include "../World/Camera/Camera.h"
+#include "HandlingMgr.h"
 
 float CMonsterTruck::DUMPER_COL_ANGLEMULT = 0.0002f;
 float fWheelExtensionRate = 0.1f;

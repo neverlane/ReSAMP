@@ -3,7 +3,7 @@
 #include "../Animation/AnimBlendAssociation.h"
 #include "../Animation/AnimBlendHierarchy.h"
 #include "../Animation/AnimManager.h"
-#include "../Maths/Maths.h"
+#include "../Core/Maths/Maths.h"
 
 CVehicleAnimGroup CVehicleAnimGroupData::m_vehicleAnimGroups[NUM_VEHICLE_ANIM_GROUPS];
 

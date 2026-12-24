@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
-#include "../Pipes/MBR/CustomBuildingDNPipeline.h"
-#include "CompressedFloat.h"
+#include "../Core/Maths/CompressedFloat.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
+#include "../Renderer/Pipes/CustomBuildingDNPipeline.h"
 
 // the day level in the low nibble and the night level in the high one, each 0-15
 #define COL_LIGHTING_DAY_MASK 0xf

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 
 // the field of view the screen scales of CSprite::CalcScreenCoors and the occlusion's are for (they're scaled by
 // DEFAULT_FOV / CDraw::GetFOV())
@@ -30,6 +30,8 @@ protected:
     static float ms_fLODDistance;
     static float ms_fFOV;
     static float ms_fAspectRatio;
+    static int32 ms_nScreenWidth;
+    static int32 ms_nScreenHeight;
 
 public:
     static uint8 FadeRed;
@@ -61,8 +63,22 @@ public:
     {
         return ms_fFOV;
     }
-    static float CalculateAspectRatio();
-    // the menu's widescreen setting (CMenuManager::m_PrefsUseWideScreen)
+    // kept by RsSetScreenSize
+    static void SetScreenSize(int32 width, int32 height)
+    {
+        ms_nScreenWidth = width;
+        ms_nScreenHeight = height;
+    }
+    static int32 GetScreenWidth()
+    {
+        return ms_nScreenWidth;
+    }
+    static int32 GetScreenHeight()
+    {
+        return ms_nScreenHeight;
+    }
+    // the setting is eAspectRatioSetting's
+    static float CalculateAspectRatio(uint8 setting, bool bCameraWideScreen);
     static uint8 ValidateAspectRatioSetting(uint8 setting);
     static uint8 CycleAspectRatioSetting(uint8 setting, int8 direction);
     static const char* GetAspectRatioSettingName(uint8 setting);

@@ -1,13 +1,13 @@
 #include "PedModelInfo.h"
 
 #include "../Animation/AnimManagerData.h"
-#include "../Core/Game.h"
+#include "../Collision/SurfaceTable.h"
 #include "../Core/General.h"
-#include "../Core/SurfaceTable.h"
-#include "../Renderer/HierarchyIds.h"
-#include "../RwStuff/NodeNamePlugin.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../RwStuff/handy.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/RwStuff/NodeNamePlugin.h"
+#include "../Renderer/World/VisibilityPlugins.h"
+#include "../World/Game.h"
+#include "HierarchyIds.h"
 
 #include <string.h>
 

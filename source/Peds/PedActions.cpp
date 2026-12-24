@@ -2,28 +2,28 @@
 #include "../Animation/AnimManager.h"
 #include "../Animation/PedAnims.h"
 #include "../Collision/ColPoint.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
-#include "../Core/World.h"
-#include "../Event/Events.h"
 #include "../ModelInfo/ModelUtil.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Renderer/Streaming.h"
-#include "../Scripts/commands.h"
-#include "../Task/TaskAnims.h"
-#include "../Task/TaskCar.h"
-#include "../Task/TaskCarAccessories.h"
-#include "../Task/TaskCarUtils.h"
-#include "../Task/TaskManager.h"
-#include "../Task/TaskTypes.h"
+#include "../Scripts/Commands.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/Weapon.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/World.h"
+#include "Events/Events.h"
 #include "Ped.h"
 #include "PedIntelligence.h"
 #include "PedTaskRecord.h"
 #include "PlayerPed.h"
 #include "PlayerSlots.h"
+#include "Tasks/TaskAnims.h"
+#include "Tasks/TaskCar.h"
+#include "Tasks/TaskCarAccessories.h"
+#include "Tasks/TaskCarUtils.h"
+#include "Tasks/TaskManager.h"
+#include "Tasks/TaskTypes.h"
 
 #include <string.h>
 
@@ -209,7 +209,7 @@ bool CPed::ApplyScriptAnimation(const char* szLib, const char* szName, float fDe
     if (!szLib || !szName)
         return false;
     // only anims in sa-mp's table, never the SEX library
-    if (FindAnimation(szLib, szName) == 0xffff || !_stricmp(szLib, "SEX"))
+    if (FindAnimation(szLib, szName) == 0xffff || !StrICmp(szLib, "SEX"))
         return false;
 
     int iBlock = CAnimManager::GetAnimationBlockIndex(szLib);

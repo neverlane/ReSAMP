@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "Automobile.h"
-#include "handlingMgr.h"
+#include "HandlingMgr.h"
 
 class CPed;
 

@@ -1,16 +1,17 @@
 #include "CollisionPlugin.h"
 
-#include "../Core/FileLoader.h"
+#include "../Core/MemoryMgr.h"
 #include "../ModelInfo/ClumpModelInfo.h"
-#include "../RwStuff/MemoryMgr.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../Vehicles/HandlingMgr.h"
+#include "ColLoader.h"
 #include "ColModel.h"
 
-// PC_Scratch
-#include "../app/app.h"
+#include <vector>
 
 // the plugin's RenderWare ID: Rockstar's vendor ID (0x253F2) and plugin 0xFA
 #define rwID_COLLISIONPLUGIN 0x253F2FA
+
+#define COL_PLUGIN_MIN_BUFFER 16384
 
 // what RpClumpRegisterPlugin returns
 static CClumpModelInfo* gpCollisionModelInfo;
@@ -31,70 +32,21 @@ void* ClumpCollisionDestructor(void* pClump, int32 offset, int32 size)
     return pClump;
 }
 
-// the header's name and ID bytes, which its `size` counts besides the model's
-#define COL_TAG_NAME_SIZE 24
-
-// the record's header: a four-character tag, the size of what follows and the model's name and ID
-typedef struct
-{
-    char tag[4];
-    int32 size;
-    char name[COL_TAG_NAME_SIZE];
-} ColPluginTag;
-
-// the record's version, one up from FileLoader.cpp's COLLTYPE1-4
-enum
-{
-    COLLTYPE0,
-    COLLTYPE1,
-    COLLTYPE2,
-    COLLTYPE3,
-};
-
 static rw::Stream* ClumpCollisionStreamRead(rw::Stream* pStream, int32 len, void* pData, int32 offset, int32 size)
 {
-    uint8* pBuffer = (uint8*)PC_Scratch;
+    // as big as the data, the original's buffer was 16 kb and bigger collision ran past it
+    std::vector<uint8> buffer(len > COL_PLUGIN_MIN_BUFFER ? len : COL_PLUGIN_MIN_BUFFER);
+    uint8* pBuffer = buffer.data();
     pStream->read8(pBuffer, len);
 
     CColModel* pColModel = new CColModel;
 
-    // the header: a four-character tag (read as a little-endian word), the size of what follows, the model's name
-    // (22 bytes) and ID (2), then the model from PC_Scratch[8] on. The tag gives the record's version first, 0 for
-    // none, as LoadCollisionFile's iCollType does, and without one the whole buffer goes to the first version's loader
-    int32 iCollType;
-    ColPluginTag* pColTag = (ColPluginTag*)pBuffer;
-    switch (PC_Scratch[0])
-    {
-        case COL_FILE_TAG_COLL:
-            iCollType = COLLTYPE1;
-            break;
-        case COL_FILE_TAG_COL2:
-            iCollType = COLLTYPE2;
-            break;
-        case COL_FILE_TAG_COL3:
-            iCollType = COLLTYPE3;
-            break;
-        default:
-            iCollType = COLLTYPE0;
-            break;
-    }
-
-    pBuffer += sizeof(ColPluginTag);
-    switch (iCollType)
-    {
-        case COLLTYPE1:
-            CFileLoader::LoadCollisionModel((uint8*)&PC_Scratch[8], *pColModel, NULL);
-            break;
-        case COLLTYPE2:
-            CFileLoader::LoadCollisionModelVer2(pBuffer, pColTag->size - COL_TAG_NAME_SIZE, *pColModel, NULL);
-            break;
-        case COLLTYPE3:
-            CFileLoader::LoadCollisionModelVer3(pBuffer, pColTag->size - COL_TAG_NAME_SIZE, *pColModel, NULL);
-            break;
-        default:
-            CFileLoader::LoadCollisionModel((uint8*)PC_Scratch, *pColModel, NULL);
-            break;
-    }
+    // a col file's record, or without its tag the first version's model alone
+    tColHeader* pHeader = (tColHeader*)pBuffer;
+    if (CColLoader::IsColTag(pHeader->tag))
+        CColLoader::LoadModel(pHeader->tag, pBuffer + sizeof(tColHeader), pHeader->size - COL_HEADER_SIZE_COUNTED, *pColModel);
+    else
+        CColLoader::LoadModel(COL_FILE_TAG_COLL, pBuffer, len, *pColModel);
 
     pColModel->MakeMultipleAlloc();
 

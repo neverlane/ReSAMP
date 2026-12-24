@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
-#include "../Maths/matrix.h"
+#include "../Core/Maths/Matrix.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 class CPhysical;
 class CVehicle;

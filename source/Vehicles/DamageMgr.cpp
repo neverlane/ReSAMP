@@ -1,8 +1,8 @@
 #include "DamageMgr.h"
 
-#include "../Core/Camera.h"
 #include "../Core/General.h"
-#include "../Renderer/HierarchyIds.h"
+#include "../ModelInfo/HierarchyIds.h"
+#include "../World/Camera/Camera.h"
 #include "Automobile.h"
 
 const float DAMAGE_THESHOLD = 150.0f;

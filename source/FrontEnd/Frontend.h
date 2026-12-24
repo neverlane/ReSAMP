@@ -1,16 +1,16 @@
 #pragma once
 
 #include "../Core/Timer.h"
-#include "../Core/dma.h"
-#include "../Renderer/color.h"
+#include "../Core/_types.h"
+#include "../Renderer/Color.h"
 
 inline uint32 GETTIMEINMILLISECONDS()
 {
     return CTimer::GetCurrentTimeInPauseMode();
 }
 
-#include "../Core/controllerconfig.h"
-#include "../Renderer/sprite2d.h"
+#include "../Peds/Input/ControllerConfig.h"
+#include "../Renderer/Sprite2d.h"
 
 class CRect;
 
@@ -172,7 +172,7 @@ enum
 #define UNBOUND_WARNING_MIN_TIME 1000
 #define USER_TRACK_SCAN_MIN_TIME 3000
 
-// the front end's "none" (as menusystem.h's MENU_NONE, which m_field30 holds with no CMenuSystem menu open): no language
+// the front end's "none" (as MenuSystem.h's MENU_NONE, which m_field30 holds with no CMenuSystem menu open): no language
 // yet (m_previousLanguage, so that HasLanguageChanged reports a change), and no screen or option seen yet (the statics
 // that remember the last one)
 #define FRONTEND_NONE (-99)
@@ -348,13 +348,10 @@ public:
     float m_field70; // the player's position, set with MAP_OFFSET_X by CRadar::SetMapCentreToPlayerCoords
     float m_field74;
     // InOptionsMenu: DrawStandardMenus tests it with SCR_MAP, the current option and the warning screens.
-    // OS_Language: the OS's language code, which app/main.cpp's InitialiseLanguage sets
     bool InOptionsMenu;            // CRadar::LimitToMap reads it
-    int32 OS_Language;             // InitialiseLanguage's system language (a LANG_ code); the constructor sets it to 9
     int32 m_PrefsKeyboardLanguage; // a LANGUAGE
-    int8 m_PrefsLanguage;          // CFont::SetScaleLang reads it
+    int8 m_PrefsLanguage;          // SetFontScaleLang reads it
     int8 m_previousLanguage;
-    LANGUAGE m_SystemLanguage;
     bool LoadedLanguage;
     int32 ListSelection;
     int32 RenderScreenOnce;
@@ -440,6 +437,11 @@ public:
     void ScrollRadioStations(int8 direction);
     void SetFrontEndRenderStates();
     bool HasLanguageChanged();
+    // the american texts are in feet
+    bool IsMetric() const
+    {
+        return m_PrefsLanguage != LANGUAGE_ENGLISH;
+    }
     void ProcessStreaming(bool bLoadAllModels);
     void SmallMessageScreen(const char* pMsg);
     void PrintRadioStationList();
@@ -451,6 +453,7 @@ public:
     void DrawStandardMenus(bool DrawingCurrentScreen);
     void DrawBackground();
     void CalculateMapLimits(float* pTop, float* pBottom, float* pLeft, float* pRight);
+    void SetFontScaleLang(float fWidth, float fHeight);
     void DrawWindow(const CRect& Rectangle, const char* Header, uint8 FadedAmount, CRGBA colour, uint8 swirls, bool background);
     void DrawFrontEnd();
     void Process();

@@ -4,12 +4,12 @@
 #include "../Animation/AnimManager.h"
 #include "../Animation/RpAnimBlend.h"
 #include "../Core/General.h"
-#include "../Pipes/CarFXRenderer.h"
-#include "../Pipes/CustomBuildingRenderer.h"
-#include "../Renderer/2DEffect.h"
-#include "../RwStuff/NodeNamePlugin.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../RwStuff/handy.h"
+#include "../Renderer/Pipes/CarFXRenderer.h"
+#include "../Renderer/Pipes/CustomBuildingRenderer.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/RwStuff/NodeNamePlugin.h"
+#include "../Renderer/World/VisibilityPlugins.h"
+#include "../World/2dEffect.h"
 
 #include <string.h>
 
@@ -201,10 +201,10 @@ rw::Object* CClumpModelInfo::CreateInstance()
 
 void CClumpModelInfo::SetAnimFile(const char* pName)
 {
-    if (!stricmp(pName, "null"))
+    if (!StrICmp(pName, "null"))
         return;
 
-    m_animFileIndex = (s_native) new char[strlen(pName) + 1];
+    m_animFileIndex = (intptr_t)new char[strlen(pName) + 1];
     strcpy((char*)m_animFileIndex, pName);
 }
 
@@ -273,7 +273,7 @@ rw::Frame* CClumpModelInfo::FindFrameFromIdCB(rw::Frame* pFrame, void* pData)
 
 rw::Frame* CClumpModelInfo::FillFrameArrayCB(rw::Frame* pFrame, void* pData)
 {
-    s_native id = CVisibilityPlugins::GetFrameHierarchyId(pFrame);
+    intptr_t id = CVisibilityPlugins::GetFrameHierarchyId(pFrame);
     if (id > 0)
         ((rw::Frame**)pData)[id] = pFrame;
 

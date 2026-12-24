@@ -3,8 +3,8 @@
 // cleo's audio streams (0AAC-0AC5): local files and http urls played on openal, 3d ones placed around the camera as the mixer's
 // sounds are. Their handles are what scripts keep
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 class CEntity;
 

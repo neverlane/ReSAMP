@@ -1,6 +1,6 @@
 #include "AnimBlendClumpData.h"
 
-#include "../RwStuff/MemoryMgr.h"
+#include "../Core/MemoryMgr.h"
 
 CAnimBlendClumpData::CAnimBlendClumpData() throw()
 {

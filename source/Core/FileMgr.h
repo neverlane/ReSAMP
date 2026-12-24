@@ -1,53 +1,51 @@
 #pragma once
 
-#include "dma.h"
+#include "_types.h"
 
-// windows.h defines this as a macro, and a file can include it before this header
-#ifdef GetCurrentDirectory
-#undef GetCurrentDirectory
-#endif
+#include <stdio.h>
+#include <string>
+
+// the longest line LoadLine gives
+#define FILE_LINE_LEN 512
+
+// a line LoadLine gave that's to be skipped: empty or a comment
+#define LINE_IS_EMPTY_OR_COMMENT(pLine) (*(pLine) == '\0' || *(pLine) == '#')
 
 class CFileMgr
 {
 public:
     static void Initialise();
-    static void ChangeDir(const char* pDirName);
-    static void SetDir(const char* pDirName);
-    static void SetDirMyDocuments();
-    // file ids are pointer-wide: a FILE *
+    // names are relative to the game's folder, which stays the working directory, or absolute
     static int32 LoadFile(const char* pFilename, uint8* pBuffer, int32 bufferSize, const char* pReadString);
-    static s_native OpenFile(const char* pFilename, const char* pReadString);
-    static s_native OpenFileForWriting(const char* pFilename);
-    static int32 Read(s_native id, char* pData, int32 size);
-    static int32 Write(s_native id, char* pData, int32 size);
-    static bool Seek(s_native id, int32 offset, int32 origin);
-    static bool ReadLine(s_native id, char* pLine, int32 maxLen);
-    static int32 CloseFile(s_native id);
-    static int32 GetTotalSize(s_native id);
+    // a file that doesn't open is logged, unless the game does without it (bOptional)
+    static FILE* OpenFile(const char* pFilename, const char* pReadString, bool bOptional = false);
+    static int32 Read(FILE* file, char* pData, int32 size);
+    static int32 Write(FILE* file, char* pData, int32 size);
+    static bool Seek(FILE* file, int32 offset, int32 origin);
+    static bool ReadLine(FILE* file, char* pLine, int32 maxLen);
+    // a data file's next line, control characters and commas as spaces, without the leading ones. valid until the next
+    // call, NULL at the end
+    static char* LoadLine(FILE* file);
+    // the same from a file in memory, moves pData and size past the line
+    static char* LoadLine(uint8** ppData, int32& size);
+    static int32 CloseFile(FILE* file);
+    static int32 GetTotalSize(FILE* file);
+    // a "! " line in the console, each text once as some files are tried again and again
+    static void LogError(const char* pFormat, ...);
+    // that a file didn't open, and whether it's there
+    static void LogOpenError(const char* pFilename);
 
-    static int32 IsDVDDualLayer()
-    {
-        return ms_dualLayer;
-    }
-    static uint32 GetDVDLayer1Start()
-    {
-        return ms_layerStart;
-    }
-    static char* GetCurrentDirectory()
-    {
-        return ms_dirName;
-    }
-    // mod loader: the game's folder, what SetDir's names are under (with a trailing separator)
+    // the game's folder, with a trailing separator
     static const char* GetRootDirectory()
     {
         return ms_rootDirName;
     }
 
-private:
-    static int32 ms_dualLayer;
-    static uint32 ms_layerStart;
+    // the user's files (settings, gallery, user tracks), its folders are made at the first call
+    static const char* GetUserDirectory();
+    // the full path of a file in it
+    static std::string GetUserPath(const char* pFilename);
 
 private:
-    static char ms_rootDirName[128];
-    static char ms_dirName[128];
+    static char ms_rootDirName[];
 };

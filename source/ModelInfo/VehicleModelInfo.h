@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Maths/Quaternion.h"
-#include "../Maths/Vector.h"
-#include "../Templates/Pool.h"
+#include "../Core/Maths/Quaternion.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/Templates/Pool.h"
 #include "ClumpModelInfo.h"
 
 #include <string.h>
@@ -181,6 +181,9 @@ void AddVehicleRemapTxd(const char* pName, int32 txdIndex);
 // the common vehicle textures (VehicleModelInfo.cpp)
 extern rw::TexDictionary* vehicleTxd;
 
+// nCarplateDesign: the current map region's
+#define CARPLATE_DESIGN_DEFAULT 255
+
 class CVehicleModelInfo : public CClumpModelInfo
 {
 private:
@@ -320,7 +323,7 @@ public:
     virtual int32 GetAnimFileIndex()
     {
         // an index in a pointer's slot (ConvertAnimFileIndex)
-        return (int32)(s_native)m_animFileIndex;
+        return (int32)(intptr_t)m_animFileIndex;
     }
     int32 GetVehicleClass() const
     {
@@ -438,6 +441,12 @@ public:
     void SetCustomCarPlateDesign(uint8 carplateDesign)
     {
         nCarplateDesign = carplateDesign;
+    }
+    // the current map region's cars' plates
+    static uint8 GetMapRegionPlateDesign();
+    uint8 GetUsedCarPlateDesign() const
+    {
+        return nCarplateDesign == CARPLATE_DESIGN_DEFAULT ? GetMapRegionPlateDesign() : nCarplateDesign;
     }
     uint8 GetCustomCarPlateDesign()
     {

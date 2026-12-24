@@ -19,8 +19,6 @@
 #define MI_PLANT_FRIENDLY 0x200
 #define MI_ATOMIC_DISPLAY_WET_ONLY 10
 #define MI_WET_ROAD_REFLECTION 0x100
-#define MI_REPLACEMENT_UPGRADE 0x100
-#define MI_UPGRADE_ID_SHIFT 10
 
 // the upgrade id's bits (VEH_UPGRADE_* or a CAR_* node), MI_UPGRADE_ID_SHIFT up
 #define MI_UPGRADE_ID_MASK 0x7c00
@@ -148,10 +146,6 @@ public:
     {
         if (isDisplayWet)
             m_flags = (m_flags & ~MI_ATOMIC_SPECIAL_MASK) | MI_ATOMIC_DISPLAY_WET_ONLY << MI_ATOMIC_SPECIAL_SHIFT;
-    }
-    uint32 GetDoesNotProvideCover() const
-    {
-        return (m_flags & MI_ATOMIC_SPECIAL_MASK) == MI_ATOMIC_NO_COVER << MI_ATOMIC_SPECIAL_SHIFT;
     }
     void SetDoesNotProvideCover(uint32 Arg)
     {

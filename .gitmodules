@@ -41,3 +41,6 @@
 	path = third-party/luajit
 	url = https://github.com/LuaJIT/LuaJIT.git
 	branch = v2.1
+[submodule "third-party/zstd"]
+	path = third-party/zstd
+	url = https://github.com/facebook/zstd

@@ -1,11 +1,10 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 
 // the plate designs (plateback1-3), by the region whose plates they are
 enum
 {
-    CARPLATE_DESIGN_DEFAULT = 255, // the current map region's (GetMapRegionPlateDesign)
     CARPLATE_DESIGN_SF = 0,
     CARPLATE_DESIGN_VEGAS,
     CARPLATE_DESIGN_LA,
@@ -32,7 +31,6 @@ private:
 public:
     static bool Initialise();
     static void Shutdown();
-    static uint8 GetMapRegionPlateDesign();
     static rw::Material* SetupClump(rw::Clump* pClump, char* pText, uint8 plateDesign);
     static bool SetupClumpAfterVehicleUpgrade(rw::Clump* pClump, rw::Material* pCarPlateMaterial, uint8 plateDesign);
     static rw::Material* SetupMaterialPlateTexture(rw::Material* pMaterial, char* PlateText, uint8 plateDesign);

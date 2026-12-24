@@ -3,50 +3,48 @@
 #include "../Animation/AnimManager.h"
 #include "../Animation/RpAnimBlend.h"
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Audio/PC/GlobalSpeechContexts.h"
-#include "../Clothes/clothes.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/ColPoint.h"
 #include "../Collision/Collision.h"
-#include "../Control/entryexits.h"
-#include "../Control/gamelogic.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
-#include "../Core/Game.h"
 #include "../Core/General.h"
-#include "../Core/Pad.h"
-#include "../Core/Pools.h"
-#include "../Core/Stats.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Event/EventTypes.h"
-#include "../Event/Events.h"
 #include "../FrontEnd/Radar.h"
-#include "../Maths/Maths.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
 #include "../ModelInfo/WeaponModelInfo.h"
-#include "../Network/netgame.h"
-#include "../Network/remoteplayer.h"
-#include "../Objects/Object.h"
+#include "../Network/NetGame.h"
+#include "../Network/RemotePlayer.h"
+#include "../Renderer/MBlur.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/Streaming.h"
-#include "../Renderer/mblur.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../Task/Task.h"
-#include "../Task/TaskAttack.h"
-#include "../Task/TaskBasic.h"
-#include "../Task/TaskPlayer.h"
-#include "../Task/TaskSecondary.h"
-#include "../Task/TaskTypes.h"
+#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
-#include "../Vehicles/WaterLevel.h"
 #include "../Weapons/WeaponEffects.h"
+#include "../World/Camera/Camera.h"
+#include "../World/EntryExits.h"
+#include "../World/Fire.h"
+#include "../World/Game.h"
+#include "../World/Objects/Object.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/Water/WaterLevel.h"
+#include "../World/World.h"
+#include "Clothes/Clothes.h"
+#include "Events/EventTypes.h"
+#include "Events/Events.h"
+#include "Input/Pad.h"
 #include "Ped.h"
 #include "PedIntelligence.h"
 #include "PedParachute.h"
+#include "Stats.h"
+#include "Tasks/Task.h"
+#include "Tasks/TaskAttack.h"
+#include "Tasks/TaskBasic.h"
+#include "Tasks/TaskPlayer.h"
+#include "Tasks/TaskSecondary.h"
+#include "Tasks/TaskTypes.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -215,7 +213,7 @@ CPad* CPlayerPed::GetPadFromPlayer()
 
 bool CPlayerPed::CanPlayerStartMission()
 {
-    if (CGameLogic::GameState == CGameLogic::GAMESTATE_PLAYING)
+    if (CWorld::Players[0].PlayerState == CPlayerInfo::PLAYERSTATE_PLAYING)
     {
         if (IsPedInControl() || GetPedState() == PED_DRIVING)
         {
@@ -856,15 +854,6 @@ void CPlayerPed::SetRealMoveAnim()
             pSprint->SetSpeed(0.7f);
         else
             pSprint->SetSpeed(CMaths::Max(1.0f, GetButtonSprintResults(SPRINT_ON_FOOT)));
-    }
-
-    // the remote's sprint taps come only as the keys of each packet, its speed says how fast it really runs
-    if (IsRemotePlayer())
-    {
-        if (pRun)
-            pRun->SetSpeed(GetPlayerData()->m_fRemoteRunAnimSpeed);
-        if (pSprint)
-            pSprint->SetSpeed(GetPlayerData()->m_fRemoteRunAnimSpeed);
     }
 }
 

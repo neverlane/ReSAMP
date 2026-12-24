@@ -23,17 +23,13 @@ public:
     static void GetStamps(std::unordered_map<std::string, std::string>& stamps);
 
     // the file to read for a game data file (pGamePath from the game's folder, as "DATA\\HANDLING.CFG"): a mod's one
-    // or the merged one, pDefault (the game's) when no mod has it
-    static const char* GetPath(const char* pGamePath, const char* pDefault)
-    {
-        if (!ms_bActive)
-            return pDefault;
-        const char* pPath = FindPath(pGamePath);
-        return pPath ? pPath : pDefault;
-    }
+    // or the merged one, pGamePath itself when no mod has it
     static const char* GetPath(const char* pGamePath)
     {
-        return GetPath(pGamePath, pGamePath);
+        if (!ms_bActive)
+            return pGamePath;
+        const char* pPath = FindPath(pGamePath);
+        return pPath ? pPath : pGamePath;
     }
 
 private:

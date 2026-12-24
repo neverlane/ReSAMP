@@ -1,19 +1,19 @@
 #include "ShotInfo.h"
 
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Core/Fire.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Core/General.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/Maths/Vector2D.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Maths/Maths.h"
-#include "../Maths/Vector2D.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/pointlights.h"
+#include "../Renderer/World/PointLights.h"
+#include "../Renderer/World/RtShadows.h"
+#include "../World/Fire.h"
+#include "../World/World.h"
 #include "Weapon.h"
 
 static CShotInfo gaShotInfo[MAX_SHOTS];
@@ -233,7 +233,7 @@ void CShotInfo::Update()
                 if (nShots == 0)
                     continue;
                 CVector vecLight = aStreams[s].aSum[nHalf] / (float)nShots;
-                float fBrightness = CMaths::Min(1.0f, nShots / fFullShots) * RtShadowsFlicker((uint32)(u_native)aStreams[s].pOwner + nHalf);
+                float fBrightness = CMaths::Min(1.0f, nShots / fFullShots) * RtShadowsFlicker((uint32)(uintptr_t)aStreams[s].pOwner + nHalf);
                 CPointLights::AddLight(CPointLights::PLTYPE_POINTLIGHT, vecLight, CVector(0.0f, 0.0f, 0.0f), RT_FLAME_LIGHT_RANGE, RT_FLAME_LIGHT_COLOUR[0] * fBrightness,
                                        RT_FLAME_LIGHT_COLOUR[1] * fBrightness, RT_FLAME_LIGHT_COLOUR[2] * fBrightness, CPointLights::FOGEFF_OFF, true, NULL);
             }

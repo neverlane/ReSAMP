@@ -1,18 +1,18 @@
 #include "Trailer.h"
 
-#include "../Audio/PC/GameAudioEvents.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/ColLine.h"
 #include "../Collision/ColModel.h"
 #include "../Collision/Collision.h"
-#include "../Core/Camera.h"
-#include "../Core/ModelIds.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/MemoryMgr.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Maths/Maths.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../RwStuff/MemoryMgr.h"
-#include "handlingMgr.h"
+#include "../World/Camera/Camera.h"
+#include "../World/World.h"
+#include "HandlingMgr.h"
 
 // this file's own copy of BILLS_EXTENSION_LIMIT
 const float TRAILER_BILLS_EXTENSION_LIMIT = 1.0f;

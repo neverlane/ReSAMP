@@ -1,7 +1,10 @@
 #include "Directory.h"
 
+#include "CdStream.h"
 #include "FileMgr.h"
 #include "KeyGen.h"
+
+#include <SDL3/SDL_iostream.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -40,27 +43,50 @@ void CDirectory::AddItem(const CDirectory::DirectoryInfo& dirInfo)
     if (m_number < m_size)
         m_pDirInfo[m_number++] = dirInfo;
     else
-        printf("Too many objects without modelinfo structures\n");
+        CFileMgr::LogError("directory is full (%d entries), the rest are left out", m_size);
 }
 
 // A .dir/.img directory: a 4-byte tag, the entry count, then the entries
-void CDirectory::ReadDirFile(const char* pFilename)
+bool CDirectory::ReadEntries(const char* pFilename, std::vector<DirectoryInfo>& entries)
 {
-    s_native fid;
-    DirectoryInfo info;
-
-    fid = CFileMgr::OpenFile(pFilename, "rb");
+    entries.clear();
+    SDL_IOStream* pStream = CdStream::OpenImage(pFilename);
+    if (!pStream)
+    {
+        CFileMgr::LogOpenError(pFilename);
+        return false;
+    }
 
     char tag[5] = "";
-    int32 numEntries;
-    CFileMgr::Read(fid, tag, 4);
-    CFileMgr::Read(fid, (char*)&numEntries, sizeof(numEntries));
-    while (numEntries--)
+    int32 numEntries = 0;
+    SDL_ReadIO(pStream, tag, 4);
+    SDL_ReadIO(pStream, &numEntries, sizeof(numEntries));
+    if (strcmp(tag, "VER2") != 0)
     {
-        CFileMgr::Read(fid, (char*)&info, sizeof(info));
-        AddItem(info);
+        CFileMgr::LogError("image isn't a VER2 archive: %s", pFilename);
+        numEntries = 0;
     }
-    CFileMgr::CloseFile(fid);
+
+    // no more than the file can hold
+    int64 maxEntries = MAX((int64)SDL_GetIOSize(pStream) - 8, (int64)0) / (int64)sizeof(DirectoryInfo);
+    if (numEntries > 0)
+    {
+        entries.resize((size_t)MIN((int64)numEntries, maxEntries));
+        size_t numRead = entries.empty() ? 0 : SDL_ReadIO(pStream, entries.data(), entries.size() * sizeof(DirectoryInfo)) / sizeof(DirectoryInfo);
+        entries.resize(numRead);
+        if (numRead != (size_t)numEntries)
+            CFileMgr::LogError("image's directory is cut short: %s", pFilename);
+    }
+    SDL_CloseIO(pStream);
+    return true;
+}
+
+void CDirectory::ReadDirFile(const char* pFilename)
+{
+    std::vector<DirectoryInfo> entries;
+    ReadEntries(pFilename, entries);
+    for (const DirectoryInfo& entry : entries)
+        AddItem(entry);
 }
 
 CDirectory::DirectoryInfo* CDirectory::FindItem(const char* pFilename)
@@ -68,7 +94,7 @@ CDirectory::DirectoryInfo* CDirectory::FindItem(const char* pFilename)
     int32 i;
     for (i = 0; i < m_number; i++)
     {
-        if (!_stricmp(m_pDirInfo[i].name, pFilename))
+        if (!StrICmp(m_pDirInfo[i].name, pFilename))
             return &m_pDirInfo[i];
     }
     return NULL;

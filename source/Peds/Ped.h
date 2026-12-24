@@ -4,15 +4,15 @@
 
 class CAnimBlendAssociation;
 #include "../Animation/AnimManagerData.h"
-#include "../Audio/AEPedAudioEntity.h"
-#include "../Audio/AEPedSpeechAudioEntity.h"
-#include "../Audio/AEPedWeaponAudioEntity.h"
-#include "../Collision/StoredCollPoly.h"
-#include "../Core/Physical.h"
-#include "../Maths/Vector2D.h"
+#include "../Audio/Entities/AEPedAudioEntity.h"
+#include "../Audio/Entities/AEPedSpeechAudioEntity.h"
+#include "../Audio/Entities/AEPedWeaponAudioEntity.h"
+#include "../Collision/ColPoint.h"
+#include "../Core/Maths/Vector2D.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../Weapons/Weapon.h"
-#include "PedIK.h"
+#include "../World/Entity/Physical.h"
+#include "IK/PedIK.h"
 
 class CPtrList;
 class CPedIntelligence;
@@ -675,7 +675,7 @@ public:
 bool IsPedPointerValid(CPed* pPed);
 bool IsPedPointerValid_NotInWorld(CPed* pPed);
 
-#include "../Core/player.h"
+#include "Player.h"
 
 inline CWanted* CPed::GetPlayerWanted() const
 {

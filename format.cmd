@@ -14,7 +14,7 @@ echo Directory: %CD%
 if errorlevel 1 goto :failed
 
 set "FORMAT_COUNT=0"
-for %%R in (source) do (
+for %%R in (source include plugins) do (
     for /f "delims=" %%F in ('dir /s /b /a-d "%%R\*" 2^>nul') do (
         for %%E in (.cpp .c .h .hpp .inl) do if /i "%%~xF"=="%%E" (
             echo   %%F

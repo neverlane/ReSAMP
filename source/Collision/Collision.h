@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../Core/Game.h"
-#include "../Core/dma.h"
-#include "../Templates/LinkList.h"
-#include "CompressedFloat.h"
+#include "../Core/Maths/CompressedFloat.h"
+#include "../Core/Templates/LinkList.h"
+#include "../Core/_types.h"
+#include "../World/Game.h"
 
 class CColLine;
 class CColPoint;
@@ -90,7 +90,6 @@ public:
     static bool bCamCollideWithBuildings;
     static bool bCamCollideWithPeds;
     static float relVelCamCollisionVehiclesSqr;
-    static uint32 ms_iProcessLineNumCrossings;
 
 protected:
     static CLinkList<CCollisionData*> ms_colModelCache;
@@ -107,7 +106,6 @@ public:
     static bool ProcessSphereBox(const CColSphere& sphere, const CColBox& box, CColPoint& colPoint, float& fDistanceSqr);
     static bool TestSphereTriangle(const CColSphere& sphere, const CollisionVector* aVectors, const CColTriangle& triangle, const CColTrianglePlane& plane);
     static bool ProcessLineSphere(const CColLine& line, const CColSphere& sphere, CColPoint& colPoint, float& fCollisionRatio);
-    static bool TestLineBox_DW(const CColLine& line, const CBox& box);
     static bool TestLineBox(const CColLine& line, const CBox& box);
     static bool ProcessLineBox(const CColLine& line, const CColBox& box, CColPoint& colPoint, float& fCollisionRatio);
     static bool TestLineTriangle(const CColLine& line, const CollisionVector* aVectors, const CColTriangle& triangle, const CColTrianglePlane& plane);

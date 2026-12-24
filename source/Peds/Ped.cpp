@@ -4,80 +4,78 @@
 #include "../Animation/AnimManager.h"
 #include "../Animation/AnimManagerData.h"
 #include "../Animation/RpAnimBlend.h"
-#include "../Audio/AEPedAudioEntity.h"
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Audio/PC/GlobalSpeechContexts.h"
-#include "../Clothes/clothes.h"
+#include "../Audio/Entities/AEPedAudioEntity.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/ColModel.h"
 #include "../Collision/ColPoint.h"
 #include "../Collision/ColTriangle.h"
 #include "../Collision/Collision.h"
+#include "../Collision/SurfaceTable.h"
 #include "../Collision/TempColModels.h"
-#include "../Control/pathfind.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
-#include "../Core/Game.h"
 #include "../Core/General.h"
 #include "../Core/KeyGen.h"
-#include "../Core/ModelIds.h"
-#include "../Core/Pad.h"
-#include "../Core/Pools.h"
-#include "../Core/Stats.h"
-#include "../Core/SurfaceTable.h"
-#include "../Core/TimeCycle.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/localisation.h"
-#include "../Core/player.h"
-#include "../Effects/fx.h"
-#include "../Effects/fxManager.h"
-#include "../Effects/fxSystem.h"
-#include "../Effects/fxUtils.h"
-#include "../Event/EventGroup.h"
-#include "../Event/Events.h"
 #include "../FrontEnd/Radar.h"
-#include "../Maths/Maths.h"
+#include "../ModelInfo/HierarchyIds.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Network/netgame.h"
-#include "../Objects/Object.h"
-#include "../Objects/ObjectData.h"
-#include "../Renderer/HierarchyIds.h"
-#include "../Renderer/PostEffects.h"
-#include "../Renderer/RealTimeShadow.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/Shadows.h"
-#include "../Renderer/Streaming.h"
-#include "../Renderer/specialfx.h"
-#include "../Renderer/weather.h"
-#include "../Renderer/windmodifiers.h"
-#include "../Renderer/zonecull.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../RwStuff/handy.h"
-#include "../Task/TaskAnims.h"
-#include "../Task/TaskAttack.h"
-#include "../Task/TaskBasic.h"
-#include "../Task/TaskCar.h"
-#include "../Task/TaskCarUtils.h"
-#include "../Task/TaskJumpFall.h"
-#include "../Task/TaskPlayer.h"
-#include "../Task/TaskSecondary.h"
-#include "../Task/TaskTypes.h"
+#include "../Network/NetGame.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Renderer/World/Effects/FxManager.h"
+#include "../Renderer/World/Effects/FxSystem.h"
+#include "../Renderer/World/Effects/FxUtils.h"
+#include "../Renderer/World/Effects/SpecialFX.h"
+#include "../Renderer/World/PostEffects.h"
+#include "../Renderer/World/RealTimeShadow.h"
+#include "../Renderer/World/RtShadows.h"
+#include "../Renderer/World/Shadows.h"
+#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Bmx.h"
 #include "../Vehicles/Floater.h"
 #include "../Vehicles/Vehicle.h"
-#include "../Vehicles/WaterLevel.h"
 #include "../Weapons/Weapon.h"
 #include "../Weapons/WeaponInfo.h"
-#include "PedIK.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Game.h"
+#include "../World/Objects/Object.h"
+#include "../World/Objects/ObjectData.h"
+#include "../World/PathFind.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/Water/WaterLevel.h"
+#include "../World/Weather/TimeCycle.h"
+#include "../World/Weather/Weather.h"
+#include "../World/Weather/WindModifiers.h"
+#include "../World/World.h"
+#include "../World/ZoneCull.h"
+#include "Clothes/Clothes.h"
+#include "Events/EventGroup.h"
+#include "Events/Events.h"
+#include "IK/PedIK.h"
+#include "Input/Pad.h"
 #include "PedIntelligence.h"
+#include "PedPlacement.h"
 #include "PedSpecialActions.h"
+#include "Player.h"
 #include "PlayerPed.h"
-#include "pedplacement.h"
+#include "Stats.h"
+#include "Tasks/TaskAnims.h"
+#include "Tasks/TaskAttack.h"
+#include "Tasks/TaskBasic.h"
+#include "Tasks/TaskCar.h"
+#include "Tasks/TaskCarUtils.h"
+#include "Tasks/TaskJumpFall.h"
+#include "Tasks/TaskPlayer.h"
+#include "Tasks/TaskSecondary.h"
+#include "Tasks/TaskTypes.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -117,8 +115,6 @@ static const float FALL_HURT_MULT_H = 100.0f;
 static const float FALL_HURT_MULT_V = 400.0f;
 static const float FALL_HURT_SPEED_DIE = -0.6f;
 const float BIKE_RIDING_SKILL_LIMIT = 1000.0f;
-
-#include "../Core/Main.h"
 
 static CColPoint aTempPedColPts[MAX_COLLISION_POINTS];
 
@@ -1420,7 +1416,7 @@ void CPed::ProcessControl()
     m_nPedFlags.bDuckRightArmBlocked = false;
     m_nPedFlags.bMidriffBlockedForJump = false;
 
-    if ((m_nPedFlags.bPedIsBleeding || BleedingFrames) && CLocalisation::Blood() && !m_nPedFlags.bInVehicle)
+    if ((m_nPedFlags.bPedIsBleeding || BleedingFrames) && !m_nPedFlags.bInVehicle)
     {
         if (BleedingFrames)
             BleedingFrames--;
@@ -1873,10 +1869,7 @@ static void particleProduceFootDust(CPed* ThePed, const CVector& Position, float
             speed.y = CGeneral::GetRandomNumberInRange(-FOOTDUST_VAR_SPEED, FOOTDUST_VAR_SPEED);
             speed.z = 0.0f;
 
-            if (!g_bUsingAnimViewer)
-            {
-                g_fx.m_fxSysSmoke2->AddParticle((rw::V3d*)&pos, (rw::V3d*)&speed, 0.0f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
-            }
+            g_fx.m_fxSysSmoke2->AddParticle((rw::V3d*)&pos, (rw::V3d*)&speed, 0.0f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
         }
     }
 }
@@ -1899,7 +1892,7 @@ void CPed::DoFootLanded(bool left, bool doWobble)
         vec.z -= 0.1f;
         vec += 0.2f * vecFwd;
 
-        if (m_nPedFlags.bDoBloodyFootprints && CLocalisation::Blood())
+        if (m_nPedFlags.bDoBloodyFootprints)
         {
             CShadows::AddPermanentShadow(SHAD_TYPE_DARK, gpBloodPoolTex, &vec, vecFwd.x * 0.26f, vecFwd.y * 0.26f, vecRgt.x * 0.14f, vecRgt.y * 0.14f, 255, 200, 0, 0, 4.0f, 3000,
                                          1.0f);

@@ -1,18 +1,18 @@
 #include "PedAnims.h"
 
 #include "../Core/KeyGen.h"
-#include "../Core/Pools.h"
+#include "../Core/Platform/platform.h"
 #include "../Core/Timer.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
 #include "../Peds/PedSpecialActions.h"
 #include "../Peds/PlayerPed.h"
 #include "../Peds/PlayerSlots.h"
-#include "../Renderer/Streaming.h"
-#include "../Task/TaskAnims.h"
-#include "../Task/TaskManager.h"
-#include "../Task/TaskTypes.h"
-#include "../platform/platform.h"
+#include "../Peds/Tasks/TaskAnims.h"
+#include "../Peds/Tasks/TaskManager.h"
+#include "../Peds/Tasks/TaskTypes.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
 #include "AnimBlendAssociation.h"
 #include "AnimBlendHierarchy.h"
 #include "AnimManager.h"
@@ -2019,7 +2019,7 @@ void CPed::ApplyAnimation(const char* szLibrary, const char* szName, float fDelt
 {
     if (!GetRwObject() || !szLibrary || !szName)
         return;
-    if (!_stricmp(szLibrary, "SEX"))
+    if (!StrICmp(szLibrary, "SEX"))
         return;
     int iBlock = CAnimManager::GetAnimationBlockIndex(szLibrary);
     if (iBlock < 0)

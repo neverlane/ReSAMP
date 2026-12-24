@@ -1,12 +1,12 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Event/EventGroup.h"
-#include "../EventHandler/EventHandler.h"
-#include "../Maths/Vector.h"
-#include "../Task/TaskManager.h"
-#include "../Task/TaskTimer.h"
-#include "../Task/TaskTypes.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
+#include "Events/EventGroup.h"
+#include "Events/EventHandler.h"
+#include "Tasks/TaskManager.h"
+#include "Tasks/TaskTimer.h"
+#include "Tasks/TaskTypes.h"
 
 #include <stddef.h>
 
@@ -361,6 +361,8 @@ public:
     }
     void ClearTasks(const bool bClearMainTask, const bool bClearSecondaryTask);
     void FlushImmediately(const bool bRestartDefaultTasks);
+    // what a ped does on foot when it has nothing else to do
+    void RestartDefaultTask();
     CEvent* AddEvent(CEvent& rEvent, const bool bForcePersistence)
     {
         return m_eventGroup.Add(rEvent, bForcePersistence);

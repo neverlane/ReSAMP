@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 class CColLine
 {

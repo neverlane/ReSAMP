@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "AnimBlendSequence.h"
 
 template <class T>
@@ -36,7 +36,6 @@ public:
     void Uncompress();
     void CompressKeyframes();
     void RemoveUncompressedData();
-    bool MoveMemory();
     void SetAnimBlock(int32 block)
     {
         m_animBlock = block;

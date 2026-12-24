@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../Collision/ColModel.h"
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "WeaponInfo.h"
 

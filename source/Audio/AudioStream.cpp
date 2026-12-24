@@ -2,18 +2,18 @@
 // source plays the pcm, in bass' place
 #include "AudioStream.h"
 
+#include "../App/App.h"
+#include "../App/Skeleton.h"
 #include "../FrontEnd/Frontend.h"
-#include "../GUI/clientconfig.h"
-#include "../GUI/gui.h"
+#include "../GUI/ClientConfig.h"
+#include "../GUI/Gui.h"
 #include "../Peds/PlayerPed.h"
 #include "../Peds/PlayerSlots.h"
-#include "../app/app.h"
-#include "../skeleton/skeleton.h"
-#include "AEAudioMixer.h"
 #include "AudioEngine.h"
-#include "RadioStations.h"
+#include "Hardware/AEAudioMixer.h"
+#include "Radio/RadioStations.h"
 
-#ifdef _WIN32
+#ifdef PLATFORM_WINDOWS
 // curl.h skips winsock2 under the project's _WINSOCKAPI_ (which keeps windows.h off winsock.h)
 #include <winsock2.h>
 #include <ws2tcpip.h>

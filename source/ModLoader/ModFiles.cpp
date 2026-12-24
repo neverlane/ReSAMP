@@ -1,9 +1,10 @@
 #include "ModFiles.h"
 
+#include "../Core/CdStream.h"
 #include "../Core/Directory.h"
 #include "../Core/FileMgr.h"
-#include "../IOP/cdstream/CdStream.h"
-#include "../platform/platform.h"
+#include "../Core/Platform/platform.h"
+#include "../Core/ZstdStream.h"
 #include "ModLoader.h"
 
 #include <SDL3/SDL.h>
@@ -43,6 +44,8 @@ static SDL_RWLock* s_pLock;
 // an .img's directory: "VER2", the entry count, then the entries
 static const char s_archiveTag[4] = {'V', 'E', 'R', '2'};
 static const size_t ARCHIVE_HEADER_SIZE = 8;
+// a packed archive's, after its .img
+#define PACKED_EXTENSION ".zst"
 
 static char ToLowerAscii(char c)
 {
@@ -110,6 +113,18 @@ static bool StartsWith(const std::string& text, const char* prefix)
 const char* CModFiles::KeepString(const std::string& text)
 {
     return s_strings.insert(text).first->c_str();
+}
+
+bool CModFiles::IsPacked(const std::string& absPath)
+{
+    static const char extension[] = ".img" PACKED_EXTENSION;
+    size_t length = sizeof(extension) - 1;
+    return absPath.size() > length && SDL_strcasecmp(absPath.c_str() + absPath.size() - length, extension) == 0;
+}
+
+SDL_IOStream* CModFiles::OpenStream(const std::string& absPath)
+{
+    return IsPacked(absPath) ? ZstdIOFromFile(absPath.c_str()) : SDL_IOFromFile(absPath.c_str(), "rb");
 }
 
 //------------------------------------
@@ -269,23 +284,28 @@ static void AddFile(const CMod& mod, const std::string& relPath, const std::stri
 // an .img's entries, as files in a folder of its name (std.stream's img folders), each its sectors in the archive
 static void AddArchiveEntries(const CModFile& archive, std::vector<std::unique_ptr<CModFile>>& files)
 {
-    FILE* fp = GameFOpen(archive.absPath.c_str(), "rb");
-    if (!fp)
+    SDL_IOStream* pStream = CModFiles::OpenStream(archive.absPath);
+    if (!pStream)
+    {
+        CModLoader::Log("Warning: Failed to open \"%s\"", archive.absPath.c_str());
         return;
+    }
 
+    // a packed one's is the unpacked size
+    uint64 size = (uint64)std::max<Sint64>(SDL_GetIOSize(pStream), 0);
     char tag[4];
     uint32 numEntries = 0;
-    if (fread(tag, sizeof(tag), 1, fp) != 1 || memcmp(tag, s_archiveTag, sizeof(tag)) != 0 || fread(&numEntries, sizeof(numEntries), 1, fp) != 1 ||
-        ARCHIVE_HEADER_SIZE + (uint64)numEntries * sizeof(CDirectory::DirectoryInfo) > archive.size)
+    if (SDL_ReadIO(pStream, tag, sizeof(tag)) != sizeof(tag) || memcmp(tag, s_archiveTag, sizeof(tag)) != 0 ||
+        SDL_ReadIO(pStream, &numEntries, sizeof(numEntries)) != sizeof(numEntries) || ARCHIVE_HEADER_SIZE + (uint64)numEntries * sizeof(CDirectory::DirectoryInfo) > size)
     {
         CModLoader::Log("Warning: \"%s\" isn't an archive the game reads (VER2), it's left out", archive.absPath.c_str());
-        fclose(fp);
+        SDL_CloseIO(pStream);
         return;
     }
 
     std::vector<CDirectory::DirectoryInfo> entries(numEntries);
-    size_t numRead = numEntries != 0 ? fread(entries.data(), sizeof(CDirectory::DirectoryInfo), numEntries, fp) : 0;
-    fclose(fp);
+    size_t numRead = numEntries != 0 ? SDL_ReadIO(pStream, entries.data(), numEntries * sizeof(CDirectory::DirectoryInfo)) / sizeof(CDirectory::DirectoryInfo) : 0;
+    SDL_CloseIO(pStream);
     if (numRead != numEntries)
     {
         CModLoader::Log("Warning: Failed to read the directory of \"%s\"", archive.absPath.c_str());
@@ -300,7 +320,7 @@ static void AddArchiveEntries(const CModFile& archive, std::vector<std::unique_p
         uint32 sectors = entry.realSize != 0 ? entry.realSize : entry.size;
         uint64 offset = (uint64)entry.posn * CDSTREAM_SECTOR_SIZE;
         uint64 bytes = (uint64)sectors * CDSTREAM_SECTOR_SIZE;
-        if (entry.name[0] == '\0' || sectors == 0 || offset + bytes > archive.size)
+        if (entry.name[0] == '\0' || sectors == 0 || offset + bytes > size)
         {
             numBad++;
             continue;
@@ -348,6 +368,14 @@ static void WalkFolder(const CMod& mod, const std::string& absDir, const std::st
     {
         std::string absPath = absDir + PATH_SEPARATOR_STRING + found.name;
         std::string relPath = relDir.empty() ? std::string(found.name) : relDir + "/" + found.name;
+        if (!found.isDirectory && CModFiles::IsPacked(found.name))
+        {
+            // the .img itself wins, as in the game's own folders
+            relPath.resize(relPath.size() - strlen(PACKED_EXTENSION));
+            std::string name = NormalisePath(GetFileName(relPath));
+            if (std::any_of(entries.begin(), entries.end(), [&](const DirectoryEntry& other) { return !other.isDirectory && NormalisePath(other.name) == name; }))
+                continue;
+        }
         if (found.isDirectory)
             WalkFolder(mod, absPath, relPath);
         else
@@ -624,21 +652,9 @@ const char* CModFiles::ResolveOpenPath(const char* path, const char* mode)
     if (!path || !path[0] || !mode || mode[0] != 'r' || strchr(mode, '+'))
         return NULL;
 
-    std::string key;
-    if (IsAbsolutePath(path))
-        key = NormalisePath(path);
-    else
-    {
-        // CFileMgr's current folder, the game folder until it's first set
-        const char* dir = CFileMgr::GetCurrentDirectory();
-        key = NormalisePath(dir[0] ? dir : CFileMgr::GetRootDirectory());
-        if (!key.empty() && key.back() != '/')
-            key.push_back('/');
-        key += NormalisePath(path);
-    }
-
-    // the user's folder (SetDirMyDocuments) and anything else outside the game's isn't the mods'
-    if (!MakeRelative(key))
+    // the user's folder and anything else outside the game's isn't the mods'
+    std::string key = NormalisePath(path);
+    if (IsAbsolutePath(path) && !MakeRelative(key))
         return NULL;
     // the mods' own files (and the merged ones in the cache) are opened as they are, samp.saa doesn't come first
     if (StartsWith(key, "modloader/"))

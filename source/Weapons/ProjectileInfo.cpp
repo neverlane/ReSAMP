@@ -1,40 +1,39 @@
 #include "ProjectileInfo.h"
 
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/ColModel.h"
 #include "../Collision/ColSphere.h"
-#include "../Core/Camera.h"
+#include "../Collision/SurfaceTable.h"
 #include "../Core/General.h"
-#include "../Core/ModelIds.h"
-#include "../Core/ModelIndices.h"
-#include "../Core/Placeable.h"
-#include "../Core/Pools.h"
-#include "../Core/SurfaceTable.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/MemoryMgr.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Effects/fx.h"
-#include "../Effects/fxManager.h"
-#include "../Effects/fxSystem.h"
-#include "../Effects/fxUtils.h"
 #include "../FrontEnd/Radar.h"
-#include "../Maths/Maths.h"
 #include "../ModelInfo/BaseModelInfo.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Objects/Object.h"
-#include "../Objects/ObjectData.h"
-#include "../Objects/Projectile.h"
 #include "../Peds/Ped.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/Streaming.h"
-#include "../Renderer/pointlights.h"
-#include "../RwStuff/MemoryMgr.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Renderer/World/Effects/FxManager.h"
+#include "../Renderer/World/Effects/FxSystem.h"
+#include "../Renderer/World/Effects/FxUtils.h"
+#include "../Renderer/World/PointLights.h"
+#include "../Renderer/World/RtShadows.h"
 #include "../Vehicles/Vehicle.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Entity/Placeable.h"
+#include "../World/Objects/Object.h"
+#include "../World/Objects/ObjectData.h"
+#include "../World/Objects/Projectile.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/World.h"
+#include "Explosion.h"
 #include "Weapon.h"
-#include "explosion.h"
 
 CProjectileInfo gaProjectileInfo[MAX_PROJECTILES];
 CProjectile* CProjectileInfo::ms_apProjectile[MAX_PROJECTILES];
@@ -227,7 +226,7 @@ bool CProjectileInfo::AddProjectile(CEntity* pEntProjOwner, eWeaponType ProjType
             mat.GetTranslate() = vecInitialPosition;
             break;
         case WEAPONTYPE_FLARE:
-            CStreaming::RequestModel(MI_FLARE, 0);
+            CStreaming::RequestModel(MODEL_FLARE, 0);
             TimeExpires = CTimer::GetTimeInMilliseconds() + PROJECTILE_FLARE_LIFETIME;
             if (pEntProjOwner->GetIsPhysical())
                 vecMoveSpeed = ((CPhysical*)pEntProjOwner)->m_vecMoveSpeed;
@@ -284,7 +283,7 @@ bool CProjectileInfo::AddProjectile(CEntity* pEntProjOwner, eWeaponType ProjType
                 ms_apProjectile[i] = new CProjectile(CWeaponInfo::GetWeaponInfo(ProjType, WEAPONSKILL_STD)->GetModelId());
                 break;
             case WEAPONTYPE_FLARE:
-                ms_apProjectile[i] = new CProjectile(MI_FLARE);
+                ms_apProjectile[i] = new CProjectile(MODEL_FLARE);
                 if (ms_apProjectile[i])
                     ms_apProjectile[i]->SetAirResistance(0.9f);
                 break;

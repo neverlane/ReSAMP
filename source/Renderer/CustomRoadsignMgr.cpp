@@ -1,8 +1,8 @@
 #include "CustomRoadsignMgr.h"
 
-#include "../Maths/Vector.h"
-#include "../RwStuff/TxdStore.h"
-#include "color.h"
+#include "../Core/Maths/Vector.h"
+#include "Color.h"
+#include "RwStuff/TxdStore.h"
 
 #include <string.h>
 
@@ -64,7 +64,7 @@ void CCustomRoadsignMgr::Shutdown()
 
 static rw::Material* SetMaterialAlphaCB(rw::Material* pMaterial, void* data)
 {
-    uint32 alpha = (uint32)(u_native)data;
+    uint32 alpha = (uint32)(uintptr_t)data;
     rw::RGBA* matCol = (&pMaterial->color);
     rw::RGBA color = *matCol;
     color.alpha = alpha;

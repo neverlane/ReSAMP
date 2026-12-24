@@ -2,13 +2,13 @@
 #include "PedShots.h"
 
 #include "../Collision/ColPoint.h"
-#include "../Core/World.h"
-#include "../Network/localplayer.h"
-#include "../Network/netgame.h"
-#include "../Network/playerpool.h"
-#include "../Network/remoteplayer.h"
+#include "../Network/LocalPlayer.h"
+#include "../Network/NetGame.h"
+#include "../Network/Pools/PlayerPool.h"
+#include "../Network/RemotePlayer.h"
 #include "../Peds/PlayerPed.h"
 #include "../Peds/PlayerSlots.h"
+#include "../World/World.h"
 #include "BulletInfo.h"
 #include "Weapon.h"
 #include "WeaponInfo.h"
@@ -53,7 +53,7 @@ void SetLocalShotHand(bool bLHand)
 // CPlayerPool::ForceCollision / RestoreCollision: remote peds on foot can be hit by the local shot
 static void ForceCollision()
 {
-    for (int i = 0; i <= pNetGame->GetPlayerPool()->GetLastPlayerId() && i < MAX_PLAYERS; i++)
+    for (int i = 0; i <= pNetGame->GetPlayerPool()->GetLastId() && i < MAX_PLAYERS; i++)
     {
         CPed* pPed = pNetGame->GetPlayerPool()->GetSlotState((uint16)i) ? pNetGame->GetPlayerPool()->GetRemotePlayerPed((uint16)i) : nullptr;
         if (pPed && !pPed->m_nPedFlags.bInVehicle)
@@ -66,7 +66,7 @@ static void ForceCollision()
 
 static void RestoreCollision()
 {
-    for (int i = 0; i <= pNetGame->GetPlayerPool()->GetLastPlayerId() && i < MAX_PLAYERS; i++)
+    for (int i = 0; i <= pNetGame->GetPlayerPool()->GetLastId() && i < MAX_PLAYERS; i++)
     {
         CPed* pPed = pNetGame->GetPlayerPool()->GetSlotState((uint16)i) ? pNetGame->GetPlayerPool()->GetRemotePlayerPed((uint16)i) : nullptr;
         if (pPed && !pPed->m_nPedFlags.bInVehicle)

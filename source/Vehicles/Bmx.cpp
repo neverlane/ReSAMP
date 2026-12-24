@@ -3,18 +3,18 @@
 #include "../Animation/AnimBlendAssociation.h"
 #include "../Animation/AnimManager.h"
 #include "../Animation/RpAnimBlend.h"
-#include "../Core/Camera.h"
-#include "../Core/ModelIds.h"
-#include "../Core/Pad.h"
-#include "../Core/Stats.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/Maths/Quaternion.h"
 #include "../Core/Timer.h"
-#include "../Core/player.h"
-#include "../Maths/Maths.h"
-#include "../Maths/Quaternion.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "../Peds/Input/Pad.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/Shadows.h"
+#include "../Peds/Stats.h"
+#include "../Renderer/World/Shadows.h"
+#include "../World/Camera/Camera.h"
 #include "Automobile.h"
 
 CBmx::CBmx(int nModelIndex, uint8 CreatedBy) : CBike(nModelIndex, CreatedBy)
@@ -243,7 +243,7 @@ bool CBmx::ProcessAI(uint32& nProcContFlags)
             nProcContFlags += 2;
             break;
         case STATUS_PHYSICS:
-            CAutoPilot::Process(this);
+            CDriverlessControl::Process(this);
             nProcContFlags += 2;
             m_nBikeFlags.bWheelieForCamera = false;
 

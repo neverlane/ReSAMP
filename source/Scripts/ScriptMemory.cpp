@@ -1,8 +1,12 @@
 // the scripts' memory (ScriptMemory.h): blocks of host memory under made up 32-bit addresses
 #include "ScriptMemory.h"
 
-#include "script.h"
-#include "../platform/platform.h"
+#include "../Core/Platform/platform.h"
+#include "../Peds/PlayerPed.h"
+#include "../Vehicles/Vehicle.h"
+#include "../World/Objects/Object.h"
+#include "../World/Pools.h"
+#include "Script.h"
 
 #include <unordered_map>
 
@@ -23,6 +27,12 @@
 #define SCRIPT_STRUCT_SIZE 0xE0
 #define SCRIPT_LOCALS_OFFSET 0x3C
 #define SCRIPT_LOCALS_END (SCRIPT_LOCALS_OFFSET + NUM_LOCAL_VARIABLES * 4)
+
+// the entities' structs
+#define PED_STRUCT_BASE 0x7F100000
+#define VEHICLE_STRUCT_BASE 0x7F200000
+#define OBJECT_STRUCT_BASE 0x7F300000
+#define ENTITY_STRUCT_RANGE 0x00100000
 
 enum eBlockType
 {
@@ -496,4 +506,39 @@ uint32 ScriptMemoryCodeAddress(CRunningScript* pScript, const uint8* pCode)
 uint8* ScriptMemoryCodePointer(CRunningScript* pScript, uint32 address)
 {
     return CodePointer(GetRecord(pScript), address);
+}
+
+static uint32 EntityBase(int32 type)
+{
+    switch (type)
+    {
+        case ENTITY_TYPE_PED:
+            return PED_STRUCT_BASE;
+        case ENTITY_TYPE_VEHICLE:
+            return VEHICLE_STRUCT_BASE;
+        case ENTITY_TYPE_OBJECT:
+            return OBJECT_STRUCT_BASE;
+        default:
+            return 0;
+    }
+}
+
+uint32 ScriptMemoryEntityAddress(CEntity* pEntity)
+{
+    int32 handle = -1;
+    if (!pEntity)
+        return 0;
+    if (pEntity->GetIsTypePed())
+        handle = CPools::GetPedPool().GetIndex((CPed*)pEntity);
+    else if (pEntity->GetIsTypeVehicle())
+        handle = CPools::GetVehiclePool().GetIndex((CVehicle*)pEntity);
+    else if (pEntity->GetIsTypeObject())
+        handle = CPools::GetObjectPool().GetIndex((CObject*)pEntity);
+    return handle >= 0 && handle < ENTITY_STRUCT_RANGE ? EntityBase(pEntity->GetType()) + handle : 0;
+}
+
+int32 ScriptMemoryEntityHandle(int32 type, uint32 address)
+{
+    uint32 base = EntityBase(type);
+    return base && address >= base && address - base < ENTITY_STRUCT_RANGE ? (int32)(address - base) : -1;
 }

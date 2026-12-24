@@ -1,5 +1,5 @@
 #pragma once
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
 #include "WeaponInfo.h"
 
 class CEntity;

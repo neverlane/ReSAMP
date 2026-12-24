@@ -3,35 +3,31 @@
 // the settings file's version, the first thing CMenuManager::SaveSettings writes
 const int32 SETTINGS_FILE_VERSION = 6;
 
+#include "../App/App.h"
+#include "../App/Skeleton.h"
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Core/Camera.h"
-#include "../Core/Debug.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Core/FileMgr.h"
-#include "../Core/Game.h"
-#include "../Core/Main.h"
-#include "../Core/Pad.h"
-#include "../Core/Renderer.h"
-#include "../Core/Stats.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/Platform/platform.h"
 #include "../Core/Timer.h"
-#include "../Core/controllerconfig.h"
-#include "../Effects/fx.h"
-#include "../Maths/Maths.h"
+#include "../GUI/WinTypes.h"
 #include "../ModLoader/ModLoaderMenu.h"
+#include "../Peds/Input/ControllerConfig.h"
+#include "../Peds/Input/Pad.h"
 #include "../Renderer/Draw.h"
-#include "../Renderer/PostEffects.h"
-#include "../Renderer/font.h"
-#include "../Renderer/sprite2d.h"
-#include "../Text/text.h"
+#include "../Renderer/Font.h"
+#include "../Renderer/Gamma.h"
+#include "../Renderer/ScreenScale.h"
+#include "../Renderer/Sprite2d.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Renderer/World/PostEffects.h"
+#include "../Renderer/World/Renderer.h"
 #include "../Vehicles/Vehicle.h"
-#include "../app/app.h"
-#include "../platform/platform.h"
-#include "../platform/wintypes.h"
-#include "../skeleton/skeleton.h"
-#include "hud_colour.h"
-#ifdef USE_AMD_FSR
-#include "../Renderer/Upscaler.h"
-#endif
+#include "../World/Camera/Camera.h"
+#include "../World/Game.h"
+#include "HudColour.h"
+#include "Text.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,9 +156,7 @@ static_assert(sizeof(CMenuManager::m_PrefsLastUserTrackID) == 4, "gta_sa.set");
 
 void CMenuManager::SaveSettings()
 {
-    CFileMgr::SetDirMyDocuments();
-
-    s_native fid = CFileMgr::OpenFile("gta_sa.set", "w+b");
+    FILE* fid = CFileMgr::OpenFile(CFileMgr::GetUserPath("gta_sa.set").c_str(), "w+b");
 
     // three bytes spread through the file, which LoadSettings checks
     uint8 Check1 = SETTINGS_CHECK1;
@@ -218,8 +212,6 @@ void CMenuManager::SaveSettings()
         CFileMgr::Write(fid, (char*)&Check3, sizeof(Check3));
         CFileMgr::CloseFile(fid);
     }
-
-    CFileMgr::SetDir("");
 }
 
 void CMenuManager::LoadSettings()
@@ -231,9 +223,7 @@ void CMenuManager::LoadSettings()
     uint8 Check2;
     uint8 Check3;
 
-    CFileMgr::SetDirMyDocuments();
-
-    s_native fid = CFileMgr::OpenFile("gta_sa.set", "rb");
+    FILE* fid = CFileMgr::OpenFile(CFileMgr::GetUserPath("gta_sa.set").c_str(), "rb", true);
 
     if (fid)
     {
@@ -336,8 +326,6 @@ void CMenuManager::LoadSettings()
 
         CFileMgr::CloseFile(fid);
     }
-
-    CFileMgr::SetDir("");
 }
 
 void CMenuManager::SetHelperText(int helper_type)
@@ -466,10 +454,6 @@ bool CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool EnterMenuOption)
             }
             break;
         case MENUOPT_ANTIALIASING:
-#ifdef USE_AMD_FSR
-            if (UpscalerIsOn())
-                break;
-#endif
             if (!EnterMenuOption)
             {
                 if (LeftRight > 0)

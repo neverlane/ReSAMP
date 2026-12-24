@@ -1,7 +1,7 @@
 #include "AnimBlendSequence.h"
 
 #include "../Core/KeyGen.h"
-#include "../RwStuff/MemoryMgr.h"
+#include "../Core/MemoryMgr.h"
 
 CAnimBlendSequence::CAnimBlendSequence()
 {
@@ -222,22 +222,4 @@ void CAnimBlendSequence::CompressKeyframes(uint8* pDataBlock)
     else
         ClearFlag(ABS_FLAG_DOESNT_OWN_KEYMEM);
     SetFlag(ABS_FLAG_ISCOMPRESSED);
-}
-
-bool CAnimBlendSequence::MoveMemory()
-{
-    if (!IsFlagSet(ABS_FLAG_DOESNT_OWN_KEYMEM))
-    {
-        if (m_pKeyFrames)
-        {
-            uint8* pNewKeyFrames = (uint8*)CMemoryMgr::MoveMemory(m_pKeyFrames);
-            if (pNewKeyFrames != m_pKeyFrames)
-            {
-                m_pKeyFrames = pNewKeyFrames;
-                return true;
-            }
-        }
-    }
-
-    return false;
 }

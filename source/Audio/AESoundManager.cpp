@@ -1,16 +1,16 @@
 #include "AESoundManager.h"
 
-#include "../Core/Camera.h"
-#include "../Core/Entity.h"
-#include "../Core/ExtraSettings.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Maths/Maths.h"
-#include "../Renderer/weather.h"
-#include "AEAudioEntity.h"
+#include "../GUI/Menu/ExtraSettings.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Entity/Entity.h"
+#include "../World/Weather/Weather.h"
+#include "../World/World.h"
 #include "AEAudioEnvironment.h"
-#include "AEAudioHardware.h"
-#include "AEAudioUtility.h"
+#include "Entities/AEAudioEntity.h"
+#include "Hardware/AEAudioHardware.h"
+#include "Hardware/AEAudioUtility.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -509,6 +509,41 @@ float CAESound::GetSlowMoFrequencyScalingFactor()
     return 1.0f;
 }
 
+bool CAESoundManager::Initialise()
+{
+    uint16 AvailableChannels;
+    int16 i;
+
+    AvailableChannels = AEAudioHardware.GetNumAvailableChannels();
+    if (AvailableChannels <= 10)
+        return false;
+
+    m_AllocatedPhysicalChannels = AvailableChannels < MAX_VIRTUAL_SOUNDS ? AvailableChannels : MAX_VIRTUAL_SOUNDS;
+    m_AudioHardwareHandle = AEAudioHardware.AllocateChannels(m_AllocatedPhysicalChannels);
+    if (m_AudioHardwareHandle == -1)
+        return false;
+
+    m_PhysicallyPlayingSoundList = new CAEPhysicallyPlayingSound[m_AllocatedPhysicalChannels];
+    m_ChannelPosition = new int16[m_AllocatedPhysicalChannels];
+    m_PrioritisedSoundList = new tSoundReference[m_AllocatedPhysicalChannels];
+
+    for (i = 0; i < MAX_VIRTUAL_SOUNDS; i++)
+    {
+        m_VirtuallyPlayingSoundList[i].SetCurrentlyInUse(false);
+        m_VirtuallyPlayingSoundList[i].SetPhysicallyPlaying(false);
+    }
+
+    for (i = 0; i < m_AllocatedPhysicalChannels; i++)
+        m_PhysicallyPlayingSoundList[i].SetSoundReference(-1);
+
+    m_TimeLastCalled = CTimer::GetTimeInMilliseconds();
+    m_GamePausedLastFrame = false;
+    m_TimeLastCalledUnpaused = 0;
+    m_bManualPause = false;
+
+    return true;
+}
+
 void CAESoundManager::Terminate()
 {
     delete[] m_PhysicallyPlayingSoundList;
@@ -914,6 +949,7 @@ void CAESoundManager::Service()
         }
     }
 
+    CAEAudioEnvironment::UpdateMixer();
     AEAudioHardware.Service();
 
     for (i = 0; i < m_nSoundsInUseEnd; i++)

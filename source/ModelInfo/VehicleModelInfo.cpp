@@ -1,24 +1,30 @@
 #include "VehicleModelInfo.h"
 
 #include "../Animation/AnimManager.h"
+#include "../Core/FileMgr.h"
 #include "../Core/General.h"
-#include "../Core/ModelIds.h"
-#include "../Core/player.h"
-#include "../Pipes/CarFXRenderer.h"
+#include "../ModLoader/DataMerge.h"
+#include "../Peds/Player.h"
 #include "../Renderer/CustomCarPlateMgr.h"
-#include "../Renderer/HierarchyIds.h"
-#include "../Renderer/weather.h"
-#include "../RwStuff/NodeNamePlugin.h"
-#include "../RwStuff/TxdStore.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../RwStuff/handy.h"
+#include "../Renderer/Pipes/CarFXRenderer.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/RwStuff/NodeNamePlugin.h"
+#include "../Renderer/RwStuff/TxdStore.h"
+#include "../Renderer/World/VisibilityPlugins.h"
+#include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Vehicle.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../World/Weather/Weather.h"
+#include "AtomicModelInfo.h"
+#include "ClumpModelInfo.h"
+#include "HierarchyIds.h"
+#include "ModelIds.h"
 #include "ModelInfo.h"
+#include "TimeModelInfo.h"
 
 #include <ctype.h>
 #include <math.h>
 #include <new>
+#include <stdio.h>
 #include <string.h>
 
 int8 CVehicleModelInfo::ms_compsToUse[2] = {-2, -2};
@@ -527,12 +533,12 @@ static int32 wheelIds[4] = {CAR_WHEEL_LF, CAR_WHEEL_LR, CAR_WHEEL_RF, CAR_WHEEL_
 // saves a material value SetEditableMaterialsCB or RemoveWindowAlphaCB is about to change, for
 // ResetEditableMaterials: its address, the value's size (a pointer's, or 4) and the old value
 #define STORE_MATERIAL_VALUE(pp, pValue)                                                                                                                                           \
-    (*(*(pp))++ = (u_native)(pValue), *(*(pp))++ = sizeof(*(pValue)) == sizeof(u_native) ? sizeof(u_native) : 4,                                                                   \
-     *(*(pp))++ = sizeof(*(pValue)) == sizeof(u_native) ? *(u_native*)(pValue) : *(uint32*)(pValue))
-#define MATERIAL_WORD u_native
+    (*(*(pp))++ = (uintptr_t)(pValue), *(*(pp))++ = sizeof(*(pValue)) == sizeof(uintptr_t) ? sizeof(uintptr_t) : 4,                                                                \
+     *(*(pp))++ = sizeof(*(pValue)) == sizeof(uintptr_t) ? *(uintptr_t*)(pValue) : *(uint32*)(pValue))
+#define MATERIAL_WORD uintptr_t
 
 #define NUM_STORED_MATERIAL_WORDS 4096
-static u_native gStoredMaterials[NUM_STORED_MATERIAL_WORDS];
+static uintptr_t gStoredMaterials[NUM_STORED_MATERIAL_WORDS];
 // a material stores at most 4 values (window alpha, colour, texture, surface props), 3 words each
 #define MAX_STORED_WORDS_PER_MATERIAL 12
 
@@ -565,6 +571,274 @@ CVehicleModelInfo::CVehicleStructure::~CVehicleStructure()
         m_pXtraAtomic[i]->destroy();
         pFrame->destroy();
     }
+}
+
+void CVehicleModelInfo::ClearVehicleUpgrades()
+{
+    ms_linkedUpgrades.m_number = 0;
+    for (int32 i = 0; i < NUM_MODEL_INFOS; i++)
+    {
+        CBaseModelInfo* pModelInfo = CModelInfo::GetModelInfo(i);
+        if (!pModelInfo || pModelInfo->GetModelType() != MI_TYPE_VEHICLE)
+            continue;
+        CVehicleModelInfo* pVehicleInfo = (CVehicleModelInfo*)pModelInfo;
+        for (size_t upgrade = 0; upgrade < sizeof(pVehicleInfo->m_upgradeModels) / sizeof(pVehicleInfo->m_upgradeModels[0]); upgrade++)
+            pVehicleInfo->m_upgradeModels[upgrade] = -1;
+    }
+}
+
+void CVehicleModelInfo::LoadVehicleUpgrades()
+{
+    enum ModLoadingState
+    {
+        LOADING_NOTHING,
+        LOADING_LINKS,
+        LOADING_MODS,
+        LOADING_WHEELS,
+    };
+
+    ModLoadingState loadingState = LOADING_NOTHING;
+    char* pLine;
+    const char whitespace[] = " \t,";
+    FILE* fd;
+    char* pToken;
+    int32 i;
+
+    fd = CFileMgr::OpenFile(CModData::GetPath("DATA\\CARMODS.DAT"), "r");
+
+    for (i = 0; i < 4; i++)
+        ms_numWheelUpgrades[i] = 0;
+
+    for (pLine = CFileMgr::LoadLine(fd); pLine; pLine = CFileMgr::LoadLine(fd))
+    {
+        if (*pLine == '#' || *pLine == '\0')
+            continue;
+
+        if (loadingState == LOADING_NOTHING)
+        {
+            if (!strncmp("link", pLine, 4))
+                loadingState = LOADING_LINKS;
+            else if (!strncmp("mods", pLine, 4))
+                loadingState = LOADING_MODS;
+            else if (!strncmp("wheel", pLine, 5))
+                loadingState = LOADING_WHEELS;
+        }
+        else
+        {
+            if (!strncmp("end", pLine, 3))
+                loadingState = LOADING_NOTHING;
+
+            switch (loadingState)
+            {
+                case LOADING_MODS:
+                    pToken = strtok(pLine, whitespace);
+                    if (pToken)
+                    {
+                        int32 index = -1;
+                        CBaseModelInfo* pModelInfo = CModelInfo::GetModelInfo(pToken, &index);
+                        // a modded list may name a vehicle or an upgrade that isn't loaded
+                        if (!pModelInfo)
+                            break;
+
+                        i = 0;
+                        for (pToken = strtok(NULL, whitespace); pToken; pToken = strtok(NULL, whitespace))
+                        {
+                            CAtomicModelInfo* pUpgradeInfo = (CAtomicModelInfo*)CModelInfo::GetModelInfo(pToken, &index);
+                            if (!pUpgradeInfo)
+                                continue;
+                            pUpgradeInfo->SetupVehicleUpgradeFlags(pToken);
+                            ((CVehicleModelInfo*)pModelInfo)->SetVehicleUpgrade(i++, index);
+                        }
+
+                        // every vehicle in the list can also take the hydraulics and the stereo
+                        static const char* const s_aCommonUpgrades[] = {"hydralics", "stereo"};
+                        for (const char* pName : s_aCommonUpgrades)
+                        {
+                            CAtomicModelInfo* pUpgradeInfo = (CAtomicModelInfo*)CModelInfo::GetModelInfo(pName, &index);
+                            if (!pUpgradeInfo)
+                                continue;
+                            pUpgradeInfo->SetupVehicleUpgradeFlags(pName);
+                            ((CVehicleModelInfo*)pModelInfo)->SetVehicleUpgrade(i++, index);
+                        }
+                    }
+                    break;
+                case LOADING_LINKS:
+                {
+                    int32 id1 = -1, id2 = -1;
+                    pToken = strtok(pLine, whitespace);
+                    if (pToken)
+                    {
+                        CAtomicModelInfo* pUpgradeInfo1 = (CAtomicModelInfo*)CModelInfo::GetModelInfo(pToken, &id1);
+                        const char* pName1 = pToken;
+                        pToken = strtok(NULL, whitespace);
+                        CAtomicModelInfo* pUpgradeInfo2 = pToken ? (CAtomicModelInfo*)CModelInfo::GetModelInfo(pToken, &id2) : NULL;
+                        if (pUpgradeInfo1 && pUpgradeInfo2)
+                        {
+                            pUpgradeInfo1->SetupVehicleUpgradeFlags(pName1);
+                            pUpgradeInfo2->SetupVehicleUpgradeFlags(pToken);
+                            ms_linkedUpgrades.AddUpgradeLink(id1, id2);
+                        }
+                    }
+                    break;
+                }
+                case LOADING_WHEELS:
+                {
+                    int32 wheelClass;
+                    int32 index = -1;
+                    sscanf(pLine, "%d", &wheelClass);
+                    strtok(pLine, whitespace);
+                    for (pToken = strtok(NULL, whitespace); pToken; pToken = strtok(NULL, whitespace))
+                    {
+                        CAtomicModelInfo* pWheelInfo = (CAtomicModelInfo*)CModelInfo::GetModelInfo(pToken, &index);
+                        if (!pWheelInfo)
+                            continue;
+                        pWheelInfo->SetupVehicleUpgradeFlags(pToken);
+                        AddWheelUpgrade(wheelClass, index);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    CFileMgr::CloseFile(fd);
+}
+
+void CVehicleModelInfo::LoadVehicleColours()
+{
+    enum ColLoadingState
+    {
+        COLLOAD_NOTHING,
+        COLLOAD_COLOURS,
+        COLLOAD_CARS,
+        COLLOAD_CARS4,
+    };
+
+    ColLoadingState status = COLLOAD_NOTHING;
+    FILE* fd;
+    char line[1024];
+    int32 lineStart;
+    int32 colNum = 0;
+    int32 r, g, b;
+    char carName[64];
+    int32 index[8][4];
+    CVehicleModelInfo* pModelInfo;
+    int32 num;
+    int32 i;
+
+    fd = CFileMgr::OpenFile(CModData::GetPath("DATA\\CARCOLS.DAT"), "r");
+
+    while (CFileMgr::ReadLine(fd, line, 1024))
+    {
+        for (lineStart = 0; line[lineStart] <= ' ' && line[lineStart] != '\0' && line[lineStart] != '\n'; lineStart++)
+            ;
+
+        for (i = lineStart; line[i] != '\n' && line[i] != '\0'; i++)
+        {
+            if (line[i] == ',' || line[i] == '\r')
+                line[i] = ' ';
+        }
+        line[i] = '\0';
+
+        if (line[lineStart] == '#' || line[lineStart] == '\0')
+            continue;
+
+        if (status == COLLOAD_NOTHING)
+        {
+            if (line[lineStart] == 'c' && line[lineStart + 1] == 'o' && line[lineStart + 2] == 'l')
+                status = COLLOAD_COLOURS;
+            else if (line[lineStart] == 'c' && line[lineStart + 1] == 'a' && line[lineStart + 2] == 'r' && line[lineStart + 3] == '4')
+                status = COLLOAD_CARS4;
+            else if (line[lineStart] == 'c' && line[lineStart + 1] == 'a' && line[lineStart + 2] == 'r')
+                status = COLLOAD_CARS;
+        }
+        else if (line[lineStart] == 'e' && line[lineStart + 1] == 'n' && line[lineStart + 2] == 'd')
+        {
+            status = COLLOAD_NOTHING;
+        }
+        else if (status == COLLOAD_COLOURS)
+        {
+            if (colNum < NUM_VEHICLE_COLOURS && sscanf(line, "%d %d %d", &r, &g, &b) == 3)
+            {
+                ms_vehicleColourTable[colNum].red = r;
+                ms_vehicleColourTable[colNum].green = g;
+                ms_vehicleColourTable[colNum].blue = b;
+                ms_vehicleColourTable[colNum].alpha = 255;
+                colNum++;
+            }
+        }
+        else if (status == COLLOAD_CARS)
+        {
+            num = sscanf(line, "%63s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", carName, &index[0][0], &index[0][1], &index[1][0], &index[1][1], &index[2][0], &index[2][1],
+                         &index[3][0], &index[3][1], &index[4][0], &index[4][1], &index[5][0], &index[5][1], &index[6][0], &index[6][1], &index[7][0], &index[7][1]);
+
+            pModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(carName, NULL);
+            if (!pModelInfo)
+                continue;
+
+            num = num - 1; // the values after the name, two colours per variation
+            num = num > 0 ? num / 2 : 0;
+            if (num > MAX_POSSIBLE_VEHICLE_COLOURS)
+                num = MAX_POSSIBLE_VEHICLE_COLOURS;
+            pModelInfo->m_numPossibleColours = num;
+
+            for (i = 0; i < num; i++)
+            {
+                pModelInfo->m_possibleColours[0][i] = index[i][0];
+                pModelInfo->m_possibleColours[1][i] = index[i][1];
+                pModelInfo->m_possibleColours[2][i] = 0;
+                pModelInfo->m_possibleColours[3][i] = 0;
+            }
+        }
+        else if (status == COLLOAD_CARS4)
+        {
+            num = sscanf(line, "%63s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", carName, &index[0][0], &index[0][1],
+                         &index[0][2], &index[0][3], &index[1][0], &index[1][1], &index[1][2], &index[1][3], &index[2][0], &index[2][1], &index[2][2], &index[2][3], &index[3][0],
+                         &index[3][1], &index[3][2], &index[3][3], &index[4][0], &index[4][1], &index[4][2], &index[4][3], &index[5][0], &index[5][1], &index[5][2], &index[5][3],
+                         &index[6][0], &index[6][1], &index[6][2], &index[6][3], &index[7][0], &index[7][1], &index[7][2], &index[7][3]);
+
+            pModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(carName, NULL);
+            if (!pModelInfo)
+                continue;
+
+            num = num - 1; // the values after the name, four colours per variation
+            pModelInfo->m_numPossibleColours = num > 0 ? num / 4 : 0;
+
+            for (i = 0; i < pModelInfo->m_numPossibleColours; i++)
+            {
+                pModelInfo->m_possibleColours[0][i] = index[i][0];
+                pModelInfo->m_possibleColours[1][i] = index[i][1];
+                pModelInfo->m_possibleColours[2][i] = index[i][2];
+                pModelInfo->m_possibleColours[3][i] = index[i][3];
+            }
+        }
+    }
+
+    CFileMgr::CloseFile(fd);
+}
+
+void CVehicleModelInfo::SetupCommonData()
+{
+    LoadVehicleColours();
+
+    LoadVehicleUpgrades();
+
+    LoadEnvironmentMaps();
+
+    int32 txdSlot = CTxdStore::FindTxdSlot("vehicle");
+    if (txdSlot == -1)
+        txdSlot = CTxdStore::AddTxdSlot("vehicle");
+    CTxdStore::LoadTxd(txdSlot, "MODELS\\GENERIC\\VEHICLE.TXD");
+    CTxdStore::AddRef(txdSlot);
+
+    if (txdSlot != -1)
+        vehicleTxd = CTxdStore::GetTxd(txdSlot);
+    ms_pLightsTexture = vehicleTxd->find("vehiclelights128");
+    ms_pLightsOnTexture = vehicleTxd->find("vehiclelightson128");
+
+    CVehicleStructure::m_pInfoPool = new CPool<CVehicleStructure, CVehicleStructure>(NUM_VEHICLE_STRUCTURES, "VehicleStruct");
+
+    CCarFXRenderer::InitialiseDirtTexture();
 }
 
 void CVehicleModelInfo::ShutdownLightTexture()
@@ -662,7 +936,7 @@ CVehicleModelInfo::CVehicleModelInfo()
 
 void CVehicleModelInfo::SetAnimFile(const char* pName)
 {
-    if (!stricmp(pName, "null"))
+    if (!StrICmp(pName, "null"))
     {
         m_animFileIndex = (char*)-1;
         return;
@@ -680,7 +954,7 @@ void CVehicleModelInfo::ConvertAnimFileIndex()
     int32 index = CAnimManager::GetAnimationBlockIndex(m_animFileIndex);
 
     delete[] m_animFileIndex;
-    m_animFileIndex = (char*)(s_native)index;
+    m_animFileIndex = (char*)(intptr_t)index;
 }
 
 void CVehicleModelInfo::SetClump(rw::Clump* pClump)
@@ -814,7 +1088,7 @@ rw::Atomic* CVehicleModelInfo::HideDamagedAtomicCB(rw::Atomic* pAtomic, void* pD
 
 rw::Atomic* CVehicleModelInfo::HideAllComponentsAtomicCB(rw::Atomic* pAtomic, void* pData)
 {
-    if (CVisibilityPlugins::GetAtomicId(pAtomic) & (uint32)(u_native)pData)
+    if (CVisibilityPlugins::GetAtomicId(pAtomic) & (uint32)(uintptr_t)pData)
         pAtomic->setFlags(0);
     else
         pAtomic->setFlags(rw::Atomic::RENDER);
@@ -1004,14 +1278,14 @@ void CVehicleModelInfo::SetAtomicRenderCallbacks()
 
 rw::Object* CVehicleModelInfo::SetAtomicFlagCB(rw::Object* pObj, void* pData)
 {
-    CVisibilityPlugins::SetAtomicFlag((rw::Atomic*)pObj, (uint32)(u_native)pData);
+    CVisibilityPlugins::SetAtomicFlag((rw::Atomic*)pObj, (uint32)(uintptr_t)pData);
 
     return pObj;
 }
 
 rw::Object* CVehicleModelInfo::ClearAtomicFlagCB(rw::Object* pObj, void* pData)
 {
-    CVisibilityPlugins::ClearAtomicFlag((rw::Atomic*)pObj, (uint32)(u_native)pData);
+    CVisibilityPlugins::ClearAtomicFlag((rw::Atomic*)pObj, (uint32)(uintptr_t)pData);
 
     return pObj;
 }
@@ -1605,10 +1879,10 @@ void CVehicleModelInfo::ResetEditableMaterials(rw::Clump* pClump)
 
     while (*pData)
     {
-        u_native Address = *pData++;
-        u_native Size = *pData++;
-        if (Size == sizeof(u_native))
-            *(u_native*)Address = *pData++;
+        uintptr_t Address = *pData++;
+        uintptr_t Size = *pData++;
+        if (Size == sizeof(uintptr_t))
+            *(uintptr_t*)Address = *pData++;
         else
             *(uint32*)Address = (uint32)*pData++;
     }
@@ -1760,7 +2034,7 @@ rw::Atomic* CVehicleModelInfo::SetEnvironmentMapAtomicCB(rw::Atomic* pAtomic, vo
 
 rw::Material* CVehicleModelInfo::SetEnvironmentMapCB(rw::Material* pMaterial, void* pData)
 {
-    if ((uint32)(u_native)pData == ENVMAP_DISABLED)
+    if ((uint32)(uintptr_t)pData == ENVMAP_DISABLED)
     {
         rw::MatFX::setEffects(pMaterial, rw::MatFX::NOTHING);
         return pMaterial;
@@ -1790,7 +2064,7 @@ rw::Atomic* CVehicleModelInfo::SetEnvMapCoeffAtomicCB(rw::Atomic* pAtomic, void*
 
 rw::Material* CVehicleModelInfo::SetEnvMapCoeffCB(rw::Material* pMaterial, void* pData)
 {
-    uint32 coeff = (uint32)(u_native)pData;
+    uint32 coeff = (uint32)(uintptr_t)pData;
 
     if (rw::MatFX::getEffects(pMaterial) == rw::MatFX::ENVMAP)
         rw::MatFX::get(pMaterial)->setEnvCoefficient((float)coeff / ENVMAP_COEFF_SCALE);
@@ -1836,14 +2110,28 @@ void CVehicleModelInfo::SetCarCustomPlate()
         for (rw::int32 i = 0; i < pGeom->matList.numMaterials; i++)
         {
             rw::Material* pPlateback = pGeom->matList.materials[i];
-            if (pPlateback->texture && !_stricmp(pPlateback->texture->name, "carpback"))
+            if (pPlateback->texture && !StrICmp(pPlateback->texture->name, "carpback"))
                 m_platebackMaterials.push_back(pPlateback);
         }
     }
 
-    rw::Material* pMaterial = CCustomCarPlateMgr::SetupClump((rw::Clump*)m_pRwObject, plateText, GetCustomCarPlateDesign());
+    rw::Material* pMaterial = CCustomCarPlateMgr::SetupClump((rw::Clump*)m_pRwObject, plateText, GetUsedCarPlateDesign());
     if (pMaterial)
         pCustomPlateMaterial = pMaterial;
+}
+
+uint8 CVehicleModelInfo::GetMapRegionPlateDesign()
+{
+    switch (CWeather::WeatherRegion)
+    {
+        case WEATHERREGION_LA:
+            return CARPLATE_DESIGN_LA;
+        case WEATHERREGION_VEGAS:
+        case WEATHERREGION_DESERT:
+            return CARPLATE_DESIGN_VEGAS;
+    }
+
+    return CARPLATE_DESIGN_SF;
 }
 
 char* CVehicleModelInfo::GetCustomCarPlateText()

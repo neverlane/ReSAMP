@@ -1,24 +1,11 @@
 // Mod Loader's ini files, kept line by line
 #include "ModLoaderIni.h"
 
-#include "../platform/platform.h"
+#include "../Core/Platform/platform.h"
+#include "../Core/_stl_extensions.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
-
-static bool EqualNoCase(const std::string& a, const char* b)
-{
-    size_t length = strlen(b);
-    if (a.size() != length)
-        return false;
-    for (size_t i = 0; i < length; i++)
-    {
-        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
-            return false;
-    }
-    return true;
-}
 
 static bool IsBlank(char c)
 {

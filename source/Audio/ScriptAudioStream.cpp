@@ -2,11 +2,11 @@
 // ahead on the game's thread, each frame, a url on the sa-mp stream's worker
 #include "ScriptAudioStream.h"
 
-#include "../Core/Camera.h"
-#include "../Core/Entity.h"
+#include "../Core/Platform/platform.h"
 #include "../Core/Timer.h"
 #include "../FrontEnd/Frontend.h"
-#include "../platform/platform.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Entity/Entity.h"
 #include "AEAudioEnvironment.h"
 #include "AudioStream.h"
 

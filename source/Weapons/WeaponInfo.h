@@ -1,8 +1,8 @@
 #pragma once
 
 #include "../Animation/AnimManagerData.h"
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 class CVector;
 class CWeaponInfo;

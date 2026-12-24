@@ -1,11 +1,14 @@
 #pragma once
 
-#include "dma.h"
+#include "_types.h"
 
 // the time step is a 50th of a second (20 ms): a speed per step times this is per second
 #define TIMER_STEPS_PER_SECOND 50.0f
 // the time step of one frame at 30 fps, the rate the game's per-frame logic was tuned at
 #define TIMER_STEP_AT_30FPS (TIMER_STEPS_PER_SECOND / 30.0f)
+
+// milliseconds, wrapping at 32 bits as GetTickCount does (the network code compares these by subtraction)
+uint32 TickCount();
 
 class CTimer
 {

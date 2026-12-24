@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 // gCrossHair's crosshairs, one per player, and how long (milliseconds) ClearCrossHair leaves one showing
 #define NUM_CROSSHAIRS 2

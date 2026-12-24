@@ -1,6 +1,6 @@
 #include "ColTriangle.h"
 
-#include "../Maths/Maths.h"
+#include "../Core/Maths/Maths.h"
 
 void CColTrianglePlane::Set(const CollisionVector* aVectors, CColTriangle& tri)
 {

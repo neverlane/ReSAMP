@@ -1,9 +1,11 @@
 // mod loader: std.bank and std.tracks, natively
 #include "ModAudio.h"
 
-#include "../Audio/AEAudioHardware.h"
-#include "../IOP/cdstream/CdStream.h"
-#include "../platform/platform.h"
+#include "../Audio/AESoundManager.h"
+#include "../Audio/Hardware/AEAudioHardware.h"
+#include "../Core/CdStream.h"
+#include "../Core/Platform/platform.h"
+#include "../Core/_stl_extensions.h"
 #include "ModFiles.h"
 #include "ModLoader.h"
 
@@ -15,7 +17,6 @@
 #include <unordered_map>
 
 #include <algorithm>
-#include <ctype.h>
 #include <map>
 #include <set>
 #include <stdio.h>
@@ -23,8 +24,6 @@
 #include <string>
 #include <vector>
 
-namespace
-{
 struct tModAudioFile
 {
     std::string path;
@@ -66,55 +65,47 @@ struct tBankSlotMemory
 };
 
 // by lower case name
-std::map<std::string, tModAudioFile> gModSfxPaks;
-std::map<std::string, tModAudioFile> gModStreamPaks;
-std::map<std::string, tModAudioFile> gModConfigFiles;
+static std::map<std::string, tModAudioFile> gModSfxPaks;
+static std::map<std::string, tModAudioFile> gModStreamPaks;
+static std::map<std::string, tModAudioFile> gModConfigFiles;
 // by lower case pack, bank in the pack (1 based) and sound (0 based)
-std::map<std::tuple<std::string, uint32, uint32>, tModWave> gModWaves;
+static std::map<std::tuple<std::string, uint32, uint32>, tModWave> gModWaves;
 
-std::vector<std::string> gSfxPakNames; // lower case, PakFiles.dat's order
-std::vector<std::string> gSfxPakPaths;
-std::map<int32, tModBank> gModBanks; // by bank
+static std::vector<std::string> gSfxPakNames; // lower case, PakFiles.dat's order
+static std::vector<std::string> gSfxPakPaths;
+static std::map<int32, tModBank> gModBanks; // by bank
 // the banks' waves as they were built, by bank, to tell which a rescan changes
-std::map<int32, std::string> gBankStamps;
+static std::map<int32, std::string> gBankStamps;
 // BankLkup.dat's lookups before the mods' waves changed their sizes
-std::vector<tBankLookup> gStockBankLookup;
-const tBankLookup* gpBankLookup;
-int16 gNumBanks;
-std::vector<tBankSlotMemory> gBankSlotMemory;
-std::vector<char*> gOldBankSlotMemory;
+static std::vector<tBankLookup> gStockBankLookup;
+static const tBankLookup* gpBankLookup;
+static int16 gNumBanks;
+static std::vector<tBankSlotMemory> gBankSlotMemory;
+static std::vector<char*> gOldBankSlotMemory;
 
 // the bank reader, the cd stream channel's stand-in
-std::thread gBankReader;
-std::mutex gBankReaderMutex;
-std::condition_variable gBankReaderCondition;
-std::atomic<bool> gbBankReading;
-bool gbBankReadQueued;
-bool gbBankReaderQuit;
-int16 gBankReadBank;
-uint32 gBankReadOffset;
-uint32 gBankReadSize;
-char* gpBankReadDest;
-std::vector<FILE*> gSfxPakFiles; // the reader's
+static std::thread gBankReader;
+static std::mutex gBankReaderMutex;
+static std::condition_variable gBankReaderCondition;
+static std::atomic<bool> gbBankReading;
+static bool gbBankReadQueued;
+static bool gbBankReaderQuit;
+static int16 gBankReadBank;
+static uint32 gBankReadOffset;
+static uint32 gBankReadSize;
+static char* gpBankReadDest;
+static std::vector<FILE*> gSfxPakFiles; // the reader's
 
 // GetStreamPackPath's, by lower case name: the stream thread asks while a rescan changes them, the paths are kept
 // for good
-std::mutex gStreamPakMutex;
-std::unordered_map<std::string, const char*> gStreamPakPaths;
+static std::mutex gStreamPakMutex;
+static std::unordered_map<std::string, const char*> gStreamPakPaths;
 
 const char* const gDefaultSfxPaks[] = {"feet", "genrl", "pain_a", "script", "spc_ea", "spc_fa", "spc_ga", "spc_na", "spc_pa"};
 const char* const gDefaultStreamPaks[] = {"aa", "adverts", "ambience", "beats", "ch", "co", "cr", "cutscene", "ds", "hc", "mh", "mr", "nj", "re", "rg", "tk"};
 
-std::string ToLower(const char* pText, size_t length)
-{
-    std::string text(pText, length);
-    for (char& c : text)
-        c = (char)tolower((unsigned char)c);
-    return text;
-}
-
 // the last part of a path, lower case
-std::string GetLowerFilename(const char* pPath)
+static std::string GetLowerFilename(const char* pPath)
 {
     const char* pName = pPath;
     for (const char* p = pPath; *p; p++)
@@ -122,10 +113,10 @@ std::string GetLowerFilename(const char* pPath)
         if (*p == '\\' || *p == '/')
             pName = p + 1;
     }
-    return ToLower(pName, strlen(pName));
+    return ToLower(pName);
 }
 
-bool IsInList(const std::string& name, const char* const* pList, size_t count)
+static bool IsInList(const std::string& name, const char* const* pList, size_t count)
 {
     for (size_t i = 0; i < count; i++)
     {
@@ -135,14 +126,14 @@ bool IsInList(const std::string& name, const char* const* pList, size_t count)
     return false;
 }
 
-std::string GetFileStamp(const char* pAbsPath)
+static std::string GetFileStamp(const char* pAbsPath)
 {
     uint64_t size = 0, time = 0;
     GetFileInfo(pAbsPath, &size, &time);
     return std::string(pAbsPath) + "|" + std::to_string(size) + "|" + std::to_string(time);
 }
 
-void SetModFile(std::map<std::string, tModAudioFile>& files, const std::string& name, const CMod& mod, const char* pAbsPath)
+static void SetModFile(std::map<std::string, tModAudioFile>& files, const std::string& name, const CMod& mod, const char* pAbsPath)
 {
     auto it = files.find(name);
     // later mods (higher priority) win
@@ -150,18 +141,18 @@ void SetModFile(std::map<std::string, tModAudioFile>& files, const std::string& 
         files[name] = {pAbsPath, mod.priority, GetFileStamp(pAbsPath)};
 }
 
-uint32 ReadLE32(const unsigned char* p)
+static uint32 ReadLE32(const unsigned char* p)
 {
     return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32)p[3] << 24);
 }
 
-uint16 ReadLE16(const unsigned char* p)
+static uint16 ReadLE16(const unsigned char* p)
 {
     return (uint16)(p[0] | (p[1] << 8));
 }
 
 // a riff wave's sound data, which must be mono pcm16 as the banks' are
-bool ReadWaveInfo(const char* pPath, tModWave& wave)
+static bool ReadWaveInfo(const char* pPath, tModWave& wave)
 {
     FILE* file = GameFOpen(pPath, "rb");
     if (!file)
@@ -216,7 +207,7 @@ bool ReadWaveInfo(const char* pPath, tModWave& wave)
 }
 
 // <pack>/Bank_<n>/sound_<n>.wav, or Bank_<n>/sound_<n>.wav for GENRL's
-void AddModWave(const CMod& mod, const std::vector<std::string>& parts, const char* pAbsPath)
+static void AddModWave(const CMod& mod, const std::vector<std::string>& parts, const char* pAbsPath)
 {
     unsigned int bank, sound;
     char end;
@@ -247,7 +238,7 @@ void AddModWave(const CMod& mod, const std::vector<std::string>& parts, const ch
         gModWaves[key] = wave;
 }
 
-void CollectModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath, void*)
+static void CollectModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath, void*)
 {
     // the path's parts, lower case
     std::vector<std::string> parts;
@@ -257,7 +248,7 @@ void CollectModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath,
         if (*p == '\\' || *p == '/' || *p == '\0')
         {
             if (p > pStart)
-                parts.push_back(ToLower(pStart, p - pStart));
+                parts.push_back(ToLower(std::string(pStart, p - pStart)));
             if (*p == '\0')
                 break;
             pStart = p + 1;
@@ -289,7 +280,7 @@ void CollectModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath,
         AddModWave(mod, parts, pAbsPath);
 }
 
-FILE* GetSfxPakFile(uint32 pack)
+static FILE* GetSfxPakFile(uint32 pack)
 {
     if (pack >= gSfxPakPaths.size())
         return NULL;
@@ -300,13 +291,13 @@ FILE* GetSfxPakFile(uint32 pack)
     return gSfxPakFiles[pack];
 }
 
-bool ReadFromFile(FILE* file, uint32 offset, char* pDest, uint32 size)
+static bool ReadFromFile(FILE* file, uint32 offset, char* pDest, uint32 size)
 {
     return file && fseek(file, (long)offset, SEEK_SET) == 0 && fread(pDest, 1, size, file) == size;
 }
 
 // on the reader: what was read past the file's end or from a missing one is left zero
-void ReadBankData(int16 BankID, uint32 offset, char* pDest, uint32 size)
+static void ReadBankData(int16 BankID, uint32 offset, char* pDest, uint32 size)
 {
     memset(pDest, 0, size);
     if (BankID < 0 || BankID >= gNumBanks)
@@ -347,7 +338,7 @@ void ReadBankData(int16 BankID, uint32 offset, char* pDest, uint32 size)
     }
 }
 
-void BankReaderThread()
+static void BankReaderThread()
 {
     std::unique_lock<std::mutex> lock(gBankReaderMutex);
     for (;;)
@@ -365,14 +356,14 @@ void BankReaderThread()
 }
 
 // a bank's sizes from its header: the sound's to the next's offset, the last's to the bank's end
-uint32 GetSoundSize(const tBankHeader& header, int sound, int numSounds, uint32 bankSize)
+static uint32 GetSoundSize(const tBankHeader& header, int sound, int numSounds, uint32 bankSize)
 {
     uint32 offset = (uint32)header.Sounds[sound].BankOffset;
     uint32 next = sound < numSounds - 1 ? (uint32)header.Sounds[sound + 1].BankOffset : bankSize;
     return next > offset ? next - offset : 0;
 }
 
-void BuildModBank(int32 BankID, tBankLookup& lookup, const std::map<uint32, const tModWave*>& waves)
+static void BuildModBank(int32 BankID, tBankLookup& lookup, const std::map<uint32, const tModWave*>& waves)
 {
     FILE* file = GameFOpen(gSfxPakPaths[lookup.PackFile].c_str(), "rb");
     tBankHeader original;
@@ -428,7 +419,7 @@ void BuildModBank(int32 BankID, tBankLookup& lookup, const std::map<uint32, cons
 }
 
 // the mods' waves by bank: those of a pack PakFiles.dat doesn't have go to GENRL's, where GENRL's own win
-std::map<int32, std::map<uint32, const tModWave*>> GetBankWaves(const tBankLookup* pLookup, int16 NumBanks)
+static std::map<int32, std::map<uint32, const tModWave*>> GetBankWaves(const tBankLookup* pLookup, int16 NumBanks)
 {
     std::map<int32, std::map<uint32, const tModWave*>> waves;
     if (gModWaves.empty())
@@ -472,7 +463,7 @@ std::map<int32, std::map<uint32, const tModWave*>> GetBankWaves(const tBankLooku
     return waves;
 }
 
-std::string GetBankStamp(const std::map<uint32, const tModWave*>& waves)
+static std::string GetBankStamp(const std::map<uint32, const tModWave*>& waves)
 {
     std::string stamp;
     for (const auto& wave : waves)
@@ -480,7 +471,7 @@ std::string GetBankStamp(const std::map<uint32, const tModWave*>& waves)
     return stamp;
 }
 
-void CollectModFiles()
+static void CollectModFiles()
 {
     gModSfxPaks.clear();
     gModStreamPaks.clear();
@@ -496,7 +487,7 @@ void CollectModFiles()
 }
 
 // the files of a kind a rescan changed (added, gone, another mod's or written again)
-void LogChangedFiles(const std::map<std::string, tModAudioFile>& before, const std::map<std::string, tModAudioFile>& after, const char* pWhen)
+static void LogChangedFiles(const std::map<std::string, tModAudioFile>& before, const std::map<std::string, tModAudioFile>& after, const char* pWhen)
 {
     for (const auto& file : before)
     {
@@ -510,7 +501,8 @@ void LogChangedFiles(const std::map<std::string, tModAudioFile>& before, const s
             CModLoader::Log("audio: \"%s\" added, it takes %s", file.second.path.c_str(), pWhen);
     }
 }
-} // namespace
+
+CModAudio ModAudio;
 
 void CModAudio::Init()
 {
@@ -518,9 +510,10 @@ void CModAudio::Init()
         return;
 
     CollectModFiles();
+    g_pAEModFiles = this;
 
     // mod loader: the reader stands in with the folder there at all, so the waves a refresh adds are read as well
-    ms_bBankFiles = true;
+    m_bBankFiles = true;
 }
 
 void CModAudio::Rescan()
@@ -541,7 +534,7 @@ void CModAudio::Rescan()
 
     // the banks are built once the audio starts; before that it takes the waves as they are
     if (gpBankLookup)
-        AEAudioHardware.ReloadModBanks();
+        AEAudioHardware.ReloadModBanks([](int16 BankSlotID) { AESoundManager.CancelSoundsInBankSlot(BankSlotID, true); });
 }
 
 const char* CModAudio::GetConfigPath(const char* pGamePath)
@@ -557,7 +550,7 @@ const char* CModAudio::GetStreamPackPath(const char* pBaseFilename)
     std::lock_guard<std::mutex> lock(gStreamPakMutex);
     if (gStreamPakPaths.empty())
         return NULL;
-    auto it = gStreamPakPaths.find(ToLower(pBaseFilename, strlen(pBaseFilename)));
+    auto it = gStreamPakPaths.find(ToLower(pBaseFilename));
     return it != gStreamPakPaths.end() ? it->second : NULL;
 }
 
@@ -567,7 +560,7 @@ void CModAudio::SetSfxPaks(const tSfxPackFile* pPaks, int16 NumPaks)
     gSfxPakPaths.clear();
     for (int i = 0; i < NumPaks; i++)
     {
-        std::string name = ToLower(pPaks[i].BaseFilename, strnlen(pPaks[i].BaseFilename, sizeof(pPaks[i].BaseFilename)));
+        std::string name = ToLower(std::string(pPaks[i].BaseFilename, strnlen(pPaks[i].BaseFilename, sizeof(pPaks[i].BaseFilename))));
         auto it = gModSfxPaks.find(name);
         gSfxPakPaths.push_back(it != gModSfxPaks.end() ? it->second.path : "AUDIO\\SFX\\" + std::string(pPaks[i].BaseFilename, name.size()));
         gSfxPakNames.push_back(std::move(name));

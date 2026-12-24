@@ -1,12 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "AnimBlendKeyFrame.h"
-
-// windows.h defines this as a macro, and a file can include it before this header
-#ifdef MoveMemory
-#undef MoveMemory
-#endif
 
 // m_bitsFlag bits; defines, as an enum constant costs each including unit a symbol
 #define ABS_FLAG_HASROTATION 1
@@ -87,7 +82,6 @@ public:
     void Uncompress(uint8* pDataBlock);
     void RemoveUncompressedData(uint8* pDataBlock);
     void CompressKeyframes(uint8* pDataBlock);
-    bool MoveMemory();
 };
 
 inline CAnimBlendKeyFrame& CAnimBlendSequence::GetKeyFrame(int32 i)

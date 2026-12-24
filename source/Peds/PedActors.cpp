@@ -1,12 +1,12 @@
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Event/Events.h"
-#include "../Maths/Maths.h"
-#include "../Task/TaskBasic.h"
 #include "../Weapons/WeaponInfo.h"
+#include "../World/World.h"
 #include "CivilianPed.h"
+#include "Events/Events.h"
 #include "Ped.h"
 #include "PedIntelligence.h"
+#include "Tasks/TaskBasic.h"
 
 // sa-mp's CActor ctor: COMMAND_CREATE_CHAR and the script setup that follows it
 CPed* CPed::CreateScriptActor(int iSkin, const CVector& vecPos, float fRotation)

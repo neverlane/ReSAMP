@@ -1,7 +1,7 @@
 #include "ColSphere.h"
 
 #include "../Core/General.h"
-#include "../Maths/Maths.h"
+#include "../Core/Maths/Maths.h"
 
 void CSphere::Set(float fRadius, const CVector& vecCentre)
 {

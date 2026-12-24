@@ -1,13 +1,9 @@
 #include "Sprite.h"
 
-#include "../Core/Camera.h"
-#include "../Maths/Maths.h"
-#include "../Maths/matrix.h"
-#include "../RwStuff/handy.h"
-#include "../RwStuff/setup.h"
-#include "../skeleton/skeleton.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/Maths/Matrix.h"
 #include "Draw.h"
-#include "sprite2d.h"
+#include "Sprite2d.h"
 
 bool CSprite::m_bFlushSpriteBufferSwitchZTest;
 static int32 nSpriteBufferIndex;
@@ -19,6 +15,7 @@ static rw::RWDEVICE::Im2DVertex verts[4];
 float CSprite::m_f2DNearScreenZ;
 float CSprite::m_f2DFarScreenZ;
 float CSprite::m_fRecipNearClipPlane;
+const CMatrix* CSprite::m_pViewMatrix;
 
 bool CSprite::CalcScreenCoors(const rw::V3d& In, rw::V3d* pResult, float* pScaleX, float* pScaleY, bool ClipFarPlane, bool ClipNearPlane)
 {
@@ -27,19 +24,19 @@ bool CSprite::CalcScreenCoors(const rw::V3d& In, rw::V3d* pResult, float* pScale
     nearClip = CDraw::GetNearClipZ();
     farClip = CDraw::GetFarClipZ();
 
-    *pResult = TheCamera.GetViewMatrix() * *(CVector*)&In;
+    *pResult = *m_pViewMatrix * *(CVector*)&In;
 
     if ((!(pResult->z > nearClip + 1.0f) && ClipNearPlane) || (!(pResult->z < farClip) && ClipFarPlane))
         return false;
 
     float recipZ = 1.0f / pResult->z;
 
-    pResult->x = pResult->x * (recipZ * RsGlobal.screenWidth);
-    pResult->y = pResult->y * (recipZ * RsGlobal.screenHeight);
+    pResult->x = pResult->x * (recipZ * CDraw::GetScreenWidth());
+    pResult->y = pResult->y * (recipZ * CDraw::GetScreenHeight());
 
     // both scales are written unconditionally, with no aspect correction
-    *pScaleX = recipZ * RsGlobal.screenWidth;
-    *pScaleY = recipZ * RsGlobal.screenHeight;
+    *pScaleX = recipZ * CDraw::GetScreenWidth();
+    *pScaleY = recipZ * CDraw::GetScreenHeight();
 
     *pScaleX *= DEFAULT_FOV / CDraw::GetFOV();
     *pScaleY *= DEFAULT_FOV / CDraw::GetFOV();
@@ -113,11 +110,11 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
             x[count] = 0.0f;
         }
 
-        if (x[count] > RsGlobal.screenWidth)
+        if (x[count] > CDraw::GetScreenWidth())
         {
-            const float offset = x[count] - RsGlobal.screenWidth;
+            const float offset = x[count] - CDraw::GetScreenWidth();
             u[count] = 1.0f - (offset * 0.5f) / SizeX;
-            x[count] = RsGlobal.screenWidth;
+            x[count] = CDraw::GetScreenWidth();
         }
 
         if (y[count] < 0.0f)
@@ -126,11 +123,11 @@ void CSprite::RenderBufferedOneXLUSprite(float ScreenX, float ScreenY, float Scr
             y[count] = 0.0f;
         }
 
-        if (y[count] > RsGlobal.screenHeight)
+        if (y[count] > CDraw::GetScreenHeight())
         {
-            const float offset = y[count] - RsGlobal.screenHeight;
+            const float offset = y[count] - CDraw::GetScreenHeight();
             v[count] = 1.0f - (offset * 0.5f) / SizeY;
-            y[count] = RsGlobal.screenHeight;
+            y[count] = CDraw::GetScreenHeight();
         }
     }
 
@@ -234,11 +231,11 @@ void CSprite::RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, fl
             x[count] = 0.0f;
         }
 
-        if (x[count] > RsGlobal.screenWidth)
+        if (x[count] > CDraw::GetScreenWidth())
         {
-            const float offset = x[count] - RsGlobal.screenWidth;
+            const float offset = x[count] - CDraw::GetScreenWidth();
             u[count] = 1.0f - (offset * 0.5f) / SizeX;
-            x[count] = RsGlobal.screenWidth;
+            x[count] = CDraw::GetScreenWidth();
         }
 
         if (y[count] < 0.0f)
@@ -247,11 +244,11 @@ void CSprite::RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, fl
             y[count] = 0.0f;
         }
 
-        if (y[count] > RsGlobal.screenHeight)
+        if (y[count] > CDraw::GetScreenHeight())
         {
-            const float offset = y[count] - RsGlobal.screenHeight;
+            const float offset = y[count] - CDraw::GetScreenHeight();
             v[count] = 1.0f - (offset * 0.5f) / SizeY;
-            y[count] = RsGlobal.screenHeight;
+            y[count] = CDraw::GetScreenHeight();
         }
     }
 
@@ -334,9 +331,9 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect(float ScreenX, float Scre
         return;
     if (y[0] < 0.0f && y[1] < 0.0f && y[2] < 0.0f && y[3] < 0.0f)
         return;
-    if (x[0] > RsGlobal.screenWidth && x[1] > RsGlobal.screenWidth && x[2] > RsGlobal.screenWidth && x[3] > RsGlobal.screenWidth)
+    if (x[0] > CDraw::GetScreenWidth() && x[1] > CDraw::GetScreenWidth() && x[2] > CDraw::GetScreenWidth() && x[3] > CDraw::GetScreenWidth())
         return;
-    if (y[0] > RsGlobal.screenHeight && y[1] > RsGlobal.screenHeight && y[2] > RsGlobal.screenHeight && y[3] > RsGlobal.screenHeight)
+    if (y[0] > CDraw::GetScreenHeight() && y[1] > CDraw::GetScreenHeight() && y[2] > CDraw::GetScreenHeight() && y[3] > CDraw::GetScreenHeight())
         return;
 
     rw::RWDEVICE::Im2DVertex* verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];
@@ -480,9 +477,9 @@ void CSprite::RenderOneXLUSprite_Rotate_Aspect(float ScreenX, float ScreenY, flo
         return;
     if (y[0] < 0.0f && y[1] < 0.0f && y[2] < 0.0f && y[3] < 0.0f)
         return;
-    if (x[0] > RsGlobal.screenWidth && x[1] > RsGlobal.screenWidth && x[2] > RsGlobal.screenWidth && x[3] > RsGlobal.screenWidth)
+    if (x[0] > CDraw::GetScreenWidth() && x[1] > CDraw::GetScreenWidth() && x[2] > CDraw::GetScreenWidth() && x[3] > CDraw::GetScreenWidth())
         return;
-    if (y[0] > RsGlobal.screenHeight && y[1] > RsGlobal.screenHeight && y[2] > RsGlobal.screenHeight && y[3] > RsGlobal.screenHeight)
+    if (y[0] > CDraw::GetScreenHeight() && y[1] > CDraw::GetScreenHeight() && y[2] > CDraw::GetScreenHeight() && y[3] > CDraw::GetScreenHeight())
         return;
 
     verts[0].setScreenX(x[0]);
@@ -564,9 +561,9 @@ void CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(float ScreenX, float S
         return;
     if (y[0] < 0.0f && y[1] < 0.0f && y[2] < 0.0f && y[3] < 0.0f)
         return;
-    if (x[0] > RsGlobal.screenWidth && x[1] > RsGlobal.screenWidth && x[2] > RsGlobal.screenWidth && x[3] > RsGlobal.screenWidth)
+    if (x[0] > CDraw::GetScreenWidth() && x[1] > CDraw::GetScreenWidth() && x[2] > CDraw::GetScreenWidth() && x[3] > CDraw::GetScreenWidth())
         return;
-    if (y[0] > RsGlobal.screenHeight && y[1] > RsGlobal.screenHeight && y[2] > RsGlobal.screenHeight && y[3] > RsGlobal.screenHeight)
+    if (y[0] > CDraw::GetScreenHeight() && y[1] > CDraw::GetScreenHeight() && y[2] > CDraw::GetScreenHeight() && y[3] > CDraw::GetScreenHeight())
         return;
 
     rw::RWDEVICE::Im2DVertex* verts = &TempVertexBuffer.m_2d[nSpriteBufferIndex * 4];

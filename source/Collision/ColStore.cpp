@@ -1,35 +1,30 @@
 #include "ColStore.h"
 
-#include "../Core/Camera.h"
-#include "../Core/Entity.h"
-#include "../Core/FileLoader.h"
-#include "../Core/Game.h"
-#include "../Core/Pools.h"
-#include "../Core/QuadTree.h"
+#include "../Core/General.h"
+#include "../Core/Maths/Vector2D.h"
+#include "../Core/Templates/QuadTree.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
 #include "../FrontEnd/Frontend.h"
-#include "../Maths/Vector2D.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../Peds/Ped.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/Streaming.h"
-#include "../Scripts/script.h"
+#include "../Scripts/Script.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
-#include "ColAccel.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Entity/Entity.h"
+#include "../World/Game.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/World.h"
+#include "ColLoader.h"
 #include "ColModel.h"
 
 #include <tracy/Tracy.hpp>
 
 #include <new>
 #include <string.h>
-
-// strncasecmp under its old crt name (General.h has strcasecmp)
-#if defined(_MSC_VER)
-#define strncasecmp strnicmp
-#endif
 
 bool CColStore::m_onlyBB;
 int32 CColStore::ms_nNumSlots;
@@ -87,13 +82,13 @@ int32 CColStore::AddColSlot(const char* pName)
     strncpy(pColDef->name, pName, sizeof(pColDef->name) - 1);
     pColDef->name[sizeof(pColDef->name) - 1] = '\0';
 
-    if (!strcasecmp(pName, "procobj") || !strcasecmp(pName, "proc_int") || !strcasecmp(pName, "proc_int2"))
+    if (!StrICmp(pName, "procobj") || !StrICmp(pName, "proc_int") || !StrICmp(pName, "proc_int2"))
         pColDef->inMemoryAlways = true;
 
-    if (!strncasecmp(pName, "int_la", 6) || !strncasecmp(pName, "int_sf", 6) || !strncasecmp(pName, "int_veg", 7) || !strncasecmp(pName, "int_cont", 8) ||
-        !strncasecmp(pName, "gen_int1", 8) || !strncasecmp(pName, "gen_int2", 8) || !strncasecmp(pName, "gen_int3", 8) || !strncasecmp(pName, "gen_int4", 8) ||
-        !strncasecmp(pName, "gen_int5", 8) || !strncasecmp(pName, "gen_intb", 8) || !strncasecmp(pName, "savehous", 8) || !strcasecmp(pName, "props") ||
-        !strcasecmp(pName, "props2") || !strncasecmp(pName, "levelmap", 8) || !strncasecmp(pName, "stadint", 7))
+    if (!StrNICmp(pName, "int_la", 6) || !StrNICmp(pName, "int_sf", 6) || !StrNICmp(pName, "int_veg", 7) || !StrNICmp(pName, "int_cont", 8) || !StrNICmp(pName, "gen_int1", 8) ||
+        !StrNICmp(pName, "gen_int2", 8) || !StrNICmp(pName, "gen_int3", 8) || !StrNICmp(pName, "gen_int4", 8) || !StrNICmp(pName, "gen_int5", 8) ||
+        !StrNICmp(pName, "gen_intb", 8) || !StrNICmp(pName, "savehous", 8) || !StrICmp(pName, "props") || !StrICmp(pName, "props2") || !StrNICmp(pName, "levelmap", 8) ||
+        !StrNICmp(pName, "stadint", 7))
         pColDef->interior = true;
 
     int32 index = ms_pColPool->GetJustIndex(pColDef);
@@ -117,7 +112,7 @@ int32 CColStore::FindColSlot(const char* pName)
     for (int32 i = 0; i < GetSize(); i++)
     {
         ColDef* pColDef = ms_pColPool->GetSlot(i);
-        if (pColDef && !stricmp(pName, pColDef->name))
+        if (pColDef && !StrICmp(pName, pColDef->name))
             return i;
     }
 
@@ -128,7 +123,7 @@ void CColStore::LoadCol(int32 index, const char* pFilename)
 {
     ColDef* pColDef = ms_pColPool->GetSlot(index);
 
-    CFileLoader::LoadCollisionFile(pFilename, index);
+    CColLoader::LoadFile(pFilename, index);
     pColDef->loaded = true;
 }
 
@@ -136,23 +131,14 @@ bool CColStore::LoadCol(int32 index, uint8* pBuffer, int32 size)
 {
     ColDef* pColDef = ms_pColPool->GetSlot(index);
 
-    {
-        bool rt;
+    if (pColDef->firstModel > pColDef->lastModel)
+        CColLoader::LoadFileFirstTime(pBuffer, size, index);
+    else
+        CColLoader::LoadFile(pBuffer, size, index);
 
-        if (pColDef->firstModel > pColDef->lastModel)
-            rt = CFileLoader::LoadCollisionFileFirstTime(pBuffer, size, index);
-        else
-            rt = CFileLoader::LoadCollisionFile(pBuffer, size, index);
-
-        if (rt)
-        {
-            CEntity::InvalidateAllBounds();
-            pColDef->loaded = true;
-            return true;
-        }
-    }
-
-    return false;
+    CEntity::InvalidateAllBounds();
+    pColDef->loaded = true;
+    return true;
 }
 
 void CColStore::RemoveCol(int32 index)
@@ -418,10 +404,7 @@ void CColStore::RemoveAllCollision()
 
 void CColStore::LoadAllBoundingBoxes()
 {
-    if (CColAccel::isCacheLoading())
-        CColAccel::cacheLoadCol();
-    else
-        LoadAllCollision();
+    LoadAllCollision();
 }
 
 void CColStore::LoadAllCollision()
@@ -444,17 +427,7 @@ void CColStore::BoundingBoxesPostProcess()
         if (IsValidSlot(i))
         {
             ColDef* pColDef = ms_pColPool->GetSlot(i);
-
-            if (CColAccel::isCacheLoading())
-            {
-                CColAccel::getColDef(*pColDef);
-            }
-            else
-            {
-                pColDef->bb.Grow(COLDEF_BOX_GROWTH, COLDEF_BOX_GROWTH);
-                CColAccel::addColDef(*pColDef);
-            }
-
+            pColDef->bb.Grow(COLDEF_BOX_GROWTH, COLDEF_BOX_GROWTH);
             ms_pQuadTree->AddItem(pColDef, pColDef->bb);
         }
     }

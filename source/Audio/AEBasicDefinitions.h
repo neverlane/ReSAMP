@@ -4,10 +4,6 @@ typedef int tAudioEvent;
 
 typedef short tSoundReference;
 
-// a volume (in dB) that is silence: CAEAudioUtility::AudioLog10's floor, and what the engine sets a sound or channel to
-// for none
-#define AE_VOLUME_SILENT -100.0f
-
 // frequency ratios for whole semitones up and down (2 to the power of n / 12), as sounds' pitch shifts
 #define AE_SEMITONES_DOWN_4 0.7937005f
 #define AE_SEMITONES_DOWN_3 0.8408964f

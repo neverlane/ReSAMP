@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
-#include "ColData.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
+#include "ColPoint.h"
 
 class CColBox;
 class CVector;

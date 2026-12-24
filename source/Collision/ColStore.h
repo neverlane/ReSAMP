@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Rect.h"
-#include "../Templates/Pool.h"
+#include "../Core/Maths/Rect.h"
+#include "../Core/Templates/Pool.h"
+#include "../Core/_types.h"
 
 class CQuadTreeNode;
 class CRect;

@@ -5,31 +5,33 @@ on:
     branches: [master, macos-arm-support]
   pull_request:
   workflow_dispatch:
+    inputs:
+      config:
+        description: configuration
+        type: choice
+        options: [Release, Debug, RelWithDebInfo, MinSizeRel, all]
+        default: Release
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# optimised builds with their symbols: windows' pdb, linux's split .debug next to the binary. gl runs on sse4.2
-# cpus, vulkan wants avx2
+# release with every renderer on every system, the other configurations only by hand (run workflow).
+# the ones with symbols have windows' pdb, linux's split .debug and macos' .dSYM next to the binary.
+# gl runs on sse4.2 cpus, vulkan wants avx2 (macos as clang picks)
 jobs:
   windows:
+    name: Windows ${{ matrix.renderer }} ${{ matrix.arch }} ${{ matrix.config }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
+        config: ${{ fromJSON(inputs.config == 'all' && '["Debug","Release","RelWithDebInfo","MinSizeRel"]' || format('["{0}"]', inputs.config || 'Release')) }}
         renderer: [GL3, VULKAN]
-        include:
-          - renderer: GL3
-            name: OGL
-            out: x64
-            arch: /arch:SSE4.2
-          - renderer: VULKAN
-            name: Vulkan
-            out: x64-vulkan
-            arch: /arch:AVX2
+        arch: [x64]
     env:
       SCCACHE_GHA_ENABLED: "true"
+      OUT: build/binaries/${{ matrix.arch }}${{ matrix.renderer == 'VULKAN' && '-vulkan' || '' }}/${{ matrix.config }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,21 +51,39 @@ jobs:
       # ninja for the compiler launcher, which the vs generator has no use for. /Z7, sccache can't cache /Zi's
       # shared pdb; the link still writes gta_sa.pdb
       - name: configure
-        run: >
-          cmake -S . -B build/ci -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DGTA_RENDERER=${{ matrix.renderer }}
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-          "-DCMAKE_C_FLAGS_RELWITHDEBINFO=/O2 /Ob3 /Oi /Ot /Gy /Gw /GS- /GL ${{ matrix.arch }} /DNDEBUG"
-          "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=/O2 /Ob3 /Oi /Ot /Gy /Gw /GS- /GL ${{ matrix.arch }} /DNDEBUG"
-          "-DCMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=/LTCG /OPT:REF /OPT:ICF /DEBUG:FULL /INCREMENTAL:NO"
-          "-DCMAKE_STATIC_LINKER_FLAGS_RELWITHDEBINFO=/LTCG"
+        shell: bash
+        run: |
+          simd=/arch:${{ matrix.renderer == 'VULKAN' && 'AVX2' || 'SSE4.2' }}
+          speed="/O2 /Ob3 /Oi /Ot /Gy /Gw /GS- /GL $simd /DNDEBUG"
+          link="/LTCG /OPT:REF /OPT:ICF /INCREMENTAL:NO"
+          format=
+          case ${{ matrix.config }} in
+            Debug) flags="/Od /Ob0 /RTC1"; link="/DEBUG:FULL /INCREMENTAL:NO"; lib=; format=Embedded ;;
+            Release) flags=$speed; lib=/LTCG ;;
+            RelWithDebInfo) flags=$speed; link="$link /DEBUG:FULL"; lib=/LTCG; format=Embedded ;;
+            MinSizeRel) flags="/O1 /Ob1 /Gy /Gw /GS- /GL $simd /DNDEBUG"; lib=/LTCG ;;
+          esac
+          name=$(echo ${{ matrix.config }} | tr a-z A-Z)
+          # msys turns the flags' slashes into paths otherwise
+          export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+          cmake -S . -B build/ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }} \
+            -DGTA_RENDERER=${{ matrix.renderer }} \
+            -DCMAKE_C_COMPILER=cl \
+            -DCMAKE_CXX_COMPILER=cl \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_POLICY_DEFAULT_CMP0141=NEW \
+            "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$format" \
+            "-DCMAKE_C_FLAGS_$name=$flags" \
+            "-DCMAKE_CXX_FLAGS_$name=$flags" \
+            "-DCMAKE_EXE_LINKER_FLAGS_$name=$link" \
+            "-DCMAKE_MODULE_LINKER_FLAGS_$name=$link" \
+            "-DCMAKE_STATIC_LINKER_FLAGS_$name=$lib"
 
       - name: build
-        run: cmake --build build/ci --target gta_sa
+        shell: bash
+        run: cmake --build build/ci --target gta_sa cleo sampfuncs moonloader imgzst
 
       - uses: gcarreno/setup-lazarus@v3
         with:
@@ -75,31 +95,76 @@ jobs:
         shell: bash
         run: |
           lazbuild --build-mode=Release64 tools/exgui/samp.lpi
-          cp tools/exgui/release/win64/samp.exe build/binaries/${{ matrix.out }}/RelWithDebInfo/
+          cp tools/exgui/release/win64/samp.exe $OUT/
+
+      # moonloader's lua libraries, it looks for them next to the game
+      - name: moonloader folder
+        shell: bash
+        run: cp -r resource/moonloader $OUT/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RelWithDebInfo-Windows-${{ matrix.name }}-x64
+          name: ${{ matrix.config }}-Windows-${{ matrix.renderer == 'VULKAN' && 'Vulkan' || 'OGL' }}-${{ matrix.arch }}
           path: |
-            build/binaries/${{ matrix.out }}/RelWithDebInfo/**
+            ${{ env.OUT }}/**
+            !${{ env.OUT }}/luajit_*
 
   linux:
+    name: Linux ${{ matrix.renderer }} ${{ matrix.arch }} ${{ matrix.config }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        config: ${{ fromJSON(inputs.config == 'all' && '["Debug","Release","RelWithDebInfo","MinSizeRel"]' || format('["{0}"]', inputs.config || 'Release')) }}
         renderer: [GL3, VULKAN]
-        include:
-          - renderer: GL3
-            name: OGL
-            out: x64
-            arch: x86-64-v2
-          - renderer: VULKAN
-            name: Vulkan
-            out: x64-vulkan
-            arch: x86-64-v3
+        arch: [x64]
     env:
-      FLAGS: -O3 -march=${{ matrix.arch }} -fno-semantic-interposition -g -DNDEBUG
+      CONFIG: ${{ matrix.config }}
+      RENDERER: ${{ matrix.renderer }}
+      OUT: build/binaries/${{ matrix.arch }}${{ matrix.renderer == 'VULKAN' && '-vulkan' || '' }}/${{ matrix.config }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # by hand: checkout's submodule step walks librwgta's nested ones, which have no url. librw's vulkan
+      # backend has its own (headers, volk, vma, vk-bootstrap)
+      - name: submodules
+        run: |
+          git submodule update --init --depth 1
+          git -C third-party/librw submodule update --init --depth 1
+
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux-${{ matrix.renderer }}-${{ matrix.arch }}-${{ matrix.config }}
+          max-size: 150M
+
+      - name: build
+        run: bash .github/build-linux.sh
+
+      # moonloader's lua libraries, it looks for them next to the game
+      - name: moonloader folder
+        run: cp -r resource/moonloader $OUT/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.config }}-Linux-${{ matrix.renderer == 'VULKAN' && 'Vulkan' || 'OGL' }}-${{ matrix.arch }}
+          path: |
+            ${{ env.OUT }}/**
+            !${{ env.OUT }}/luajit_*
+
+  # apple silicon only. no moonloader (its luajit is x64 windows and linux only) and no
+  # launcher there
+  macos:
+    name: macOS ${{ matrix.renderer }} ${{ matrix.arch }} ${{ matrix.config }}
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        config: ${{ fromJSON(inputs.config == 'all' && '["Debug","Release","RelWithDebInfo","MinSizeRel"]' || format('["{0}"]', inputs.config || 'Release')) }}
+        renderer: [GL3, VULKAN, METAL]
+        arch: [arm64]
+    env:
+      OUT: build/binaries/${{ matrix.arch }}${{ matrix.renderer == 'VULKAN' && '-vulkan' || matrix.renderer == 'METAL' && '-metal' || '' }}/${{ matrix.config }}
+      MOLTENVK: v1.4.2
     steps:
       - uses: actions/checkout@v4
 
@@ -111,130 +176,75 @@ jobs:
           git -C third-party/librw submodule update --init --depth 1
 
       - name: packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build ccache \
-            libcurl4-openssl-dev libfreetype-dev libfontconfig-dev libvorbis-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
-            libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev \
-            libpulse-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
-            lazarus
+        run: brew list ninja || brew install ninja
 
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: linux-${{ matrix.renderer }}
+          key: macos-${{ matrix.renderer }}-${{ matrix.arch }}-${{ matrix.config }}
+          max-size: 150M
 
-      # ubuntu has no sdl3 package: the submodule's, static, so the binary needs no libSDL3
-      - name: sdl3
-        run: |
-          cmake -S third-party/SDL -B build/sdl -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS_RELEASE="-O3 -march=${{ matrix.arch }} -DNDEBUG" \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX=$PWD/build/sdl-install
-          cmake --build build/sdl --target install
-
+      # homebrew's libraries are for the machine's architecture and wouldn't be there for the players
       - name: configure
-        run: >
-          cmake -S . -B build/ci -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DGTA_RENDERER=${{ matrix.renderer }}
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_PREFIX_PATH=$PWD/build/sdl-install
-          -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
-          "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$FLAGS"
-          "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$FLAGS"
-          "-DCMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=-Wl,-O1 -Wl,--gc-sections -Wl,--as-needed"
+        run: |
+          case ${{ matrix.config }} in
+            Debug) flags="-O0 -g"; link= ;;
+            Release) flags="-O3 -DNDEBUG"; link=-Wl,-dead_strip ;;
+            RelWithDebInfo) flags="-O3 -g -DNDEBUG"; link=-Wl,-dead_strip ;;
+            MinSizeRel) flags="-Os -DNDEBUG"; link=-Wl,-dead_strip ;;
+          esac
+          name=$(echo ${{ matrix.config }} | tr a-z A-Z)
+          cmake -S . -B build/ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }} \
+            -DGTA_RENDERER=${{ matrix.renderer }} \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_MAKE_PROGRAM=$(which ninja) \
+            "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_C_FLAGS_$name=$flags" \
+            "-DCMAKE_CXX_FLAGS_$name=$flags" \
+            "-DCMAKE_EXE_LINKER_FLAGS_$name=$link" \
+            "-DCMAKE_MODULE_LINKER_FLAGS_$name=$link"
 
       - name: build
-        run: cmake --build build/ci --target gta_sa
+        run: cmake --build build/ci --target gta_sa cleo sampfuncs imgzst
 
-      # setup-lazarus' sourceforge debs don't install here, ubuntu's own lazarus does
-      - name: launcher
+      # vulkan on metal, the game takes it from its own folder
+      - name: moltenvk
+        if: matrix.renderer == 'VULKAN'
         run: |
-          mkdir -p tools/exgui/release/win64
-          lazbuild --build-mode=Release64 --os=linux --cpu=x86_64 --ws=gtk2 tools/exgui/samp.lpi
-          cp tools/exgui/release/win64/samp build/binaries/${{ matrix.out }}/RelWithDebInfo/
+          curl -fsSL -o build/moltenvk.tar https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK/MoltenVK-macos.tar
+          tar -xf build/moltenvk.tar -C build
+          cp build/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib $OUT/
 
-      # the symbols go to gta_sa.debug, which gdb finds through the binary's debuglink
+      # the native metal backend's smoke test, built with its renderer
+      - name: metal test
+        if: matrix.renderer == 'METAL'
+        run: |
+          cmake -S . -B build/ci -DLIBRW_METAL_TEST=ON
+          cmake --build build/ci --target rw_metal_test
+
+      # the symbols go to a .dSYM, which lldb finds by the binary's uuid. signed again as strip breaks the
+      # signature, arm64 runs nothing without one
       - name: symbols
+        if: matrix.config == 'Debug' || matrix.config == 'RelWithDebInfo'
         run: |
-          cd build/binaries/${{ matrix.out }}/RelWithDebInfo
-          objcopy --only-keep-debug --compress-debug-sections=zlib gta_sa gta_sa.debug
-          objcopy --strip-debug --add-gnu-debuglink=gta_sa.debug gta_sa
-          chmod +x gta_sa
+          cd $OUT
+          for f in gta_sa plugins/cleo.so2 plugins/sampfuncs.so2; do
+            dsymutil $f -o ${f%.so2}.dSYM
+            strip -S $f
+            codesign --force --sign - $f
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RelWithDebInfo-Linux-${{ matrix.name }}-x64
-          path: |
-            build/binaries/${{ matrix.out }}/RelWithDebInfo/gta_sa
-            build/binaries/${{ matrix.out }}/RelWithDebInfo/gta_sa.debug
-            build/binaries/${{ matrix.out }}/RelWithDebInfo/samp
-
-  macos-arm64:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: dependencies
-        run: brew install ninja pkgconf sdl3 freetype fontconfig libvorbis
-      - name: submodules
-        run: |
-          git submodule update --init --depth 1
-          git -C third-party/librw submodule update --init --depth 1
-
-      - name: configure
-        run: >
-          cmake -S . -B build/ci -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_OSX_ARCHITECTURES=arm64
-          -DGTA_RENDERER=GL3 -DLIBRW_METAL_TEST=ON
-
-      - name: build
-        run: |
-          cmake --build build/ci --target gta_sa rw_metal_test
-          lipo -verify_arch arm64 build/binaries/x64/RelWithDebInfo/gta_sa
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RelWithDebInfo-macOS-ARM64-GL3
-          path: build/binaries/x64/RelWithDebInfo/gta_sa
-
-  # vulkan through moltenvk at runtime (homebrew: molten-vk vulkan-loader); nothing vulkan is needed to build
-  macos-arm64-vulkan:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: dependencies
-        run: brew install ninja pkgconf sdl3 freetype fontconfig libvorbis
-      - name: submodules
-        run: |
-          git submodule update --init --depth 1
-          git -C third-party/librw submodule update --init --depth 1
-
-      - name: configure
-        run: >
-          cmake -S . -B build/ci -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_OSX_ARCHITECTURES=arm64
-          -DGTA_RENDERER=VULKAN
-
-      - name: build
-        run: |
-          cmake --build build/ci --target gta_sa
-          lipo -verify_arch arm64 build/binaries/x64-vulkan/RelWithDebInfo/gta_sa
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RelWithDebInfo-macOS-ARM64-VULKAN
-          path: build/binaries/x64-vulkan/RelWithDebInfo/gta_sa
+          name: ${{ matrix.config }}-macOS-${{ matrix.renderer == 'VULKAN' && 'Vulkan' || matrix.renderer == 'METAL' && 'Metal' || 'OGL' }}-${{ matrix.arch }}
+          path: ${{ env.OUT }}/**
 
   # every master build that passes replaces the nightly release
   nightly:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -249,10 +259,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y upx-ucl
           cd artifacts
-          chmod +x RelWithDebInfo-*/gta_sa RelWithDebInfo-*/samp
-          upx --best RelWithDebInfo-*/samp RelWithDebInfo-*/samp.exe
-          for d in RelWithDebInfo-*; do
-            (cd "$d" && zip -9 -r "../$d.zip" .)
+          chmod +x *-Linux-*/{gta_sa,samp,imgzst} *-macOS-*/{gta_sa,imgzst}
+          upx --best *-Linux-*/samp *-Windows-*/samp.exe
+          # each is deleted once packed, all of them unpacked and packed don't fit the disk
+          for d in *-*-*-*; do
+            (cd "$d" && zip -q -9 -r "../$d.zip" .)
+            rm -r "$d"
           done
 
       - name: release

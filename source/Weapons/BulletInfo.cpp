@@ -6,23 +6,22 @@
 #include "../Audio/AudioEngine.h"
 #include "../Collision/ColPoint.h"
 #include "../Collision/ColTriangle.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
+#include "../Core/Maths/Maths.h"
+#include "../Core/Maths/Vector2D.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/localisation.h"
-#include "../Core/player.h"
-#include "../Effects/fx.h"
-#include "../Maths/Maths.h"
-#include "../Maths/Vector2D.h"
 #include "../ModelInfo/PedModelInfo.h"
-#include "../Objects/Object.h"
-#include "../Objects/ObjectData.h"
 #include "../Peds/Ped.h"
-#include "../Renderer/glass.h"
+#include "../Peds/Player.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Glass.h"
+#include "../World/Objects/Object.h"
+#include "../World/Objects/ObjectData.h"
+#include "../World/World.h"
 #include "PedShots.h"
 #include "Weapon.h"
 
@@ -130,28 +129,25 @@ void CBulletInfo::Update()
                     vecEndCoord = colPoint.GetPosition();
                 }
 
-                if (CLocalisation::Blood())
+                g_fx.AddBlood(colPoint.GetPosition(), colPoint.GetNormal(), 8, pHitPed->m_lightingFromCollision);
+
+                if (pHitPed->GetPedState() == PED_DEAD)
                 {
-                    g_fx.AddBlood(colPoint.GetPosition(), colPoint.GetNormal(), 8, pHitPed->m_lightingFromCollision);
+                    CAnimBlendAssociation* pNewAnim;
+                    if (RpAnimBlendClumpGetFirstAssociation((rw::Clump*)pHitPed->m_pRwObject, ABA_FLAG_USER4))
+                        pNewAnim = CAnimManager::BlendAnimation((rw::Clump*)pHitPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_HIT_FLOOR_FRONT, 8.0f);
+                    else
+                        pNewAnim = CAnimManager::BlendAnimation((rw::Clump*)pHitPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_HIT_FLOOR, 8.0f);
 
-                    if (pHitPed->GetPedState() == PED_DEAD)
+                    if (pNewAnim)
                     {
-                        CAnimBlendAssociation* pNewAnim;
-                        if (RpAnimBlendClumpGetFirstAssociation((rw::Clump*)pHitPed->m_pRwObject, ABA_FLAG_USER4))
-                            pNewAnim = CAnimManager::BlendAnimation((rw::Clump*)pHitPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_HIT_FLOOR_FRONT, 8.0f);
-                        else
-                            pNewAnim = CAnimManager::BlendAnimation((rw::Clump*)pHitPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_HIT_FLOOR, 8.0f);
-
-                        if (pNewAnim)
-                        {
-                            pNewAnim->SetCurrentTime(0.0f);
-                            pNewAnim->SetFlag(ABA_FLAG_ISPLAYING);
-                            pNewAnim->ClearFlag(ABA_FLAG_ISFINISHAUTOREMOVE);
-                        }
+                        pNewAnim->SetCurrentTime(0.0f);
+                        pNewAnim->SetFlag(ABA_FLAG_ISPLAYING);
+                        pNewAnim->ClearFlag(ABA_FLAG_ISFINISHAUTOREMOVE);
                     }
-
-                    vecEndCoord = colPoint.GetPosition();
                 }
+
+                vecEndCoord = colPoint.GetPosition();
             }
             else if (pHitEntity->GetIsTypeVehicle())
             {

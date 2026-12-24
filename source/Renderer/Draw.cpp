@@ -1,22 +1,16 @@
 #include "Draw.h"
 
-#include "../Core/Camera.h"
-#include "../FrontEnd/Frontend.h"
-#include "../skeleton/skeleton.h" // RsGlobal
-
 uint8 CDraw::FadeValue;
 uint8 CDraw::FadeBlue;
 uint8 CDraw::FadeGreen;
 uint8 CDraw::FadeRed;
 float CDraw::ms_fAspectRatio;
+int32 CDraw::ms_nScreenWidth;
+int32 CDraw::ms_nScreenHeight;
 float CDraw::ms_fNearClipZ;
 float CDraw::ms_fFarClipZ;
 float CDraw::ms_fLODDistance;
 float CDraw::ms_fFOV = 45.0f;
-extern "C" int32 gnNumSimple;
-extern "C" int32 gnNumMLO;
-int32 gnNumSimple;
-int32 gnNumMLO;
 
 void CDraw::SetFOV(float fFOV)
 {
@@ -64,14 +58,14 @@ const char* CDraw::GetAspectRatioSettingName(uint8 setting)
     return aAspectRatioSettings[FindAspectRatioSetting(setting)].pName;
 }
 
-float CDraw::CalculateAspectRatio()
+float CDraw::CalculateAspectRatio(uint8 setting, bool bCameraWideScreen)
 {
     // the menu's widescreen picks one of several aspect ratios, where the original's was on (16:9) or off
-    const tAspectRatioSetting& setting = aAspectRatioSettings[FindAspectRatioSetting(FrontEndMenuManager.m_PrefsUseWideScreen)];
-    if (setting.fAspectRatio > 0.0f)
-        ms_fAspectRatio = setting.fAspectRatio;
+    const tAspectRatioSetting& ratio = aAspectRatioSettings[FindAspectRatioSetting(setting)];
+    if (ratio.fAspectRatio > 0.0f)
+        ms_fAspectRatio = ratio.fAspectRatio;
     // as the original: 4:3, 5:4 with the camera's widescreen
-    else if (TheCamera.m_WideScreenOn)
+    else if (bCameraWideScreen)
         ms_fAspectRatio = 5.0f / 4.0f;
     else
         ms_fAspectRatio = 4.0f / 3.0f;

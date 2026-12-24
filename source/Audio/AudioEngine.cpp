@@ -1,45 +1,40 @@
-#include "AEFrontendAudioEntity.h"
+#include "Entities/AEFrontendAudioEntity.h"
 
 #include <new>
 // for MIN_HORIZONTAL_ACCEL
-#include "../Core/Camera.h"
+#include "../App/App.h"
+#include "../Core/Exceptions.h"
 #include "../Core/FileMgr.h"
-#include "../Core/Physical.h"
-#include "../Core/Stats.h"
+#include "../Core/Log.h"
 #include "../Core/Timer.h"
-#include "../Core/player.h"
-#include "../FrontEnd/loadingscreen.h"
-#include "../Maths/Maths.h"
-#include "../ModLoader/ModAudio.h"
-#include "../platform/platform.h"
-#include "AEAmbienceTrackManager.h"
-#include "AEAudioHardware.h"
-#include "AEAudioUtility.h"
-#include "AECollisionAudioEntity.h"
-#include "AEDoorAudioEntity.h"
-#include "AEExplosionAudioEntity.h"
-#include "AEFireAudioEntity.h"
-#include "AEGlobalWeaponAudioEntity.h"
-#include "AEPedAudioEntity.h"
-#include "AEPedSpeechAudioEntity.h"
-#include "AEPoliceScannerAudioEntity.h"
-#include "AERadioTrackManager.h"
-#include "AEScriptAudioEntity.h"
+#include "../FrontEnd/Frontend.h"
+#include "../Peds/Player.h"
+#include "../World/Entity/Physical.h"
 #include "AESoundManager.h"
-#include "AEStreamingChannel.h"
-#include "AETwinLoopSoundManager.h"
-#include "AEUserRadioTrackManager.h"
-#include "AEVehicleAudioEntity.h"
-#include "AEWaterCannonAudioEntity.h"
-#include "AEWeaponAudioEntity.h"
-#include "AEWeatherAudioEntity.h"
-#include "AudioCollisionTypes.h"
 #include "AudioEngine.h"
-#include "PC/GameAudioEvents.h"
-#include "PC/GlobalSpeechContexts.h"
-#include "PC/SoundBankSlots.h"
-#include "PC/SoundBanks.h"
-#include "RadioStations.h"
+#include "Entities/AECollisionAudioEntity.h"
+#include "Entities/AEDoorAudioEntity.h"
+#include "Entities/AEExplosionAudioEntity.h"
+#include "Entities/AEFireAudioEntity.h"
+#include "Entities/AEGlobalWeaponAudioEntity.h"
+#include "Entities/AEPedAudioEntity.h"
+#include "Entities/AEPedSpeechAudioEntity.h"
+#include "Entities/AEPoliceScannerAudioEntity.h"
+#include "Entities/AEScriptAudioEntity.h"
+#include "Entities/AETwinLoopSoundManager.h"
+#include "Entities/AEVehicleAudioEntity.h"
+#include "Entities/AEWaterCannonAudioEntity.h"
+#include "Entities/AEWeaponAudioEntity.h"
+#include "Entities/AEWeatherAudioEntity.h"
+#include "GameAudioEvents.h"
+#include "Hardware/AEAudioHardware.h"
+#include "Hardware/AEAudioUtility.h"
+#include "Hardware/AEModFiles.h"
+#include "Radio/AEAmbienceTrackManager.h"
+#include "Radio/AERadioTrackManager.h"
+#include "Radio/AEUserRadioTrackManager.h"
+#include "SoundBankSlots.h"
+#include "SoundBanks.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -102,6 +97,8 @@ void CAudioEngine::InitialisePostLoading()
     m_pGlobalWeaponAudioEntity = new CAEGlobalWeaponAudioEntity;
     m_pGlobalWeaponAudioEntity->Initialise();
 
+    // fix: not for good, a bank BANKLKUP.DAT doesn't have never loads
+    const uint64 timeout = SDL_GetTicks() + 10000;
     while (
         !(AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_COLLISIONS, SND_BANK_SLOT_COLLISIONS) &&
           AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_BULLET_HITS, SND_BANK_SLOT_BULLET_HITS) &&
@@ -113,6 +110,11 @@ void CAudioEngine::InitialisePostLoading()
           AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_RAIN, SND_BANK_SLOT_WEATHER) && AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_HORN, SND_BANK_SLOT_HORN_AND_SIREN) &&
           AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_SWIMMING, SND_BANK_SLOT_SWIMMING) && AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_APACHE_D, SND_BANK_SLOT_COP_HELI)))
     {
+        if (SDL_GetTicks() > timeout)
+        {
+            CLog::Print("! audio: some of the sound banks didn't load");
+            break;
+        }
         AEAudioHardware.Service();
     }
 }
@@ -470,304 +472,28 @@ void CAudioEngine::ResumeAllSounds()
     AEAudioHardware.ResumeAllSounds();
 }
 
-signed char* CAEAudioEntity::m_pAudioEventVolumes;
-
-int16 CAEAudioHardware::AllocateChannels(uint16 NumChannels)
+static CAEStreamingDecoder* CreateUserTrackDecoder(int32 TrackID)
 {
-    int ChannelsAllocated;
-
-    // an early return when there aren't enough channels
-    if (NumChannels > m_nAvailableChannels || NumChannels < 1)
-        return -1;
-
-    for (int Channel = 0; Channel < 64;)
-    {
-        ChannelsAllocated = m_ClientChannelAllocationList[Channel];
-        if (ChannelsAllocated <= 0)
-        {
-            m_ClientChannelAllocationList[Channel] = NumChannels;
-            m_nAvailableChannels -= NumChannels;
-            return Channel;
-        }
-        Channel += ChannelsAllocated;
-    }
-
-    return -1;
-}
-
-bool CAERadioTrackManager::Initialise(int HardwareClientHandle)
-{
-    int i, i2;
-
-    m_nHardwareClientHandle = HardwareClientHandle;
-    m_nRadioStatus = RADIO_STOPPED;
-    m_bStationChangePending = false;
-    m_bDisplayNewStationName = false;
-
-    for (i = 0; i < NUM_RADIO_STATIONS; i++)
-    {
-        for (i2 = 0; i2 < 20; i2++)
-            m_nMusicTrackIndexHistory[i][i2] = -1;
-        for (i2 = 0; i2 < 8; i2++)
-            m_nIdentIndexHistory[i][i2] = -1;
-        for (i2 = 0; i2 < 40; i2++)
-            m_nAdvertIndexHistory[i][i2] = -1;
-        for (i2 = 0; i2 < 15; i2++)
-            m_nDJBanterIndexHistory[i][i2] = -1;
-
-        m_StationTrackingList[i].GameTimeWhenStoppedMs = -1;
-        m_StationTrackingList[i].GameClockDaysWhenStopped = -1;
-        m_StationTrackingList[i].GameClockHoursWhenStopped = -1;
-        m_StationTrackingList[i].OldPlayTimeMs = -1;
-        for (i2 = 0; i2 < 3; i2++)
-        {
-            m_StationTrackingList[i].TrackingPeriodsMs[i2] = 0;
-            m_StationTrackingList[i].OldTrackIDs[i2] = -1;
-            m_StationTrackingList[i].OldTrackTypes[i2] = RADIO_TRACK_TYPE_NONE;
-        }
-
-        m_nTracksSinceLastAdvertOrDJList[i] = 0;
-    }
-
-    m_RequestedSettings.StationID = CAEAudioUtility::GetRandomNumberInRange(RS_CLASSIC_HIP_HOP, RS_OFF);
-    m_RequestedSettings.BassSetting = BASS_NORMAL;
-    m_RequestedSettings.TrackFlags = 2; // not looped (STREAM_FLAG_LOOP)
-    for (i2 = 0; i2 < 5; i2++)
-    {
-        m_RequestedSettings.MusicTrackIndices[i2] = -1;
-        m_RequestedSettings.TrackIDs[i2] = -1;
-        m_RequestedSettings.TrackTypes[i2] = RADIO_TRACK_TYPE_NONE;
-    }
-    m_RequestedSettings.PlayingTrackID = -1;
-    m_RequestedSettings.PreviousTrackID = -1;
-    m_RequestedSettings.PlayingTrackType = RADIO_TRACK_TYPE_NONE;
-    m_RequestedSettings.PlayingTrackMusicTrackIndex = -1;
-    m_RequestedSettings.PreviousTrackType = RADIO_TRACK_TYPE_NONE;
-    m_RequestedSettings.PreviousMusicTrackIndex = -1;
-    m_RequestedSettings.PlayTime = 0;
-    m_RequestedSettings.TrackLengthMs = 0;
-
-    m_ActiveSettings = m_RequestedSettings;
-
-    m_nRetunesPending = 0;
-    m_nPreviousRetunesPending = 0;
-    m_nLastRetuneTimeMs = 0;
-    m_nStationNameDisplayEndTimeMs = 0;
-    m_nLastVehicleExitTimeMs = 0;
-    m_nLastVehicleExitGameClockDays = -1;
-    m_nLastVehicleExitGameClockHours = -1;
-    m_nLastVehicleStationID = -1;
-    m_nLastPlayStartTimeMs = 0;
-    m_nRetuneTimeMs = 0;
-    m_nRetuneStationID = -1;
-    m_bPlayRadioDuringPause = false;
-    m_nScriptRetuneStationID = -1;
-    m_bUseRadioAutoRetune = true;
-    m_bUseBassEnhance = true;
-    m_bRetuneStartedThisFrame = false;
-    m_fDialogueRadioDuckingVolume = 0.0f;
-    m_fDialogueRadioDuckingReleaseStep = 0.0f;
-
-    m_lastRadioMode = userTracksStuff.GetPlayMode();
-
-    return true;
-}
-
-bool CAEAmbienceTrackManager::Initialise(int HardwareClientHandle)
-{
-    m_nHardwareClientHandle = HardwareClientHandle;
-    m_nAmbienceStatus = AMBIENCE_STOPPED;
-    m_fAmbienceVolume = AE_VOLUME_SILENT;
-    m_fAmbienceFrequencyScalingFactor = 1.0f;
-    m_RequestedSettings.TrackFlags = 3; // looped (STREAM_FLAG_LOOP), and bit 1 as the radio's
-    m_RequestedSettings.TrackID = -1;
-    m_RequestedSettings.PlayingTrackID = -1;
-    return true;
-}
-
-bool CAESoundManager::Initialise()
-{
-    uint16 AvailableChannels;
-    int16 i;
-
-    AvailableChannels = AEAudioHardware.GetNumAvailableChannels();
-    if (AvailableChannels <= 10)
-        return false;
-
-    m_AllocatedPhysicalChannels = AvailableChannels < MAX_VIRTUAL_SOUNDS ? AvailableChannels : MAX_VIRTUAL_SOUNDS;
-    m_AudioHardwareHandle = AEAudioHardware.AllocateChannels(m_AllocatedPhysicalChannels);
-    if (m_AudioHardwareHandle == -1)
-        return false;
-
-    m_PhysicallyPlayingSoundList = new CAEPhysicallyPlayingSound[m_AllocatedPhysicalChannels];
-    m_ChannelPosition = new int16[m_AllocatedPhysicalChannels];
-    m_PrioritisedSoundList = new tSoundReference[m_AllocatedPhysicalChannels];
-
-    for (i = 0; i < MAX_VIRTUAL_SOUNDS; i++)
-    {
-        m_VirtuallyPlayingSoundList[i].SetCurrentlyInUse(false);
-        m_VirtuallyPlayingSoundList[i].SetPhysicallyPlaying(false);
-    }
-
-    for (i = 0; i < m_AllocatedPhysicalChannels; i++)
-        m_PhysicallyPlayingSoundList[i].SetSoundReference(-1);
-
-    m_TimeLastCalled = CTimer::GetTimeInMilliseconds();
-    m_GamePausedLastFrame = false;
-    m_TimeLastCalledUnpaused = 0;
-    m_bManualPause = false;
-
-    printf("Initialised SoundManager\n");
-
-    return true;
-}
-
-void CAEAudioUtility::StaticInitialise()
-{
-    Frequency = SDL_GetPerformanceFrequency();
-    StartTimeInMilliseconds = 0;
-    StartTimeInMilliseconds = GetCurrentTimeInMilliseconds();
-}
-
-void CAEPedAudioEntity::StaticInitialise()
-{
-    AEAudioHardware.LoadSoundBank(SND_BANK_FEET_GENERIC, SND_BANK_SLOT_FOOTSTEPS_GENERIC);
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_SWIMMING, SND_BANK_SLOT_SWIMMING);
-}
-
-void CAEPedSpeechAudioEntity::StaticInitialise()
-{
-    int16 i;
-
-    for (i = 0; i < 6; i++)
-        s_PedSpeechSlots[i].Initialise();
-
-    for (i = 0; i < 150; i++)
-    {
-        s_PhraseMemory[i][0] = -1;
-        s_PhraseMemory[i][1] = -1;
-    }
-
-    s_NextSpeechSlot = 0;
-    s_bAPlayerSpeaking = false;
-    s_bForceAudible = false;
-}
-
-void CAEVehicleAudioEntity::StaticInitialise()
-{
-    int16 i;
-
-    for (i = 0; i < 10; i++)
-    {
-        s_DummyEngineSlots[i].BankId = -1;
-        s_DummyEngineSlots[i].NumberOfUsers = 0;
-    }
-
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_VEHICLE_GEN, SND_BANK_SLOT_VEHICLE_GEN);
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_APACHE_D, SND_BANK_SLOT_COP_HELI);
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_HORN, SND_BANK_SLOT_HORN_AND_SIREN);
-
-    s_pVehicleAudioSettingsForRadio = NULL;
-    s_pPlayerAttachedForRadio = NULL;
-    s_pPlayerDriver = NULL;
-    s_NextDummyEngineSlot = 0;
-    s_HelicoptorsDisabled = false;
-}
-
-void CAEExplosionAudioEntity::StaticInitialise()
-{
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_EXPLOSIONS, SND_BANK_SLOT_EXPLOSIONS);
-}
-
-void CAEWeatherAudioEntity::StaticInitialise()
-{
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_RAIN, SND_BANK_SLOT_WEATHER);
-}
-
-void CAEDoorAudioEntity::StaticInitialise()
-{
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_DOORS, SND_BANK_SLOT_DOORS);
-}
-
-void CAEFireAudioEntity::StaticInitialise()
-{
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_EXPLOSIONS, SND_BANK_SLOT_EXPLOSIONS);
-}
-
-void CAEPoliceScannerAudioEntity::StaticInitialise()
-{
-    s_NextNewScannerDialogueTime = 0;
-    s_nScannerPlaybackState = 0;
-    s_pPSControlling = NULL;
-    s_pCurrentSlots = NULL;
-    s_fVolumeOffset = 0.0f;
-}
-
-void CAEFrontendAudioEntity::Initialise()
-{
-    m_LastPickupEventFrame = 0;
-    m_LastPartMissionCompleteEventFrame = 0;
-    m_LastBulletPassEventFrame = 0;
-    m_BulletPassCount = 0;
-    m_BulletPassBank = SND_BANK_GENRL_BULLET_PASS_1;
-    m_nResprayStartTimeMs = 0;
-    m_nLastFrontendTimerCountTimeMs = 0;
-    m_bWakeupAmplifierEventTriggered = false;
-    m_pWakeupAmplifierSound = NULL;
-
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_FRONTEND_MENU, SND_BANK_SLOT_FRONTEND_MENU);
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_FRONTEND_GAME, SND_BANK_SLOT_FRONTEND_GAME);
-    AEAudioHardware.LoadSoundBank(SND_BANK_GENRL_BULLET_PASS_1, SND_BANK_SLOT_BULLET_PASS);
-
-    m_nLoadingTrackIndex = CAEAudioUtility::GetRandomNumberInRange(0, 3);
-    // the loading screen music borrows the collision and weapon slots
-    AEAudioHardware.LoadSound(SND_BANK_GENRL_LOADING, m_nLoadingTrackIndex * 2, SND_BANK_SLOT_COLLISIONS);
-    AEAudioHardware.LoadSound(SND_BANK_GENRL_LOADING, 2 * m_nLoadingTrackIndex + 1, SND_BANK_SLOT_WEAPON_GEN);
-}
-
-void CAEScriptAudioEntity::Initialise()
-{
-    for (int i = 0; i < 4; i++)
-    {
-        m_MissionSlotSettings[i].AudioEvent = -1;
-        m_MissionSlotSettings[i].BankID = -1;
-        m_MissionSlotSettings[i].SoundID = -1;
-        m_MissionSlotSettings[i].vAudioPosition = CVector(AE_NO_AUDIO_POSITION, AE_NO_AUDIO_POSITION, AE_NO_AUDIO_POSITION);
-        m_MissionSlotSettings[i].pAttachedPhysical = NULL;
-        m_MissionSlotSettings[i].pSound = NULL;
-    }
-}
-
-void CAECollisionAudioEntity::Initialise()
-{
-    int i;
-
-    m_nActiveCollisionSounds = 0;
-    for (i = 0; i < 300; i++)
-    {
-        m_CollisionSoundList[i].pEntityA = NULL;
-        m_CollisionSoundList[i].pEntityB = NULL;
-        m_CollisionSoundList[i].SurfaceA = AE_SURFACE_TYPE_LAST;
-        m_CollisionSoundList[i].SurfaceB = AE_SURFACE_TYPE_LAST;
-        m_CollisionSoundList[i].pSound = NULL;
-        m_CollisionSoundList[i].SoundStatus = COLLISION_SOUND_INACTIVE;
-        m_CollisionSoundList[i].LoopStopTimeMs = 0;
-    }
-
-    for (i = 0; i < AE_SURFACE_TYPE_LAST; i++)
-        m_CollisionSoundIDHistory[i] = -1;
-    m_nLastBulletHitSoundID = -1;
+    return userTracksStuff.CreateDecoder(TrackID);
 }
 
 bool CAudioEngine::Initialise()
 {
-    s_native hFile = 0;
+    FILE* hFile = NULL;
     int BytesRead = 0;
 
     // the hardware's stream thread asks for the time already
     CAEAudioUtility::StaticInitialise();
 
-    if (!AEAudioHardware.Initialise())
+    if (FrontEndMenuManager.m_PrefsAutoMediaScan)
+    {
+        userTracksStuff.startUtraxThread();
+        while (userTracksStuff.GetScanResult() == 1)
+            SDL_Delay(100);
+    }
+    userTracksStuff.InitializeUtrax();
+
+    if (!AEAudioHardware.Initialise({CreateUserTrackDecoder, IsAudioForeground}))
         return false;
 
     m_nAudioStreamClientHandle = AEAudioHardware.AllocateChannels(1);
@@ -783,16 +509,13 @@ bool CAudioEngine::Initialise()
 
     CAEAudioEntity::m_pAudioEventVolumes = new signed char[AUDIO_EVENT_VOLUMES_SIZE];
 
-    hFile = CFileMgr::OpenFile(CModAudio::GetConfigPath("AUDIO\\CONFIG\\EVENTVOL.DAT"), "r");
+    hFile = CFileMgr::OpenFile(g_pAEModFiles->GetConfigPath("AUDIO\\CONFIG\\EVENTVOL.DAT"), "r");
     if (!hFile)
-        return false;
+        FatalError("AUDIO\\CONFIG\\EVENTVOL.DAT is missing");
 
     BytesRead = CFileMgr::Read(hFile, (char*)CAEAudioEntity::m_pAudioEventVolumes, AUDIO_EVENT_VOLUMES_SIZE);
     if (BytesRead != AUDIO_EVENT_VOLUMES_SIZE)
-    {
-        CFileMgr::CloseFile(hFile);
-        return false;
-    }
+        FatalError("AUDIO\\CONFIG\\EVENTVOL.DAT is cut short");
     CFileMgr::CloseFile(hFile);
 
     m_FrontendAudioEntity.Initialise();
@@ -809,8 +532,6 @@ bool CAudioEngine::Initialise()
     CAEPoliceScannerAudioEntity::StaticInitialise();
     m_ScriptAudioEntity.Initialise();
     m_CollisionAudioEntity.Initialise();
-
-    CLoadingScreen::Continue();
 
     return true;
 }

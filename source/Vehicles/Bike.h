@@ -1,10 +1,10 @@
 #pragma once
 
 #include "../Collision/ColPoint.h"
-#include "../Maths/matrix.h"
-#include "../Renderer/skidmarks.h"
+#include "../Core/Maths/Matrix.h"
+#include "../Renderer/World/Effects/Skidmarks.h"
+#include "HandlingMgr.h"
 #include "Vehicle.h"
-#include "handlingMgr.h"
 
 class CColModel;
 class CEntity;
@@ -86,7 +86,6 @@ public:
 
     CBike(int, uint8);
     // the virtuals are in the original's vtable order; all but ProcessAI override CVehicle's, so their slots don't move
-    virtual void PlayCarHorn();
     virtual int GetNumContactWheels()
     {
         return nNoOfContactWheels;

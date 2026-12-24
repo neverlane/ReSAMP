@@ -3,7 +3,7 @@
 // keeps what they show, their texts and what their entries do
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 
 class CModLoaderMenu
 {

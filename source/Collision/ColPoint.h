@@ -1,8 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
-#include "ColData.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 
 // the size of the CColPoint arrays that CCollision::ProcessColModels fills: it adds a point only while it has fewer
 // than MAX_COLLISION_POINTS - 1
@@ -31,6 +30,23 @@ enum
     COLPOINT_PIECETYPE_FRONTBIKEWHEEL,
     COLPOINT_PIECETYPE_REARBIKEWHEEL,
     COLPOINT_PIECETYPE_WINDSCREEN,
+};
+
+typedef struct
+{
+    uint8 m_nSurfaceType;
+    uint8 m_nPieceType;
+    uint8 m_lighting;
+} ColData;
+
+class CStoredCollPoly
+{
+public:
+    CVector V1;
+    CVector V2;
+    CVector V3;
+    bool bValidPolyStored;
+    uint32 lighting;
 };
 
 class CColPoint

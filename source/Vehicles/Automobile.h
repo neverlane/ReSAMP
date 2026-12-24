@@ -1,11 +1,11 @@
 #pragma once
 
 #include "../Collision/ColPoint.h"
-#include "../Renderer/HierarchyIds.h"
-#include "../Renderer/skidmarks.h"
+#include "../ModelInfo/HierarchyIds.h"
+#include "../Renderer/World/Effects/Skidmarks.h"
 #include "DamageMgr.h"
+#include "Door.h"
 #include "Vehicle.h"
-#include "door.h"
 
 class CFire;
 class CPtrList;
@@ -269,7 +269,6 @@ public:
     virtual void Fix();
     virtual void SetupDamageAfterLoad();
     virtual void DoBurstAndSoftGroundRatios();
-    virtual void PlayCarHorn();
     virtual void VehicleDamage(float fImpulse, uint16 nPieceType, CEntity* pDamageEntity, CVector* pVecDamagePos, CVector* pVecDamageNormal, eWeaponType weaponType);
     virtual bool GetTowHitchPos(CVector& vecResult, bool bGenericPosOk, CVehicle* pVeh);
     virtual bool GetTowBarPos(CVector& vecResult, bool bGenericPosOk, CVehicle* pVeh);

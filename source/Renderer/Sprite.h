@@ -1,8 +1,10 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Rect.h"
-#include "color.h"
+#include "../Core/Maths/Rect.h"
+#include "../Core/_types.h"
+#include "Color.h"
+
+class CMatrix;
 
 // the shared immediate-mode buffers' sizes
 #define TEMPBUFFERVERTSIZE 2048
@@ -33,8 +35,14 @@ public:
 private:
     static float m_fRecipNearClipPlane;
     static bool m_bFlushSpriteBufferSwitchZTest;
+    static const CMatrix* m_pViewMatrix;
 
 public:
+    // the camera's, read on every CalcScreenCoors
+    static void SetViewMatrix(const CMatrix* pMatrix)
+    {
+        m_pViewMatrix = pMatrix;
+    }
     static bool CalcScreenCoors(const rw::V3d& In, rw::V3d* pResult, float* pScaleX, float* pScaleY, bool ClipFarPlane, bool ClipNearPlane);
     static void RenderOneXLUSprite(float ScreenX, float ScreenY, float ScreenZ, float SizeX, float SizeY, uint8 R, uint8 G, uint8 B, int16 Intensity16, float RecipZ, uint8 Alpha,
                                    bool FlipU, bool FlipV);

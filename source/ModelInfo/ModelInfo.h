@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Templates/Store.h"
+#include "../Core/Templates/Store.h"
+#include "../Core/_types.h"
 #include "BaseModelInfo.h" // GetColModel's and GetBoundingBox's bodies in the class need CBaseModelInfo
 
 class C2dEffect;
@@ -57,11 +57,11 @@ public:
     {
         ms_lastPositionSearched = 0;
     }
-    static CBaseModelInfo* GetModelInfoUInt16(const char* pName, uint16* pIndex);
     static CBaseModelInfo* GetModelInfo(const char* pName, int32* pIndex);
     static CBaseModelInfo* GetModelInfo(const char* pName, int32 start, int32 end);
     static CBaseModelInfo* GetModelInfoFromHashKey(uint32 key, int32* pIndex);
     static CStore<C2dEffect, NUM_2DEFFECTS>& Get2dEffectStore();
+    // these log and give NULL when there's no room
     static CAtomicModelInfo* AddAtomicModel(int32 index);
     static CDamageAtomicModelInfo* AddDamageAtomicModel(int32 index);
     static CTimeModelInfo* AddTimeModel(int32 index);
@@ -73,10 +73,8 @@ public:
     {
         ms_modelInfoPtrs[index] = pModelInfo;
     }
-    static bool IsCarModel(int32 index);
-    static bool IsHeliModel(int32 index);
-    static bool IsPlaneModel(int32 index);
-    static bool IsBoatModel(int32 index);
+    // VehicleType is a VEHICLE_TYPE_
+    static bool IsVehicleOfType(int32 index, int32 VehicleType);
     static void ShutDown();
     static CColModel& GetColModel(int32 i)
     {

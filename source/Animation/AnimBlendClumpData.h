@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "List.h"
+#include "../Core/Templates/List.h"
+#include "../Core/_types.h"
 
 struct RpHAnimBlendInterpFrame;
 struct AnimBlendFrameData;

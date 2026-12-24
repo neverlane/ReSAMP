@@ -2,8 +2,9 @@
 // config.cpp, folder.cpp, profiles.cpp and logging.cpp). Mods aren't loaded from here
 #include "ModLoader.h"
 
-#include "../app/keyboard.h"
-#include "../platform/platform.h"
+#include "../App/Input/Keyboard.h"
+#include "../Core/Platform/platform.h"
+#include "../Core/_stl_extensions.h"
 #include "DataMerge.h"
 #include "ModAudio.h"
 #include "ModFiles.h"
@@ -86,18 +87,6 @@ static std::mutex s_logMutex;
 static FILE* s_pLogFile;
 static uint32 s_logBytes;
 static bool s_bLogOpened; // this run has written the log, so opening it again appends
-
-static std::string ToLower(std::string text)
-{
-    for (char& c : text)
-        c = (char)tolower((unsigned char)c);
-    return text;
-}
-
-static bool EqualNoCase(const std::string& a, const std::string& b)
-{
-    return ToLower(a) == ToLower(b);
-}
 
 // the original's to_bool: one character is false only as '0', anything longer only as "false"
 static bool ToBool(const std::string& text)
@@ -658,7 +647,7 @@ void CModLoader::Init()
 
     // mod loader: subsystems, the data files' merge waits for samp.saa (InitData)
     CModFiles::Init();
-    CModAudio::Init();
+    ModAudio.Init();
     UpdateWatcher();
 
     Log("\nMod Loader has started up!\n");

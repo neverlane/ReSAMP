@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Rect.h"
-#include "../Maths/Vector.h"
-#include "../Maths/Vector2D.h"
+#include "../Core/Maths/Rect.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/Maths/Vector2D.h"
+#include "../Core/_types.h"
 
 #define NUM_RADAR_TRACES 175
 

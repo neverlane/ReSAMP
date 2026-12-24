@@ -1,17 +1,17 @@
 #include "QuadBike.h"
 
-#include "../Core/Camera.h"
-#include "../Core/Pad.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Maths/Maths.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "../Peds/Input/Pad.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
 #include "../Peds/PlayerPed.h"
-#include "../Task/TaskTypes.h"
+#include "../Peds/Tasks/TaskTypes.h"
+#include "../World/Camera/Camera.h"
 #include "Bike.h"
-#include "handlingMgr.h"
+#include "HandlingMgr.h"
 
 CQuadBike::CQuadBike(int nModelIndex, uint8 CreatedBy) : CAutomobile(nModelIndex, CreatedBy, false)
 {

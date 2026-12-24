@@ -1,12 +1,12 @@
 #include "AnimBlendAssociation.h"
 
-#include "../RwStuff/MemoryMgr.h"
+#include "../Core/MemoryMgr.h"
+#include "../Core/Templates/List.h"
 #include "AnimBlendClumpData.h"
 #include "AnimBlendHierarchy.h"
 #include "AnimBlendNode.h"
 #include "AnimBlendSequence.h"
 #include "AnimManager.h"
-#include "List.h"
 #include "RpAnimBlend.h"
 
 #include <tracy/Tracy.hpp>

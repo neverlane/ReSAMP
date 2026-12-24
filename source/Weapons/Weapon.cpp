@@ -3,62 +3,59 @@
 #include "../Animation/AnimBlendAssociation.h"
 #include "../Animation/AnimBlendClumpData.h"
 #include "../Animation/RpAnimBlend.h"
+#include "../App/Skeleton.h"
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Audio/PC/GlobalSpeechContexts.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/ColTriangle.h"
 #include "../Collision/Collision.h"
-#include "../Control/pickups.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
+#include "../Collision/SurfaceTable.h"
 #include "../Core/General.h"
-#include "../Core/ModelIds.h"
-#include "../Core/Pad.h"
-#include "../Core/Pools.h"
-#include "../Core/Stats.h"
-#include "../Core/SurfaceTable.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/localisation.h"
-#include "../Core/player.h"
-#include "../Effects/fx.h"
-#include "../Effects/fxManager.h"
-#include "../Effects/fxSystem.h"
-#include "../Effects/fxUtils.h"
-#include "../Event/EventGroup.h"
-#include "../Event/Events.h"
-#include "../Maths/Maths.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/ModelUtil.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Network/netgame.h"
-#include "../Objects/Object.h"
-#include "../Objects/ObjectData.h"
+#include "../Network/NetGame.h"
+#include "../Peds/Events/EventGroup.h"
+#include "../Peds/Events/Events.h"
+#include "../Peds/Input/Pad.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/Coronas.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/Shadows.h"
+#include "../Peds/Tasks/TaskAttack.h"
+#include "../Peds/Tasks/TaskTypes.h"
+#include "../Renderer/RwStuff/Handy.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/birds.h"
-#include "../Renderer/glass.h"
-#include "../Renderer/pointlights.h"
-#include "../Renderer/specialfx.h"
-#include "../RwStuff/handy.h"
-#include "../Task/TaskAttack.h"
-#include "../Task/TaskTypes.h"
+#include "../Renderer/World/Coronas.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Renderer/World/Effects/FxManager.h"
+#include "../Renderer/World/Effects/FxSystem.h"
+#include "../Renderer/World/Effects/FxUtils.h"
+#include "../Renderer/World/Effects/SpecialFX.h"
+#include "../Renderer/World/PointLights.h"
+#include "../Renderer/World/RtShadows.h"
+#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
-#include "../Vehicles/WaterLevel.h"
-#include "../skeleton/skeleton.h"
+#include "../World/Birds.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Glass.h"
+#include "../World/Objects/Object.h"
+#include "../World/Objects/ObjectData.h"
+#include "../World/Pickups.h"
+#include "../World/Pools.h"
+#include "../World/Water/WaterLevel.h"
+#include "../World/World.h"
 #include "BulletInfo.h"
+#include "Explosion.h"
 #include "PedShots.h"
 #include "ProjectileInfo.h"
 #include "ShotInfo.h"
 #include "WeaponEffects.h"
 #include "WeaponInfo.h"
-#include "explosion.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -926,7 +923,7 @@ bool CWeapon::GenerateDamageEvent(CPed* pHitPed, CEntity* pEntity, eWeaponType W
     CPedDamageResponseCalculator damageResponseCalculator(pEntity, (float)WeaponDamage, WeaponType, PieceType, false);
     CEventDamage event(pEntity, CTimer::GetTimeInMilliseconds(), WeaponType, PieceType, dir, false, pHitPed->m_nPedFlags.bInVehicle);
 
-    if (pHitPed->m_nHealth <= 0.0f && CLocalisation::Blood() && CLocalisation::KickingWhenDown() && pHitPed->GetPedIntelligence()->GetTaskActiveSimplest() &&
+    if (pHitPed->m_nHealth <= 0.0f && pHitPed->GetPedIntelligence()->GetTaskActiveSimplest() &&
         pHitPed->GetPedIntelligence()->GetTaskActiveSimplest()->GetTaskType() == CTaskTypes::TASK_SIMPLE_DEAD)
     {
         CAnimBlendAssociation* pNewAnim;
@@ -1090,7 +1087,7 @@ void CWeapon::DoBulletImpact(CEntity* pEntity, CEntity* pHitEntity, CVector* pSh
                 damageEventAccepted = GenerateDamageEvent(pHitPed, pEntity, m_eWeaponType, DamageDone, (ePedPieceTypes)pColPoint->GetPieceTypeB(), dir);
             }
 
-            if (CLocalisation::Blood() && damageEventAccepted)
+            if (damageEventAccepted)
             {
                 uint8 magBlood = 8;
                 if (nIncrementalHit)

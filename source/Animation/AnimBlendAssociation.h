@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/Templates/List.h"
+#include "../Core/_types.h"
 #include "AnimBlendHierarchy.h"
-#include "List.h"
 
 // windows.h defines this as a macro, and a file can include it before this header
 #ifdef GetCurrentTime

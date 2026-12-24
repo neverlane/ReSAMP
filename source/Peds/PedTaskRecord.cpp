@@ -1,9 +1,9 @@
 #include "PedTaskRecord.h"
 
-#include "../Task/TaskBasic.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../Vehicles/HandlingMgr.h"
 #include "Ped.h"
 #include "PedIntelligence.h"
+#include "Tasks/TaskBasic.h"
 
 #include <tracy/Tracy.hpp>
 

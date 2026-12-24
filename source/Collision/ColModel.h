@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/CompressedFloat.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/_types.h"
 #include "ColBox.h"
 #include "ColLine.h"
 #include "ColSphere.h"
-#include "CompressedFloat.h"
 
 #include <stddef.h>
 
@@ -13,10 +13,6 @@ class CColTriangle;
 class CColTrianglePlane;
 class CColTriangleBvh;
 
-// a collision record's four-character tag, read as a little-endian word: its version
-#define COL_FILE_TAG_COLL 0x4C4C4F43 // "COLL"
-#define COL_FILE_TAG_COL2 0x324C4F43 // "COL2"
-#define COL_FILE_TAG_COL3 0x334C4F43 // "COL3"
 template <class T>
 class CLink;
 
@@ -131,10 +127,6 @@ public:
     CollisionVector* m_pTriCompressedShadVectorArray;
     CColTriangle* m_pShadTriangleArray;
     CCollisionData();
-    int32 GetNoOfLines()
-    {
-        return m_useDisksNotLines ? 0 : m_nNoOfLines;
-    }
     CColLine& GetLine(int32 index)
     {
         return m_pLineArray[index];
@@ -176,17 +168,17 @@ public:
 class CColModel : public CBoundingBox
 {
 public:
-    uint8 m_level;
+    uint16 m_level; // the col slot, there can be more than 255
     uint8 m_hasCollisionVolumes : 1;
     uint8 m_useSingleAlloc : 1;
     // the constructor sets it and the destructor frees the data only when it's set
     uint8 m_deleteUncompressed : 1;
     CCollisionData* m_pColData;
-    void SetLevel(uint8 level)
+    void SetLevel(uint16 level)
     {
         m_level = level;
     }
-    uint8 GetLevel()
+    uint16 GetLevel()
     {
         return m_level;
     }

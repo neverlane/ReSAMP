@@ -2,7 +2,7 @@
 
 // sa-mp's internet audio streams (PlayAudioStreamForPlayer): downloaded with libcurl, played through the game's mixer
 
-#include "../Maths/Vector.h"
+#include "../Core/Maths/Vector.h"
 
 void AudioStreamPlay(const char* szURL, const CVector& vecPos, float fRadius, bool bUsePos);
 // also called on disconnect and gmx, which wait for the worker; StopAudioStream doesn't

@@ -4,40 +4,38 @@
 #include "../Collision/ColModel.h"
 #include "../Collision/ColSphere.h"
 #include "../Collision/Collision.h"
-#include "../Control/gamelogic.h"
-#include "../Core/Camera.h"
-#include "../Core/Fire.h"
-#include "../Core/Game.h"
 #include "../Core/General.h"
-#include "../Core/ModelIds.h"
-#include "../Core/Pad.h"
-#include "../Core/Pools.h"
-#include "../Core/Stats.h"
+#include "../Core/Maths/Quaternion.h"
+#include "../Core/Maths/Vector2D.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Effects/fx.h"
-#include "../Effects/fxManager.h"
-#include "../Effects/fxSystem.h"
-#include "../Effects/fxUtils.h"
-#include "../Event/Events.h"
-#include "../Maths/Quaternion.h"
-#include "../Maths/Vector2D.h"
+#include "../ModelInfo/HierarchyIds.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "../Peds/Events/Events.h"
+#include "../Peds/Input/Pad.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/HierarchyIds.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/Shadows.h"
-#include "../Renderer/Streaming.h"
-#include "../Renderer/pointlights.h"
-#include "../Renderer/specialfx.h"
-#include "../Renderer/weather.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../RwStuff/handy.h"
-#include "../Weapons/explosion.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../Renderer/World/Effects/Fx.h"
+#include "../Renderer/World/Effects/FxManager.h"
+#include "../Renderer/World/Effects/FxSystem.h"
+#include "../Renderer/World/Effects/FxUtils.h"
+#include "../Renderer/World/Effects/SpecialFX.h"
+#include "../Renderer/World/PointLights.h"
+#include "../Renderer/World/RtShadows.h"
+#include "../Renderer/World/Shadows.h"
+#include "../Renderer/World/VisibilityPlugins.h"
+#include "../Weapons/Explosion.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Game.h"
+#include "../World/Pools.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/Weather/Weather.h"
+#include "../World/World.h"
 #include "Heli.h"
 
 #include <new>
@@ -1173,7 +1171,7 @@ void CPlane::PreRender()
             {
                 CVector vecJet = -(CMaths::Cos(fNozzleAngle) * GetMatrix().GetForward() + CMaths::Sin(fNozzleAngle) * GetMatrix().GetUp());
                 float fBrightness =
-                    (RT_HARRIER_LIGHT_IDLE + (1.0f - RT_HARRIER_LIGHT_IDLE) * CMaths::Min(1.0f, CMaths::Max(0.0f, thrust))) * RtShadowsFlicker((uint32)(u_native)this);
+                    (RT_HARRIER_LIGHT_IDLE + (1.0f - RT_HARRIER_LIGHT_IDLE) * CMaths::Min(1.0f, CMaths::Max(0.0f, thrust))) * RtShadowsFlicker((uint32)(uintptr_t)this);
                 for (int32 i = 0; i < 2; i++)
                 {
                     CMatrix nozzleMat = GetMatrix() * *(CMatrix*)(i == 0 ? pNozzleMat1 : pNozzleMat2);
@@ -1291,14 +1289,14 @@ void CPlane::PreRender()
 
         CVector wingPos1 = GetMatrix() * wingOffset;
         CVector wingPos2 = GetMatrix() * wingOffset2;
-        u_native nStreakId = (u_native)this;
+        uintptr_t nStreakId = (uintptr_t)this;
         CMotionBlurStreaks::RegisterStreak(nStreakId, 255, 255, 255, alpha, wingPos1, wingPos2);
 
         wingOffset.x = -wingOffset.x;
         wingOffset2.x = -wingOffset2.x;
         wingPos1 = GetMatrix() * wingOffset;
         wingPos2 = GetMatrix() * wingOffset2;
-        CMotionBlurStreaks::RegisterStreak((u_native)this + 1, 255, 255, 255, alpha, wingPos1, wingPos2);
+        CMotionBlurStreaks::RegisterStreak((uintptr_t)this + 1, 255, 255, 255, alpha, wingPos1, wingPos2);
     }
 
     if (m_fxActive)
@@ -1406,9 +1404,9 @@ void CPlane::BlowUpCar(CEntity* pCulprit, bool bInACutscene)
 
     if (GetStatus() != STATUS_PLAYER)
     {
-        if (AutoPilot.Mission != CAutoPilot::MISSION_PLANE_CRASH_AND_BURN && GetModelIndex() != MODEL_RCBARON)
+        if (DriverlessControl.Mission != CDriverlessControl::MISSION_PLANE_CRASH_AND_BURN && GetModelIndex() != MODEL_RCBARON)
         {
-            AutoPilot.Mission = CAutoPilot::MISSION_PLANE_CRASH_AND_BURN;
+            DriverlessControl.Mission = CDriverlessControl::MISSION_PLANE_CRASH_AND_BURN;
             m_nHealth = 0.0f;
             return;
         }

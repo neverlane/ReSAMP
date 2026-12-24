@@ -87,6 +87,8 @@ add_library(luajit STATIC ${LUAJIT_CORE_SOURCES} ${LUAJIT_LIB_PATHS} ${LUAJIT_SR
 	${LUAJIT_GEN}/lj_folddef.h ${LUAJIT_GEN}/luajit.h)
 target_include_directories(luajit PUBLIC ${LUAJIT_GEN} ${LUAJIT_SRC})
 target_compile_definitions(luajit PUBLIC LUAJIT_DISABLE_GC64 LUAJIT_TARGET=LUAJIT_ARCH_${CMAKE_SYSTEM_PROCESSOR})
+# it goes into a plugin
+set_target_properties(luajit PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(WIN32)
 	target_compile_definitions(luajit PRIVATE _CRT_SECURE_NO_DEPRECATE)
 else()

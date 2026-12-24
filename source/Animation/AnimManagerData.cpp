@@ -1,7 +1,7 @@
 // the animation groups' definitions and the arrays of names and descriptors they point to
 #include "AnimManagerData.h"
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "AnimManager.h"
 
 extern "C" const char* aStdAnimations[191];

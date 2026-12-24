@@ -1,16 +1,20 @@
 #include "Timer.h"
 
-#include "../Maths/Maths.h"
-#include "../platform/platform.h"
-#include "../skeleton/skeleton.h"
+#include "Maths/Maths.h"
 
+#include <SDL3/SDL_timer.h>
 #include <tracy/Tracy.hpp>
 
-struct TimerDefinition
+#include <math.h>
+
+// GetTickCount counts from boot, sdl from its start; an hour on top keeps tests like `now - last > n`
+// against a zero-initialised last true from the start, as they are with the system's uptime
+#define TICK_COUNT_BASE 3600000u
+
+uint32 TickCount()
 {
-    uint64 (*GetTime)();
-    uint32 millisecondRatio;
-};
+    return (uint32)SDL_GetTicks() + TICK_COUNT_BASE;
+}
 
 bool CTimer::bSkipProcessThisFrame;
 uint32 CTimer::m_snTimeInMilliseconds;
@@ -49,22 +53,11 @@ static uint32 gSuspendDepth;
 static bool gTimerRunning;
 static uint64 oldTimerValue;
 static uint64 suspendTimerValue;
-TimerDefinition timerDef;
-
-uint64 GetMillisecondTime()
-{
-    return RsTimer();
-}
-
-uint64 GetPerformanceTime()
-{
-    return SDL_GetPerformanceCounter();
-}
+// 0 until Initialise
+static uint32 cyclesPerMillisecond;
 
 void CTimer::Initialise()
 {
-    uint64 (*GetTime)();
-
     m_UserPause = false;
     m_CodePause = false;
     bSkipProcessThisFrame = false;
@@ -82,21 +75,9 @@ void CTimer::Initialise()
     ms_nTimeStepMs = ms_nTimeStepMsNonClipped = 0;
     ms_nTicks30 = m_FrameCounter30 = ms_nRealTicks30 = m_RealFrameCounter30 = 0;
 
-    // the performance counter where there is one: whole milliseconds make the time step jump by 5% a frame
-    uint32 frequency = (uint32)SDL_GetPerformanceFrequency();
-    if (frequency >= 1000)
-    {
-        GetTime = GetPerformanceTime;
-        timerDef.millisecondRatio = frequency / 1000;
-    }
-    else
-    {
-        GetTime = GetMillisecondTime;
-        timerDef.millisecondRatio = 1;
-    }
-
-    timerDef.GetTime = GetTime;
-    oldTimerValue = GetTime();
+    // whole milliseconds would make the time step jump by 5% a frame
+    cyclesPerMillisecond = (uint32)(SDL_GetPerformanceFrequency() / 1000);
+    oldTimerValue = SDL_GetPerformanceCounter();
 }
 
 void CTimer::Shutdown()
@@ -107,13 +88,13 @@ void CTimer::Shutdown()
 void CTimer::Update()
 {
     ZoneScopedN("CTimer::Update");
-    if (!timerDef.GetTime)
+    if (!cyclesPerMillisecond)
         return;
 
     gTimerRunning = true;
     m_snPreviousTimeInMilliseconds = m_snTimeInMilliseconds;
 
-    uint64 time = timerDef.GetTime();
+    uint64 time = SDL_GetPerformanceCounter();
 
     float timeElapsed;
 
@@ -124,9 +105,9 @@ void CTimer::Update()
 
     oldTimerValue = time;
     // carry the fraction at any frame rate as at 30 fps
-    m_snTimeInMillisecondsPauseMode += TakeWholeMs(gMsCarryPauseMode, (double)timeElapsed / timerDef.millisecondRatio);
+    m_snTimeInMillisecondsPauseMode += TakeWholeMs(gMsCarryPauseMode, (double)timeElapsed / cyclesPerMillisecond);
     // real-time 30 Hz ticks, capped as the game step is, for presentation at any frame rate as at 30 fps
-    double realMs = (double)timeElapsed / timerDef.millisecondRatio;
+    double realMs = (double)timeElapsed / cyclesPerMillisecond;
     // the whole ms clocks can stand still for a frame at a high frame rate, the real time can't
     if (realMs > 0.0)
         game_FPS = (float)(1000.0 / realMs);
@@ -143,7 +124,7 @@ void CTimer::Update()
 
 void CTimer::UpdateVariables(float timeElapsed)
 {
-    float millisecondsElapsed = (timeElapsed / timerDef.millisecondRatio);
+    float millisecondsElapsed = (timeElapsed / cyclesPerMillisecond);
 
     // the clocks carry the fractional ms, so they advance at the real rate at any frame rate as at 30 fps
     m_snTimeInMillisecondsNonClipped += TakeWholeMs(gMsCarryNonClipped, millisecondsElapsed);
@@ -172,7 +153,7 @@ void CTimer::Suspend()
     {
         gSuspendDepth++;
         if (gSuspendDepth <= 1)
-            suspendTimerValue = timerDef.GetTime();
+            suspendTimerValue = SDL_GetPerformanceCounter();
     }
 }
 
@@ -185,22 +166,20 @@ void CTimer::Resume()
     if (gSuspendDepth != 0)
         return;
 
-    uint64 time = timerDef.GetTime();
+    uint64 time = SDL_GetPerformanceCounter();
     oldTimerValue += time - suspendTimerValue;
 }
 
 uint32 CTimer::GetCyclesPerMillisecond()
 {
-    return timerDef.millisecondRatio;
+    return cyclesPerMillisecond;
 }
 
 uint32 CTimer::GetCurrentTimeInCycles()
 {
-    // the original reads the performance counter directly; before Initialise sets timerDef.GetTime the
-    // calls count milliseconds, as the ratio of one does then
     // saturate instead of wrapping, which a fast counter does after seconds and the frame limiter
     // would read as a frame that just began
-    uint64 cycles = timerDef.GetTime ? timerDef.GetTime() - oldTimerValue : GetMillisecondTime() - oldTimerValue;
+    uint64 cycles = SDL_GetPerformanceCounter() - oldTimerValue;
     return (uint32)MIN(cycles, (uint64)UINT32_MAX);
 }
 

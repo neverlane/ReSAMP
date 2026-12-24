@@ -18,11 +18,18 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/cmake/${presetName}",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "macos",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cmake/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GTA_RENDERER": "VULKAN" }
     }
   ],
   "buildPresets": [
     { "name": "windows-x64", "configurePreset": "windows-x64", "configuration": "Debug" },
     { "name": "windows-x86", "configurePreset": "windows-x86", "configuration": "Debug" },
-    { "name": "linux", "configurePreset": "linux" }
+    { "name": "linux", "configurePreset": "linux" },
+    { "name": "macos", "configurePreset": "macos" }
   ]
 }

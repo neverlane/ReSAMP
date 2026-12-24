@@ -1,14 +1,9 @@
 #pragma once
 
-#include "dma.h"
+#include "_types.h"
 
 #include <stdlib.h>
 #include <string.h>
-
-// the crt's old name; posix has its own
-#if defined(_MSC_VER)
-#define strcasecmp stricmp
-#endif
 
 inline int32 align4bytes(int32 value)
 {
@@ -60,7 +55,7 @@ public:
     }
     static int faststricmp(const char* pString1, const char* pString2)
     {
-        return stricmp(pString1, pString2);
+        return StrICmp(pString1, pString2);
     }
     static bool SolveQuadratic(const float a, const float b, const float c, float& xminus, float& xplus);
 };

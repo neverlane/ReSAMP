@@ -1,7 +1,7 @@
 // the menu screens' table (aScreens)
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 
 // the menu screens, aScreens's indices
 enum

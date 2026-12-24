@@ -2,14 +2,15 @@
 #include "ModLoaderMenu.h"
 
 #include "../Audio/AudioEngine.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Core/Pad.h"
+#include "../Audio/GameAudioEvents.h"
+#include "../Core/Platform/platform.h"
+#include "../Core/Timer.h"
+#include "../Core/_stl_extensions.h"
 #include "../FrontEnd/Menus.h"
-#include "../platform/platform.h"
+#include "../Peds/Input/Pad.h"
 #include "ModLoader.h"
 
 #include <algorithm>
-#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -109,20 +110,13 @@ static void MakeMenuText(const std::string& text, char* pOut, size_t size)
     for (size_t i = 0; i < text.size() && length + 1 < size; i++)
     {
         unsigned char c = (unsigned char)text[i];
-#if !defined(_WIN32)
+#if !defined(PLATFORM_WINDOWS)
         if ((c & 0xc0) == 0x80)
             continue;
 #endif
         pOut[length++] = (c < ' ' || c >= '~') ? '?' : (char)c;
     }
     pOut[length] = '\0';
-}
-
-static std::string ToLower(std::string text)
-{
-    for (char& c : text)
-        c = (char)tolower((unsigned char)c);
-    return text;
 }
 
 static void ReportAudio(tAudioEvent event)
@@ -222,7 +216,7 @@ static void ProcessModsSearch()
     {
         if (CPad::NewKeyState.kAscii[c] && !CPad::OldKeyState.kAscii[c])
         {
-            char lowered = (char)tolower(c);
+            char lowered = (char)AsciiToLower(c);
             if (typed.find(lowered) == std::string::npos)
                 typed += lowered;
         }

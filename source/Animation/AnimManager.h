@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "../Maths/Quaternion.h"
-#include "../Maths/Vector.h"
-#include "../Templates/LinkList.h"
+#include "../Core/Maths/Quaternion.h"
+#include "../Core/Maths/Vector.h"
+#include "../Core/Templates/LinkList.h"
+#include "../Core/_types.h"
 #include "AnimBlendAssocGroup.h"
 #include "AnimBlendHierarchy.h"
 #include "AnimManagerData.h"

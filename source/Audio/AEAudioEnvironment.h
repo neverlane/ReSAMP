@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Core/dma.h"
-#include "AEAudioMixer.h"
+#include "../Core/_types.h"
+#include "Hardware/AEAudioMixer.h"
 
 class CPlaceable;
 class CVector;
@@ -20,4 +20,6 @@ public:
     // Returns true when it changed, once they've all been cast again
     static bool ProbeReverb();
     static tAEReverb ms_Reverb;
+    // the reverb, the echo and hrtf by the settings and the surroundings, each frame
+    static void UpdateMixer();
 };

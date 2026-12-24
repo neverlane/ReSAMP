@@ -1,8 +1,0 @@
-// the tables are defined in AEPedSpeechAudioEntity.cpp
-#pragma once
-
-#include "../../Core/dma.h"
-
-extern char gSpecialPedVoiceNameLookup[45][20];
-extern int16 gSpecialPedVoiceLookup[45][3];
-extern short gSpeechContextLookup[360][8];

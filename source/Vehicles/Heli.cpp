@@ -1,43 +1,41 @@
 #include "Heli.h"
 
-#include "../Audio/AEVehicleAudioEntity.h"
-#include "../Audio/PC/GameAudioEvents.h"
-#include "../Audio/PC/GlobalSpeechContexts.h"
+#include "../Audio/Entities/AEVehicleAudioEntity.h"
+#include "../Audio/GameAudioEvents.h"
 #include "../Collision/Collision.h"
-#include "../Core/Camera.h"
-#include "../Core/Clock.h"
-#include "../Core/Fire.h"
-#include "../Core/Game.h"
 #include "../Core/General.h"
-#include "../Core/ModelIds.h"
-#include "../Core/Pad.h"
-#include "../Core/Stats.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
-#include "../Core/World.h"
-#include "../Core/player.h"
-#include "../Effects/fxManager.h"
-#include "../Effects/fxSystem.h"
-#include "../Maths/Maths.h"
+#include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "../Peds/Input/Pad.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
+#include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Pipes/MBR/CustomBuildingDNPipeline.h"
-#include "../Renderer/Coronas.h"
-#include "../Renderer/RtShadows.h"
-#include "../Renderer/Shadows.h"
+#include "../Peds/Tasks/TaskBasic.h"
+#include "../Peds/Tasks/TaskGoTo.h"
+#include "../Renderer/Pipes/CustomBuildingDNPipeline.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/Streaming.h"
-#include "../Renderer/weather.h"
-#include "../Renderer/windmodifiers.h"
-#include "../Renderer/zonecull.h"
-#include "../RwStuff/VisibilityPlugins.h"
-#include "../Task/TaskBasic.h"
-#include "../Task/TaskGoTo.h"
+#include "../Renderer/World/Coronas.h"
+#include "../Renderer/World/Effects/FxManager.h"
+#include "../Renderer/World/Effects/FxSystem.h"
+#include "../Renderer/World/RtShadows.h"
+#include "../Renderer/World/Shadows.h"
+#include "../Renderer/World/VisibilityPlugins.h"
+#include "../Weapons/Explosion.h"
 #include "../Weapons/Weapon.h"
-#include "../Weapons/explosion.h"
-#include "WaterLevel.h"
+#include "../World/Camera/Camera.h"
+#include "../World/Fire.h"
+#include "../World/Game.h"
+#include "../World/Streaming/Streaming.h"
+#include "../World/Water/WaterLevel.h"
+#include "../World/Weather/Clock.h"
+#include "../World/Weather/Weather.h"
+#include "../World/Weather/WindModifiers.h"
+#include "../World/World.h"
+#include "../World/ZoneCull.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -406,7 +404,7 @@ void CHeli::PreRender()
         if (CClock::GetIsTimeInRange(HELI_SEARCHLIGHT_ON_HOUR, HELI_SEARCHLIGHT_OFF_HOUR))
         {
             CVector offsetVec(0.0f, 3.5f, -0.3f);
-            AddHeliSearchLight(GetMatrix() * offsetVec, CVector(m_SearchLightX, m_SearchLightY, m_SearchLightZ), 20.0f, m_LightBrightness, (u_native)this + 11, true, true);
+            AddHeliSearchLight(GetMatrix() * offsetVec, CVector(m_SearchLightX, m_SearchLightY, m_SearchLightZ), 20.0f, m_LightBrightness, (uintptr_t)this + 11, true, true);
         }
     }
 
@@ -786,9 +784,10 @@ void CHeli::BlowUpCar(CEntity* pCulprit, bool bInACutscene)
     if (!m_nVehicleFlags.bCanBeDamaged)
         return;
 
-    if (GetStatus() != STATUS_PLAYER && AutoPilot.Mission != CAutoPilot::MISSION_HELI_CRASH_AND_BURN && GetModelIndex() != MODEL_RCRAIDER && GetModelIndex() != MODEL_RCGOBLIN)
+    if (GetStatus() != STATUS_PLAYER && DriverlessControl.Mission != CDriverlessControl::MISSION_HELI_CRASH_AND_BURN && GetModelIndex() != MODEL_RCRAIDER &&
+        GetModelIndex() != MODEL_RCGOBLIN)
     {
-        AutoPilot.Mission = CAutoPilot::MISSION_HELI_CRASH_AND_BURN;
+        DriverlessControl.Mission = CDriverlessControl::MISSION_HELI_CRASH_AND_BURN;
         m_nHealth = 0.0f;
         return;
     }

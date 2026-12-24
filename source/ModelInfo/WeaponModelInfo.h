@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "ClumpModelInfo.h"
 
 // SetClump's ambient light on the gun flash's material

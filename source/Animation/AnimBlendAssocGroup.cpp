@@ -3,7 +3,7 @@
 #include "../Core/KeyGen.h"
 #include "../ModelInfo/BaseModelInfo.h"
 #include "../ModelInfo/ModelInfo.h"
-#include "../RwStuff/handy.h"
+#include "../Renderer/RwStuff/Handy.h"
 #include "AnimBlendAssociation.h"
 #include "AnimManager.h"
 #include "RpAnimBlend.h"

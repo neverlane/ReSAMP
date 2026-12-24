@@ -1,24 +1,24 @@
 // Mod Loader built into the game: the refresh, what changed in the modloader folder taken while the game runs (the
 // original's watcher.cpp, its journal and the plugins' reinstalls). The watcher only tells; the refresh runs at the
 // frame's start, from Idle
-#include "../Control/shopping.h"
+#include "../Collision/SurfaceTable.h"
 #include "../Core/FileMgr.h"
-#include "../Core/SurfaceTable.h"
-#include "../Core/TimeCycle.h"
+#include "../Core/Platform/platform.h"
 #include "../FrontEnd/Frontend.h"
+#include "../FrontEnd/Hud.h"
 #include "../FrontEnd/Radar.h"
-#include "../FrontEnd/hud.h"
+#include "../FrontEnd/Text.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Objects/ObjectData.h"
-#include "../Pipes/PC_PlantsMgr.h"
-#include "../Renderer/font.h"
-#include "../Task/TaskAttack.h"
-#include "../Text/text.h"
-#include "../Vehicles/WaterLevel.h"
-#include "../Vehicles/handlingMgr.h"
+#include "../Peds/Tasks/TaskAttack.h"
+#include "../Renderer/Font.h"
+#include "../Vehicles/HandlingMgr.h"
 #include "../Weapons/WeaponInfo.h"
-#include "../platform/platform.h"
+#include "../World/Objects/ObjectData.h"
+#include "../World/Plants/PC_PlantsMgr.h"
+#include "../World/Shopping.h"
+#include "../World/Water/WaterLevel.h"
+#include "../World/Weather/TimeCycle.h"
 #include "DataMerge.h"
 #include "ModAudio.h"
 #include "ModFiles.h"
@@ -40,8 +40,6 @@
 // a burst of changes is taken once nothing came for this long, in ms, as the original waits 1000 ms after the last one
 static constexpr uint64 WATCH_QUIET_TIME = 1000;
 
-namespace
-{
 struct CWatchStamp
 {
     uint64_t size;
@@ -64,7 +62,6 @@ enum eWatchPath
     WATCH_PATH_MOD,
     WATCH_PATH_CONFIG,
 };
-} // namespace
 
 static std::thread s_watcher;
 static DirectoryWatcher* s_pWatcher;
@@ -326,8 +323,6 @@ void CModLoader::Process()
 // std.data's reloads of what the game reads after it's loaded, false for a file that takes a restart
 static bool ReloadDataFile(const std::string& gamePath)
 {
-    CFileMgr::SetDir("");
-
     if (gamePath == "data/handling.cfg")
         mod_HandlingManager.Initialise();
     else if (gamePath == "data/carcols.dat")
@@ -363,7 +358,7 @@ static bool ReloadDataFile(const std::string& gamePath)
     else if (gamePath == "data/timecyc.dat")
         CTimeCycle::Initialise(false);
     else if (gamePath == "data/fonts.dat")
-        CFont::LoadFontValues();
+        CFont::LoadFontValues(CModData::GetPath("DATA\\FONTS.DAT"));
     else
         return false;
     return true;
@@ -408,7 +403,7 @@ void CModLoader::Refresh(bool bConfig)
     CModFiles::Rescan();
     CModData::Rescan();
     CModStreaming::Refresh();
-    CModAudio::Rescan();
+    ModAudio.Rescan();
 
     CModFiles::GetStamps(filesAfter);
     CModData::GetStamps(dataAfter);
@@ -450,7 +445,7 @@ void CModLoader::Refresh(bool bConfig)
     if (bFonts)
     {
         CFont::Shutdown();
-        CFont::Initialise();
+        CHud::InitialiseFont();
         Log("Reloaded the fonts");
     }
     if (bFrontend)

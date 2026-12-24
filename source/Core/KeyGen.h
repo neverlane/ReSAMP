@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dma.h"
+#include "_types.h"
 
 class CKeyGen
 {

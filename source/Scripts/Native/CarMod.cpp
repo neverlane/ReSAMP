@@ -1,41 +1,41 @@
 #include "CarMod.h"
 
 #include "../../Animation/RpAnimBlend.h"
+#include "../../App/Skeleton.h"
 #include "../../Audio/AudioEngine.h"
-#include "../../Audio/RadioStations.h"
+#include "../../Audio/Radio/RadioStations.h"
 #include "../../Collision/ColStore.h"
-#include "../../Control/entryexits.h"
-#include "../../Control/garages.h"
-#include "../../Control/shopping.h"
-#include "../../Core/Camera.h"
-#include "../../Core/Game.h"
 #include "../../Core/General.h"
-#include "../../Core/ModelIds.h"
-#include "../../Core/Pad.h"
-#include "../../Core/Stats.h"
-#include "../../Core/TimeCycle.h"
 #include "../../Core/Timer.h"
-#include "../../Core/World.h"
-#include "../../Core/player.h"
 #include "../../FrontEnd/Frontend.h"
+#include "../../FrontEnd/Hud.h"
+#include "../../FrontEnd/MenuSystem.h"
+#include "../../FrontEnd/Messages.h"
 #include "../../FrontEnd/Radar.h"
-#include "../../FrontEnd/hud.h"
-#include "../../FrontEnd/menusystem.h"
+#include "../../FrontEnd/Text.h"
 #include "../../ModelInfo/AtomicModelInfo.h"
+#include "../../ModelInfo/HierarchyIds.h"
+#include "../../ModelInfo/ModelIds.h"
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
+#include "../../Peds/Input/Pad.h"
 #include "../../Peds/PedIntelligence.h"
+#include "../../Peds/Player.h"
 #include "../../Peds/PlayerPed.h"
-#include "../../Renderer/HierarchyIds.h"
-#include "../../Renderer/Streaming.h"
-#include "../../Task/Task.h"
-#include "../../Task/TaskTypes.h"
-#include "../../Text/messages.h"
-#include "../../Text/text.h"
+#include "../../Peds/Tasks/Task.h"
+#include "../../Peds/Tasks/TaskTypes.h"
+#include "../../Renderer/ScreenScale.h"
 #include "../../Vehicles/Automobile.h"
-#include "../../Vehicles/handlingMgr.h"
-#include "../../skeleton/skeleton.h"
-#include "../script.h"
+#include "../../Vehicles/HandlingMgr.h"
+#include "../../World/Camera/Camera.h"
+#include "../../World/EntryExits.h"
+#include "../../World/Game.h"
+#include "../../World/Garages.h"
+#include "../../World/Shopping.h"
+#include "../../World/Streaming/Streaming.h"
+#include "../../World/Weather/TimeCycle.h"
+#include "../../World/World.h"
+#include "../Script.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -186,7 +186,7 @@ static bool IsPedStopped(CPed* pPedToCheck)
 }
 
 // locate_stopped_char_in_car_3d and locate_char_in_car_3d. The id stands in for the script's address for the highlight
-static bool LocateCharInCar(CPed* pPed, float x, float y, float z, float dx, float dy, float dz, bool bStopped, u_native HighlightID)
+static bool LocateCharInCar(CPed* pPed, float x, float y, float z, float dx, float dy, float dz, bool bStopped, uintptr_t HighlightID)
 {
     const CVector CharPos = pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle ? pPed->m_pMyVehicle->GetPosition() : pPed->GetPosition();
     bool bResult = false;
@@ -430,7 +430,7 @@ static void ClearThisPrint(const char* pKey)
 static void CopyMenuLabel(char* pDest, const char* pLabel)
 {
     pDest[0] = '\0';
-    if (pLabel && strcasecmp(pLabel, "DUMMY") != 0)
+    if (pLabel && StrICmp(pLabel, "DUMMY") != 0)
         strncpy(pDest, pLabel, 9);
 }
 
@@ -910,7 +910,7 @@ bool CCarMod::DetectGarage(int Garage, CPed* pPlayerPed)
     for (int i = 0; i < Garages[g].NumLocations; i++)
     {
         const float* p = Garages[g].Locations[i];
-        if (LocateCharInCar(pPlayerPed, p[0], p[1], p[2], 4.0f, 4.0f, Garages[g].Height, true, (u_native)this + Garage * 8 + i))
+        if (LocateCharInCar(pPlayerPed, p[0], p[1], p[2], 4.0f, 4.0f, Garages[g].Height, true, (uintptr_t)this + Garage * 8 + i))
             bAt = true;
     }
 
@@ -977,7 +977,7 @@ bool CCarMod::DetectGarage(int Garage, CPed* pPlayerPed)
     }
     if (m_Step == 1 && !TheCamera.GetFading())
     {
-        CHud::SetZoneName(TheText.Get(Garages[g].pName), true);
+        CHud::SetZoneName(TheText.Get(Garages[g].pName));
         m_Step = 2;
     }
     if (m_Step == 2)
@@ -1138,13 +1138,13 @@ void CCarMod::Buy()
             {
                 ReportAudioEvent(CARMOD_SOUND_BUY_MOD);
                 // the shop takes the money and does the stats
-                CShopping::Buy(m_ModModel, 0);
+                CShopping::Buy(m_ModModel);
                 m_pCar->SetBodyDirtLevel(0.0f);
                 CShopping::StoreVehicleMods();
                 m_CurrentMod = m_ModModel;
                 CommitEvent(CARMOD_EVENT_COMPONENT, m_pCar, m_ModModel, 0);
                 // the script tests the list's first label
-                if (NitroHelpState == 0 && (!strcasecmp(m_Labels[0], "BMBSM") || !strcasecmp(m_Labels[0], "BMBTN") || !strcasecmp(m_Labels[0], "BMBLN")))
+                if (NitroHelpState == 0 && (!StrICmp(m_Labels[0], "BMBSM") || !StrICmp(m_Labels[0], "BMBTN") || !StrICmp(m_Labels[0], "BMBLN")))
                     NitroHelpState = 1;
                 BackToMainMenu();
             }

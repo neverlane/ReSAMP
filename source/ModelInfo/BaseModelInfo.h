@@ -1,9 +1,9 @@
 #pragma once
 
 #include "../Collision/ColModel.h" // GetBoundingBox's body needs CColModel
-#include "../Core/Camera.h"
 #include "../Core/KeyGen.h"
-#include "../Core/dma.h"
+#include "../Core/_types.h"
+#include "../World/Camera/Camera.h"
 
 class C2dEffect;
 class CAtomicModelInfo;
@@ -282,10 +282,6 @@ public:
         return -1;
     }
     void SetModelName(const char* pName);
-    bool IsVisibleFromDistance(float dist)
-    {
-        return m_lodDistance * TheCamera.LODDistMultiplier > dist;
-    }
     void IncreaseAlpha()
     {
         if (m_alpha < MI_ALPHA_OPAQUE - MI_ALPHA_FADE_IN_STEP)

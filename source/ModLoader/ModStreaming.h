@@ -3,7 +3,7 @@
 // place of the other images' entries of the same name
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 
 class CDirectory;
 

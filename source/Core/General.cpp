@@ -1,6 +1,6 @@
 #include "General.h"
 
-#include "../Maths/Maths.h"
+#include "Maths/Maths.h"
 
 float CGeneral::GetAngleBetweenPoints(float fX1, float fY1, float fX2, float fY2)
 {

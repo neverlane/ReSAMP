@@ -1,15 +1,14 @@
 #pragma once
 
-#include "../Core/dma.h"
+#include "../Core/_types.h"
 #include "../Weapons/WeaponInfo.h"
 #include "AEBasicDefinitions.h"
-#include "AECollisionAudioEntity.h"
-#include "AEDoorAudioEntity.h"
-#include "AEFrontendAudioEntity.h"
-#include "AEPedSpeechAudioEntity.h"
-#include "AEScriptAudioEntity.h"
-#include "AEVehicleAudioEntity.h"
-#include "IOPAudioRPC.h"
+#include "Entities/AECollisionAudioEntity.h"
+#include "Entities/AEDoorAudioEntity.h"
+#include "Entities/AEFrontendAudioEntity.h"
+#include "Entities/AEPedSpeechAudioEntity.h"
+#include "Entities/AEScriptAudioEntity.h"
+#include "Entities/AEVehicleAudioEntity.h"
 
 class CAEGlobalWeaponAudioEntity;
 class CEntity;

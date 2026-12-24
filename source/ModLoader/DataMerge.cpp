@@ -1,7 +1,7 @@
 #include "DataMerge.h"
 
-#include "../Archive/ArchiveFiles.h"
-#include "../platform/platform.h"
+#include "../Core/Archive/ArchiveFiles.h"
+#include "../Core/Platform/platform.h"
 #include "DataTraits.h"
 #include "ModFiles.h"
 #include "ModLoader.h"
@@ -22,8 +22,6 @@ static constexpr int32 DATA_CACHE_VERSION = 1;
 // std.data's limit, a readme past it isn't read
 static constexpr uint64 MAX_README_SIZE = 60000;
 
-namespace
-{
 // a mod's file, in the mods' load order
 struct SModInput
 {
@@ -64,7 +62,6 @@ struct SScan
     std::vector<size_t> ipls;
     std::vector<size_t> readmes;
 };
-} // namespace
 
 // the files to read, by normalised game path
 static std::unordered_map<std::string, std::string> s_paths;
@@ -139,8 +136,8 @@ static bool WriteFileText(const std::string& path, const std::string& text)
 // the game's own file, as the game opens it: samp.saa's first, the disk's after
 static bool ReadGameFile(const std::string& gamePath, std::string& text)
 {
-    DWORD size;
-    if (const BYTE* pData = ArchiveGetFile(gamePath.c_str(), &size))
+    uint32 size;
+    if (const uint8* pData = ArchiveGetFile(gamePath.c_str(), &size))
     {
         text.assign((const char*)pData, size);
         return true;

@@ -1,7 +1,7 @@
 #include "AnimBlendHierarchy.h"
 
 #include "../Core/KeyGen.h"
-#include "../RwStuff/MemoryMgr.h"
+#include "../Core/MemoryMgr.h"
 #include "AnimManager.h"
 
 #include <tracy/Tracy.hpp>
@@ -176,40 +176,4 @@ void CAnimBlendHierarchy::RemoveUncompressedData()
         CMemoryMgr::Free(pHeader);
 
     m_bIsCompressed = true;
-}
-
-bool CAnimBlendHierarchy::MoveMemory()
-{
-    ZoneScopedN("CAnimBlendHierarchy::MoveMemory");
-
-    bool bMoved = false;
-    int32 i;
-
-    if (m_pSequences == NULL)
-        return false;
-
-    if (GetAnimSequence(0)->IsFlagSet(ABS_FLAG_DOESNT_OWN_KEYMEM))
-    {
-        uint8* pData = m_pSequences[0].m_pKeyFrames;
-        if (pData)
-        {
-            uint8* pNewData = (uint8*)CMemoryMgr::MoveMemory(pData);
-            if (pData != pNewData)
-            {
-                for (i = 0; i < GetNumSequences(); i++)
-                    GetAnimSequence(i)->m_pKeyFrames += pNewData - pData;
-                bMoved = true;
-            }
-        }
-    }
-    else
-    {
-        for (i = 0; i < GetNumSequences(); i++)
-        {
-            if (GetAnimSequence(i)->MoveMemory())
-                bMoved = true;
-        }
-    }
-
-    return bMoved;
 }

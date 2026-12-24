@@ -1,6 +1,6 @@
 #include "RpAnimBlend.h"
 
-#include "../RwStuff/NodeNamePlugin.h"
+#include "../Renderer/RwStuff/NodeNamePlugin.h"
 #include "AnimBlendClumpData.h"
 
 #define rwID_ANIMBLENDPLUGIN 0x253f2fb

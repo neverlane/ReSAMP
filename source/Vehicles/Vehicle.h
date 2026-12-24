@@ -1,14 +1,14 @@
 #pragma once
 
 #include "../Animation/AnimManagerData.h"
-#include "../Audio/AEVehicleAudioEntity.h"
-#include "../Collision/StoredCollPoly.h"
-#include "../Control/autopilot.h"
-#include "../Core/Physical.h"
+#include "../Audio/Entities/AEVehicleAudioEntity.h"
+#include "../Collision/ColPoint.h"
+#include "../World/Entity/Physical.h"
 #include "DamageMgr.h"
+#include "DriverlessControl.h"
 // no VehicleModelInfo.h: each unit includes it itself
 #include "../Weapons/WeaponInfo.h"
-#include "handlingMgr.h"
+#include "HandlingMgr.h"
 
 class CColModel;
 class CColPoint;
@@ -202,7 +202,7 @@ public:
     tHandlingData* pHandling;                   // 0x384
     tFlyingHandlingData* pFlyingHandling;       // 0x388
     uint32 hFlagsLocal;                         // 0x38c
-    CAutoPilot AutoPilot;                       // 0x390
+    CDriverlessControl DriverlessControl;       // 0x390
     struct CVehicleFlags
     {
         uint8 bIsLawEnforcer : 1;
@@ -326,7 +326,6 @@ public:
     uint8 m_nRainHitCount;                // 0x508
     uint8 m_SelectedWeapon;               // 0x509
     uint32 m_cHorn;                       // 0x50c
-    uint8 m_NoHornCount;                  // 0x511
     uint8 ComedyControlsState;            // 0x512
     CStoredCollPoly StoredCollPolys[2];   // 0x514
     uint8 m_storedCollisionLighting[4];   // 0x56c
@@ -450,7 +449,6 @@ public:
     {
         return -1.0f * CModelInfo::GetColModel(m_nModelIndex).GetBoundBoxMin().z;
     }
-    virtual void PlayCarHorn() {}
     virtual int GetNumContactWheels()
     {
         return 4;
@@ -736,8 +734,6 @@ public:
     // a driver or any passenger
     bool IsOccupied();
 };
-
-#include "../Core/Stats.h"
 
 // Vehicle.cpp's
 bool IsVehiclePointerValid(CVehicle* pVeh);

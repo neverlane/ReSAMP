@@ -1,11 +1,13 @@
 #include "AnimManager.h"
 
+#include "../Core/FileMgr.h"
 #include "../Core/KeyGen.h"
+#include "../Core/MemoryMgr.h"
+#include "../ModLoader/DataMerge.h"
 #include "../ModelInfo/BaseModelInfo.h"
 #include "../ModelInfo/ModelInfo.h"
-#include "../Renderer/Streaming.h"
-#include "../RwStuff/MemoryMgr.h"
-#include "../RwStuff/handy.h"
+#include "../Renderer/RwStuff/Handy.h"
+#include "../World/Streaming/Streaming.h"
 #include "AnimBlendAssocGroup.h"
 #include "AnimBlendAssociation.h"
 #include "AnimBlendClumpData.h"
@@ -26,6 +28,55 @@ int32 CAnimManager::ms_numAnimBlocks;
 int32 CAnimManager::ms_numAnimations;
 CLinkList<CAnimBlendHierarchy*> CAnimManager::ms_animCache;
 int32 CAnimManager::ms_numAnimAssocDefinitions;
+
+void CAnimManager::Initialise()
+{
+    ms_numAnimations = 0;
+    ms_numAnimBlocks = 0;
+    ms_numAnimAssocDefinitions = 118;
+    ms_animCache.Init(50);
+    ReadAnimAssociationDefinitions();
+    RegisterAnimBlock("ped");
+}
+
+void CAnimManager::ReadAnimAssociationDefinitions()
+{
+    bool loadingAnims = false;
+    char* pLine;
+    FILE* fid;
+    char name[32];
+    char file[32];
+    char type[32];
+    int32 numAnims;
+    CAnimManager::AnimAssocDefinition* pDef;
+
+    fid = CFileMgr::OpenFile(CModData::GetPath("DATA\\ANIMGRP.DAT"), "rb");
+
+    while ((pLine = CFileMgr::LoadLine(fid)) != NULL)
+    {
+        if (*pLine == '#' || *pLine == '\0')
+            continue;
+
+        if (!loadingAnims)
+        {
+            sscanf(pLine, "%31s %31s %31s %d", name, file, type, &numAnims);
+            pDef = AddAnimAssocDefinition(name, file, 7, numAnims, aStdAnimDescs);
+            loadingAnims = true;
+        }
+        else
+        {
+            if (sscanf(pLine, "%31s", name) == 1)
+            {
+                if (!strcmp(name, "end"))
+                    loadingAnims = false;
+                else
+                    AddAnimToAssocDefinition(pDef, name);
+            }
+        }
+    }
+
+    CFileMgr::CloseFile(fid);
+}
 
 void CAnimManager::Shutdown()
 {
@@ -95,7 +146,7 @@ CAnimBlock* CAnimManager::GetAnimationBlock(const char* pName)
 {
     for (int32 i = 0; i < ms_numAnimBlocks; i++)
     {
-        if (!_stricmp(ms_aAnimBlocks[i].m_name, pName))
+        if (!StrICmp(ms_aAnimBlocks[i].m_name, pName))
             return &ms_aAnimBlocks[i];
     }
     return NULL;
@@ -114,7 +165,7 @@ AssocGroupId CAnimManager::GetFirstAssocGroup(const char* pName)
 {
     for (int32 i = 0; i < ANIM_NUM_ASSOCGROUPS; i++)
     {
-        if (!_stricmp(ms_aAnimAssocDefinitions[i].pBlockName, pName))
+        if (!StrICmp(ms_aAnimAssocDefinitions[i].pBlockName, pName))
             return (AssocGroupId)i;
     }
     return ANIM_NUM_ASSOCGROUPS;
@@ -914,6 +965,8 @@ void CAnimManager::LoadAnimFile(const char* pShortName)
     StrPrintf(pFilename, "%s", pShortName);
 
     pStream = StreamOpenFileRead(pFilename);
+    if (pStream == NULL)
+        return;
 
     LoadAnimFile(pStream, true, NULL);
 

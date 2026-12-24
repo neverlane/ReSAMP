@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Collision/CompressedFloat.h"
-#include "../Maths/Quaternion.h"
-#include "../Maths/Vector.h"
+#include "../Core/Maths/CompressedFloat.h"
+#include "../Core/Maths/Quaternion.h"
+#include "../Core/Maths/Vector.h"
 
 typedef struct
 {
