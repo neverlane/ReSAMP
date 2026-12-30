@@ -9,6 +9,7 @@
 #include "../World/Entity/Entity.h"
 #include "AEAudioEnvironment.h"
 #include "AudioStream.h"
+#include "Hardware/AEAudioHardware.h"
 
 #include <AL/al.h>
 #include <AL/alext.h>
@@ -27,7 +28,7 @@
 #define STREAM_BUFFER_FRAMES 8192
 #define MAX_CHANNELS 8
 
-enum eStreamFormat
+enum eFileFormat
 {
     FORMAT_MP3,
     FORMAT_WAV,
@@ -48,14 +49,12 @@ public:
     {
         return true;
     }
-    // played something, so it can start over
     virtual bool CanLoop()
     {
         return true;
     }
     uint32 m_nChannels = 0;
     uint32 m_nSampleRate = 0;
-    // a file in memory instead of the path's, the decoder's own copy
     std::vector<uint8> m_Memory;
     size_t m_nMemoryPos = 0;
 };
@@ -281,7 +280,6 @@ class CNetDecoder : public CFileDecoder
 {
     std::string m_URL;
     CNetAudioSource* m_pSource = NULL;
-    // something was played since the connection opened
     bool m_bRead = false;
 
 public:
@@ -289,7 +287,6 @@ public:
     {
         m_URL = url;
         m_pSource = NetAudioSourceOpen(url);
-        // until the first read
         m_nChannels = 2;
         m_nSampleRate = 44100;
         return m_pSource != NULL;
@@ -310,7 +307,6 @@ public:
     }
     void Rewind() override
     {
-        // still at its start
         if (m_pSource && !m_bRead && !NetAudioSourceEnded(m_pSource))
             return;
         if (m_pSource)
@@ -337,7 +333,7 @@ static bool IsURL(const char* path)
     return SDL_strncasecmp(path, "http://", 7) == 0 || SDL_strncasecmp(path, "https://", 8) == 0;
 }
 
-static eStreamFormat DetectFormat(const char* path, const std::vector<uint8>& memory)
+static eFileFormat DetectFormat(const char* path, const std::vector<uint8>& memory)
 {
     uint8 header[4] = {};
     if (!memory.empty())
@@ -383,7 +379,6 @@ public:
     bool m_bLooped = false;
     // the file is decoded to its end, what's queued plays out
     bool m_bEnded = false;
-    // stopped: a resume plays from the start
     bool m_bStopped = false;
     bool m_bGamePaused = false;
     float m_fVolume = 1.0f;
@@ -462,7 +457,6 @@ public:
         if (!b3D)
             alSourcei(m_nSource, AL_DIRECT_CHANNELS_SOFT, AL_REMIX_UNMATCHED_SOFT);
         alSourcef(m_nSource, AL_GAIN, 0.0f);
-        // a url's format is known once it plays, and may change
         m_Decoded.resize(STREAM_BUFFER_FRAMES * (m_bURL ? MAX_CHANNELS : m_pDecoder->m_nChannels));
         m_FreeBuffers.assign(m_aBuffers, m_aBuffers + STREAM_BUFFERS);
         return true;
@@ -583,7 +577,6 @@ public:
     {
         if (m_nState == SCRIPT_AUDIO_STREAM_PLAYING)
             return;
-        // stopped, or played out: from the start, as bass does
         if (m_bStopped || m_nState == SCRIPT_AUDIO_STREAM_STOPPED)
         {
             Start();
@@ -596,7 +589,7 @@ public:
 
     void UpdateGain()
     {
-        float gain = m_fVolume * FrontEndMenuManager.m_PrefsSfxVolume / (float)VOLUME_MAX;
+        float gain = m_fVolume * FrontEndMenuManager.m_PrefsSfxVolume / (float)VOLUME_MAX * AEAudioHardware.GetStreamDucking();
         if (m_b3D)
         {
             // an entity that goes away leaves the stream where it was last
@@ -645,7 +638,6 @@ public:
         alGetSourcei(m_nSource, AL_BUFFERS_QUEUED, &queued);
         if (queued == 0 && m_bEnded)
         {
-            // played out
             m_nState = SCRIPT_AUDIO_STREAM_STOPPED;
             return;
         }
@@ -760,7 +752,6 @@ void ScriptAudioStreamSetLooped(int32 handle, bool bLooped)
     if (CScriptAudioStream* pStream = GetStream(handle))
     {
         pStream->m_bLooped = bLooped;
-        // a stream that ran out of file while not looping goes on
         if (bLooped)
             pStream->m_bEnded = false;
     }

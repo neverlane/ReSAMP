@@ -1,19 +1,20 @@
 #include "Respawn.h"
 
+#include "../Collision/ColStore.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
 #include "../FrontEnd/Hud.h"
 #include "../FrontEnd/Messages.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/Renderer.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponEffects.h"
+#include "../World/Buildings/IplStore.h"
 #include "../World/Camera/Camera.h"
 #include "../World/EntryExits.h"
 #include "../World/Fire.h"
 #include "../World/Game.h"
 #include "../World/Garages.h"
 #include "../World/References.h"
+#include "../World/Scene/PostEffects.h"
 #include "../World/Shopping.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Weather/TimeCycle.h"
@@ -24,7 +25,7 @@
 
 #include <tracy/Tracy.hpp>
 
-#define RESPAWN_WAIT 3000 // ms from the death
+#define RESPAWN_WAIT 3000            // ms from the death
 #define RESPAWN_CLEAR_AREA_RANGE 4000.0f
 
 static CVector s_point;
@@ -122,18 +123,13 @@ static void ResetGame()
     CPad::GetPad(0)->DisablePlayerControls = 0;
 }
 
-static void LoadPoint(CPlayerPed* pPed)
+// optimisation: all that's around the point is asked for from the death on. sa-mp read it when the ped was there already
+// and stood still meanwhile
+static void PreloadPoint()
 {
-    const CVector& pos = pPed->GetPosition();
-
-    CTimer::Stop();
-    ((rw::Camera*)TheCamera)->setFarPlane(CTimeCycle::FindFarClipForCoors(pos));
-    CStreaming::FlushRequestList();
-    // sa-mp: no DeleteRwObjectsAfterDeath, it would drop the server's objects
-    CStreaming::LoadSceneCollision(pos);
-    CRenderer::RequestObjectsInDirection(pos, pPed->GetHeading(), STRFLAG_LOADSCENE);
-    CStreaming::LoadScene(pos);
-    CTimer::Update();
+    CColStore::AddCollisionNeededAtPosn(s_point);
+    CIplStore::AddIplsNeededAtPosn(s_point);
+    CStreaming::AddModelsToRequestList(s_point, 0);
 }
 
 void CRespawn::Update()
@@ -156,11 +152,25 @@ void CRespawn::Update()
     }
 
     CWeaponEffects::ClearCrossHairs();
-    if (CTimer::GetTimeInMilliseconds() - s_timeOfDeath <= RESPAWN_WAIT)
+
+    // sa-mp: a server that spawns the player itself before the restart (an injured system) is done, the restart would put
+    // the ped at the spawn point on top of that, without weapons. what's left of it is what the spawn doesn't reset
+    if (pPed->m_nHealth > 0.0f && pPed->GetPedState() != PED_DIE && pPed->GetPedState() != PED_DEAD)
+    {
+        pPed->m_nTimeOfDeath = 0;
+        pPed->m_nPedFlags.bDoBloodyFootprints = false;
+        pPed->m_nPhysicalFlags.bRenderScorched = false;
+        pPlayer->PlayerState = CPlayerInfo::PLAYERSTATE_PLAYING;
         return;
+    }
+
+    if (CTimer::GetTimeInMilliseconds() - s_timeOfDeath <= RESPAWN_WAIT)
+    {
+        PreloadPoint();
+        return;
+    }
 
     pPlayer->PlayerState = CPlayerInfo::PLAYERSTATE_PLAYING;
     RevivePed(pPlayer);
     ResetGame();
-    LoadPoint(pPed);
 }

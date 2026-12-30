@@ -434,7 +434,7 @@ void CChatWindow::ReleaseCache()
 // redraws the cached page when anything it shows changed, false when there's no surface to draw
 bool CChatWindow::UpdateCache()
 {
-    rw::Camera* current = (rw::Camera*)rw::engine->currentCamera;
+    rw::Camera* current = rw::vk::currentCamera();
     if (!current || !Scene.camera)
         return false;
     if (m_pScrollbar->GetTrackPos() < 1)

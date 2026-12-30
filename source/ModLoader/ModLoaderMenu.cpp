@@ -1,4 +1,3 @@
-// Mod Loader's in-game menu (the original's menu.cpp) on the game's own menu screens
 #include "ModLoaderMenu.h"
 
 #include "../Audio/AudioEngine.h"
@@ -19,8 +18,8 @@
 // mod loader: the menu's sizes (menu.cpp)
 #define ML_MODS_PER_PAGE 9
 #define ML_TITLE_LENGTH 17
-#define ML_LOG_SIZE_STEP (1024 * 1024) // a megabyte
-#define ML_LOG_SIZE_MAX 100            // megabytes
+#define ML_LOG_SIZE_STEP (1024 * 1024)            // a megabyte
+#define ML_LOG_SIZE_MAX 100                       // megabytes
 // how long a typed search stays on the helper, and goes on with the next key
 #define ML_SEARCH_TIME 2000
 // how long an error stays on the helper
@@ -33,14 +32,12 @@ static struct
     const char* key;
     char text[96];
 } MenuTexts[] = {
-    // common
     {"ML_FEO", "Mod Configuration"},
     {"ML_ONN", "ON"},
     {"ML_OFF", "OFF"},
     {"ML_FTN", "Next"},
     {"ML_FTP", "Prev"},
     {"ML_FTB", "Back"},
-    // main page
     {"ML_F0HH", "Mod Configuration"},
     {"ML_F0E0", "Enable Menu"},
     {"ML_F0EP", "Enable Plugins"},
@@ -55,7 +52,6 @@ static struct
     // selected modification, its title is the mod's
     {"ML_FYE0", "Enabled"},
     {"ML_FYPR", "Priority"},
-    // helper texts
     {"ML_H0NM", "No mods installed"},
     {"ML_H0E0", "ON/OFF this in-game menu.~n~Needs restart."},
     {"ML_H0EP", "ON/OFF the loader plugins.~n~Needs restart."},
@@ -73,12 +69,12 @@ static struct
 static std::vector<std::string> s_modsFound;
 static int32 s_modsPage;
 static int32 s_modsOnPage;
-static char s_modTexts[ML_MODS_PER_PAGE][ML_MENU_TEXT_LENGTH]; // ML_FMY1-9
+static char s_modTexts[ML_MODS_PER_PAGE][ML_MENU_TEXT_LENGTH];            // ML_FMY1-9
 // the search's keywords, lowered, and when the last key was typed
 static std::string s_search;
 static uint32 s_searchTime;
 static bool s_bSearchShown;
-static char s_searchText[ML_MENU_TEXT_LENGTH]; // ML__SM
+static char s_searchText[ML_MENU_TEXT_LENGTH];            // ML__SM
 // the mod screen's mod and its title (ML_FYHH)
 static std::string s_workingMod;
 static char s_workingModTitle[ML_MENU_TEXT_LENGTH];
@@ -394,7 +390,6 @@ bool CModLoaderMenu::OpenModsPage()
     FindMods(s_search);
     if (!BuildModsPage(0))
     {
-        // no mods installed
         SetTimedHelper("ML_H0NM", SCR_ML_MAIN, ML_ERROR_TIME);
         ReportAudio(AUDIO_EVENT_FRONTEND_ERROR);
         return false;

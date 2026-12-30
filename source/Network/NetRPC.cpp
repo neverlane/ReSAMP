@@ -24,6 +24,7 @@
 #include "../World/Weather/Weather.h"
 #include "../World/World.h"
 #include "Checkpoints.h"
+#include "CustomModels/CustomModels.h"
 #include "LocalPlayer.h"
 #include "NetGame.h"
 #include "Pools/ActorPool.h"
@@ -32,20 +33,17 @@
 #include "Pools/PlayerPool.h"
 #include "Pools/VehiclePool.h"
 #include "RemotePlayer.h"
+#include "RpcQueue.h"
+#include "Transport/NetClient.h"
+#include "Transport/NetSend.h"
 
-#include <BitStream.h>
-#include <GetTime.h>
-#include <RakClientInterface.h>
-#include <StringCompressor.h>
+#include <NetworkTypes.h>
 
-#include <assert.h>
 #include <string.h>
 
-// the server's statistics, read raw
 static RakNetStatisticsStruct s_srvNetStats;
 static uint32 s_srvNetStatsSerial;
 static uint32 s_srvNetStatsTick;
-static_assert(sizeof(RakNetStatisticsStruct) == 0x128, "SrvNetStats is read raw");
 
 const RakNetStatisticsStruct& NetGetServerStats(uint32* serial, uint32* tick)
 {
@@ -63,81 +61,46 @@ static void SetWorldWeather(uint8 byteWeather)
         CWeather::ForceWeatherNow(byteWeather);
 }
 
-static void ScrInitGame(RPCParameters* p)
+static void Apply(const SInitGame& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
     NETGAME_SETTINGS* s = pNetGame->GetSettings();
-    uint16 wPlayerID;
-    bool bStunt, bLanMode;
-    int iLagCompMode = 0;
-    // sent, but the client has no use for these
-    bool bAllowWeapons, bLimitGlobalChatRadius, bNameTagLOS, bInstagib;
-    float fGlobalChatRadius;
-    int iDeathDropMoney;
-    uint8 byteLength;
-    uint8 byteModels[212];
-    char szHostName[257], szHostNameUtf8[256 * UTF8_MAX_CHAR + 1];
-    float fNameTagDrawDistance = s->fNameTagDrawDistance, fGravity = s->fGravity;
-
-    bs.Read(pNetGame->m_bZoneNames);
-    bs.Read(s->bUseCJWalk);
-    bs.Read(bAllowWeapons);
-    bs.Read(bLimitGlobalChatRadius);
-    bs.Read(fGlobalChatRadius);
-    bs.Read(bStunt);
-    bs.Read(fNameTagDrawDistance);
-    bs.Read(s->bDisableEnterExits);
-    bs.Read(bNameTagLOS);
-    bs.Read(s->bManualVehicleEngineAndLight);
-    bs.Read(pNetGame->m_iSpawnsAvailable);
-    bs.Read(wPlayerID);
-    bs.Read(s->bShowNameTags);
-    bs.Read(s->iShowPlayerMarkers);
-    bs.Read(s->byteWorldTime_Hour);
-    bs.Read(s->byteWeather);
-    bs.Read(fGravity);
-    bs.Read(bLanMode);
-    bs.Read(iDeathDropMoney);
-    bs.Read(bInstagib);
-    bs.Read(iNetModeNormalOnfootSendRate);
-    bs.Read(iNetModeNormalIncarSendRate);
-    bs.Read(iNetModeFiringSendRate);
-    bs.Read(iNetModeSendMultiplier);
-    bs.Read(iLagCompMode);
-    s->iLagCompensation = iLagCompMode;
+    pNetGame->m_bZoneNames = call.bZoneNames;
+    s->bUseCJWalk = call.bUseCJWalk;
+    s->bDisableEnterExits = call.bDisableEnterExits;
+    s->bManualVehicleEngineAndLight = call.bManualVehicleEngineAndLight;
+    pNetGame->m_iSpawnsAvailable = call.nSpawnsAvailable;
+    s->bShowNameTags = call.bShowNameTags;
+    s->iShowPlayerMarkers = call.nShowPlayerMarkers;
+    s->byteWorldTime_Hour = call.nHour;
+    s->byteWeather = call.nWeather;
+    iNetModeNormalOnfootSendRate = call.nOnfootSendRate;
+    iNetModeNormalIncarSendRate = call.nIncarSendRate;
+    iNetModeFiringSendRate = call.nFiringSendRate;
+    iNetModeSendMultiplier = call.nSendMultiplier;
+    s->iLagCompensation = call.nLagCompensation;
     // sa-mp's DisableAutoAiming has nothing to patch: this build has no lock-on target search
-    SetShotCompMode(iLagCompMode);
-
-    bs.Read(byteLength);
-    memset(szHostName, 0, sizeof(szHostName));
-    if (byteLength)
-        bs.Read(szHostName, byteLength);
-    szHostName[byteLength] = 0;
-    // the client's text is utf-8, the server's in its charset
-    ServerToUtf8(szHostName, szHostNameUtf8, sizeof(szHostNameUtf8));
-    pNetGame->SetHostName(szHostNameUtf8);
-
-    bs.Read((char*)byteModels, 212);
-    SetRequiredVehicleModels(byteModels);
+    SetShotCompMode(call.nLagCompensation);
+    pNetGame->SetHostName(call.hostName.c_str());
+    SetRequiredVehicleModels(call.aVehicleModels);
     // checked by CNetVehiclePool::BlockVehicleDamage
-    bs.Read(s->bVehicleFriendlyFire);
+    s->bVehicleFriendlyFire = call.bVehicleFriendlyFire;
 
     // a nan or inf one keeps what it was, the rest of the game init can't be dropped
-    if (IsFinite(fNameTagDrawDistance))
-        s->fNameTagDrawDistance = fNameTagDrawDistance;
-    if (IsFinite(fGravity))
-        s->fGravity = fGravity;
+    if (IsFinite(call.fNameTagDrawDistance))
+        s->fNameTagDrawDistance = call.fNameTagDrawDistance;
+    if (IsFinite(call.fGravity))
+        s->fGravity = call.fGravity;
     // sa-mp's InitializeGameLogic resets the world bounds
     s->fWorldBoundaries[0] = 20000.0f;
     s->fWorldBoundaries[1] = -20000.0f;
     s->fWorldBoundaries[2] = 20000.0f;
     s->fWorldBoundaries[3] = -20000.0f;
 
-    pPlayerPool->SetLocalPlayerID(wPlayerID);
-    CScriptWorld::SetStuntBonusEnabled(bStunt);
+    pPlayerPool->SetLocalPlayerID(call.nPlayer);
+    CScriptWorld::SetStuntBonusEnabled(call.bStuntBonus);
     PHYSICAL_GRAVITY = s->fGravity;
-    if (bLanMode)
+    if (call.bLanMode)
         pNetGame->SetLanMode(true);
     if (s->bDisableEnterExits)
         CEntryExitManager::DisableAllEntryExits(true);
@@ -148,55 +111,36 @@ static void ScrInitGame(RPCParameters* p)
     Utf8Copy(szShortHostName, sizeof(szShortHostName), pNetGame->GetHostName(), 64);
     pChatWindow->AddDebugMessage("Connected to {B9C9BF}%s", szShortHostName);
     pNetGame->SetGameState(GAMESTATE_CONNECTED);
+    pNetGame->FinishWithoutModels();
     pPlayerPool->GetLocalPlayer()->HandleClassSelection();
 }
 
-static void ScrGamemodeRestart(RPCParameters* p)
+static void Apply(const SGamemodeRestart&)
 {
     pNetGame->ShutdownForGameModeRestart();
+    pChatWindow->AddInfoMessage("The server is restarting..");
 }
 
-static void ScrWorldPlayerAdd(RPCParameters* p)
+static void Apply(const SWorldPlayerAdd& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    uint16 wPlayerID;
-    uint8 byteTeam = 0, byteFightingStyle = 4;
-    int iSkin = 0;
-    CVector vecPos;
-    float fRotation = 0.0f;
-    uint32 dwColor = 0;
-    uint16 wSkills[11];
-
-    bs.Read(wPlayerID);
-    bs.Read(byteTeam);
-    bs.Read(iSkin);
-    bs.Read(vecPos.x);
-    bs.Read(vecPos.y);
-    bs.Read(vecPos.z);
-    bs.Read(fRotation);
-    bs.Read(dwColor);
-    bs.Read(byteFightingStyle);
-    bs.Read((char*)wSkills, 22);
-    if (!IsFinite(vecPos, fRotation))
+    if (!pPlayerPool || !pPlayerPool->GetSlotState(call.nPlayer))
         return;
-
-    if (!pPlayerPool || !pPlayerPool->GetSlotState(wPlayerID))
-        return;
-    CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID);
+    CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer);
     if (!pRemote)
         return;
-    if (!pRemote->Spawn(byteTeam, iSkin, &vecPos, fRotation, dwColor, byteFightingStyle))
+    CVector vecPos = call.vecPos;
+    if (!pRemote->Spawn(call.nTeam, LoadSkinModel(call.nSkin, call.nCustomSkin), &vecPos, call.fRotation, call.nColor, call.nFightingStyle))
     {
-        pChatWindow->AddDebugMessage("Warning: Couldn't spawn player(%u)", (unsigned)wPlayerID);
+        pChatWindow->AddDebugMessage("Warning: Couldn't spawn player(%u)", (unsigned)call.nPlayer);
         return;
     }
     CPlayerPed* pPed = pRemote->GetPlayerPed();
     if (pPed)
         for (int i = 0; i < NUM_WEAPON_SKILLS; i++)
-            pPed->SetWeaponSkillLevel(i, wSkills[i]);
-    if (byteTeam != 0xFF)
-        pRemote->SetTeam(byteTeam);
+            pPed->SetWeaponSkillLevel(i, call.aSkills[i]);
+    if (call.nTeam != 0xFF)
+        pRemote->SetTeam(call.nTeam);
     // npcs are fire and explosion proof (COMMAND_SET_CHAR_PROOFS 0 1 1 0 0)
     if (pPed && pRemote->IsNPC())
     {
@@ -205,19 +149,12 @@ static void ScrWorldPlayerAdd(RPCParameters* p)
     }
 }
 
-static void ScrWorldVehicleAdd(RPCParameters* p)
+static void Apply(const SWorldVehicleAdd& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
     if (!pVehiclePool)
         return;
-    NEW_VEHICLE nv;
-    memset(&nv, 0, sizeof(nv));
-    bs.Read((char*)&nv, 40);
-    bs.Read((char*)&nv.byteModSlots, 23);
-    if (!IsFinite(nv.vecPos, nv.fRotation, nv.fHealth))
-        return;
-
+    const NEW_VEHICLE& nv = call.vehicle;
     if (nv.iVehicleType < 400 || nv.iVehicleType > 611)
         return;
     pVehiclePool->New(&nv);
@@ -240,14 +177,12 @@ static void ScrWorldVehicleAdd(RPCParameters* p)
     }
 }
 
-static void ScrWorldVehicleRemove(RPCParameters* p)
+static void Apply(const SWorldVehicleRemove& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
     if (!pVehiclePool)
         return;
-    uint16 wVehicleID;
-    bs.Read(wVehicleID);
+    const uint16 wVehicleID = call.nVehicle;
     CVehicle* pVehicle = pVehiclePool->GetAt(wVehicleID);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
     if (!pVehicle || !pPlayerPool)
@@ -287,53 +222,42 @@ static void ScrWorldVehicleRemove(RPCParameters* p)
     }
 }
 
-// sa-mp's IsPassenger: not the driver, or in a train carriage
-// sa-mp's GameProcessIncomingEvent
-static void ScmEvent(RPCParameters* p)
+static void Apply(const SScmEvent& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID;
-    uint32 dwEvent, dwVehicle, dwParam1, dwParam2;
-    bs.Read(wPlayerID);
-    bs.Read(dwEvent);
-    bs.Read(dwVehicle);
-    bs.Read(dwParam1);
-    bs.Read(dwParam2);
-
     CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
     // sa-mp drops events until the local player's first spawn
     if (!pVehiclePool || !pPlayerPool || !pPlayerPool->GetLocalPlayer()->HasSpawnedOnce())
         return;
-    CVehicle* pVehicle = pVehiclePool->GetAt((uint16)dwVehicle);
-    switch (dwEvent)
+    CVehicle* pVehicle = pVehiclePool->GetAt((uint16)call.nVehicle);
+    switch (call.nEvent)
     {
-        case 1: // paintjob, cars only
-            if (pVehicle && pVehicle->GetVehicleType() == VEHICLE_TYPE_CAR && (uint8)dwParam1 <= 3)
-                pVehicle->SetRemap((uint8)dwParam1);
+        case 1:            // paintjob, cars only
+            if (pVehicle && pVehicle->GetVehicleType() == VEHICLE_TYPE_CAR && (uint8)call.nParam1 <= 3)
+                pVehicle->SetRemap((uint8)call.nParam1);
             break;
-        case 2: // component
-            if (pVehicle && pVehicle->GetVehicleType() == VEHICLE_TYPE_CAR && LoadVehicleUpgrade((uint16)dwParam1))
-                pVehicle->AddVehicleUpgrade((uint16)dwParam1);
+        case 2:            // component
+            if (pVehicle && pVehicle->GetVehicleType() == VEHICLE_TYPE_CAR && LoadVehicleUpgrade((uint16)call.nParam1))
+                pVehicle->AddVehicleUpgrade((uint16)call.nParam1);
             break;
-        case 3: // colours, kept so the vehicle pool reapplies them
+        case 3:            // colours, kept so the vehicle pool reapplies them
             if (pVehicle)
             {
-                pVehicle->m_colour1 = (uint8)dwParam1;
-                pVehicle->m_colour2 = (uint8)dwParam2;
-                if (NetVehicle* nv = pVehiclePool->GetSlot((uint16)dwVehicle))
+                pVehicle->m_colour1 = (uint8)call.nParam1;
+                pVehicle->m_colour2 = (uint8)call.nParam2;
+                if (NetVehicle* nv = pVehiclePool->GetSlot((uint16)call.nVehicle))
                 {
-                    nv->byteColor1 = (uint8)dwParam1;
-                    nv->byteColor2 = (uint8)dwParam2;
+                    nv->byteColor1 = (uint8)call.nParam1;
+                    nv->byteColor2 = (uint8)call.nParam2;
                     nv->bColorChanged = true;
                 }
             }
             break;
-        case 4: // the driver entered (param 1) or left a mod shop, moves us along when we're their passenger
+        case 4:            // the driver entered (param 1) or left a mod shop, moves us along when we're their passenger
         {
-            if (wPlayerID > MAX_PLAYERS)
+            if (call.nPlayer > MAX_PLAYERS)
                 break;
-            CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID);
+            CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer);
             CPlayerPed* pLocalPed = GetLocalPed();
             if (!pVehicle || !pRemote || !pLocalPed || !pRemote->GetPlayerPed())
                 break;
@@ -341,14 +265,16 @@ static void ScmEvent(RPCParameters* p)
             if (!pRemotePed->m_nPedFlags.bInVehicle || !pLocalPed->m_nPedFlags.bInVehicle || pRemotePed->IsPassenger() || !pLocalPed->IsPassenger() ||
                 pRemotePed->m_pMyVehicle != pLocalPed->m_pMyVehicle)
                 break;
-            uint8 byteInterior = dwParam1 ? (uint8)dwParam2 : 0;
+            uint8 byteInterior = call.nParam1 ? (uint8)call.nParam2 : 0;
             if (CVehicle* pRemoteVehicle = pRemote->GetVehicle())
                 pRemoteVehicle->SetAreaCode(byteInterior);
             // as COMMAND_SET_AREA_VISIBLE + COMMAND_LINK_CHAR_TO_INTERIOR, then COMMAND_SET_PLAYER_CONTROL
             CGame::currArea = byteInterior;
             CStreaming::RemoveBuildingsNotInArea(byteInterior);
             pLocalPed->SetAreaCode(byteInterior);
-            SetLocalControllable(dwParam1 == 0);
+            if (byteInterior == AREA_MAIN_MAP)
+                CEntryExitManager::PlayerPutOutside(pLocalPed);
+            SetLocalControllable(call.nParam1 == 0);
             break;
         }
     }
@@ -365,12 +291,7 @@ void NetCarModEvent(eCarModEvent Event, CVehicle* pVehicle, int32 Param1, int32 
     uint16 wID = pVehiclePool->FindIDFromGtaPtr((CEntity*)pVehicle);
     if (wID == 0xffff)
         return;
-    RakNet::BitStream bs;
-    bs.Write((uint32)wID);
-    bs.Write((uint32)Param1);
-    bs.Write((uint32)Param2);
-    bs.Write((uint32)Event);
-    pNetGame->GetRakClient()->RPC(&RPC_ScmEvent, &bs, HIGH_PRIORITY, RELIABLE_SEQUENCED, 0, false);
+    CNetSend::CarModEvent(wID, (uint32)Param1, (uint32)Param2, (uint32)Event);
     NetVehicle* nv = pVehiclePool->GetSlot(wID);
     if (!nv)
         return;
@@ -399,13 +320,13 @@ void NetCarModEvent(eCarModEvent Event, CVehicle* pVehicle, int32 Param1, int32 
 // are hashed from images built in that layout
 #if defined(COMPILER_GCC) || defined(COMPILER_CLANG)
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof" // ccolmodel has a constructor, its layout is still the plain one
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"            // ccolmodel has a constructor, its layout is still the plain one
 #endif
-static_assert(offsetof(CColModel, m_level) == 0x28, "CColModel::m_level gta_sa offset");
+VALIDATE_OFFSET(CColModel, m_level, 0x28);            // as in gta_sa
 #if defined(COMPILER_GCC) || defined(COMPILER_CLANG)
 #pragma GCC diagnostic pop
 #endif
-static_assert(sizeof(CPhysical::CPhysicalFlags) == 4, "CPhysical flags are one dword");
+VALIDATE_SIZE(CPhysical::CPhysicalFlags, 4);            // one dword
 
 // bitfield order is the compiler's choice and can't be checked at compile time before c++20: msvc puts
 // bExtraHeavy in bit 0 and bCarriedByRope in bit 31, which is what the server gets for type 2
@@ -429,15 +350,6 @@ static uint8 ClientCheckChecksum(const void* pData, uint16 wLength)
     return result;
 }
 
-static void SendClientCheckResponse(uint8 byteType, uint32 dwArg, uint8 byteResult)
-{
-    RakNet::BitStream bs;
-    bs.Write(byteType);
-    bs.Write(dwArg);
-    bs.Write(byteResult);
-    pNetGame->GetRakClient()->RPC(&RPC_ClientCheck, &bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false);
-}
-
 // an image hashed past its end reads what follows it in the game's memory, which an image hasn't got: zeros
 static uint8 ChecksumImage(const uint8* pImage, size_t imageSize, uint16 wOffset, uint16 wLength)
 {
@@ -446,23 +358,16 @@ static uint8 ChecksumImage(const uint8* pImage, size_t imageSize, uint16 wOffset
     return ClientCheckChecksum(buffer + wOffset, wLength);
 }
 
-static void ClientCheck(RPCParameters* p)
+static void Apply(const SClientCheck& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteType = 0, byteResult = 0;
-    uint32 dwArg = 0;
-    uint16 wOffset = 0, wLength = 0;
-    bs.Read(byteType);
-    bs.Read(dwArg);
-    bs.Read(wOffset);
-    bs.Read(wLength);
-    if (wOffset > 256 || wLength > 256 || wLength < 2)
-        return;
+    const uint16 wOffset = call.nOffset, wLength = call.nLength;
+    uint32 dwArg = call.nArg;
+    uint8 byteResult = 0;
 
-    switch (byteType)
+    switch (call.nType)
     {
-        case 0x46: // model info
-            if (dwArg < NUM_MODEL_INFOS)
+        case 0x46:            // model info
+            if (dwArg < NUM_STOCK_MODEL_INFOS)
             {
                 CBaseModelInfo* pInfo = CModelInfo::GetModelInfo((int)dwArg);
                 if (pInfo)
@@ -472,11 +377,11 @@ static void ClientCheck(RPCParameters* p)
                     byteResult = ChecksumImage(image, sizeof(image), wOffset, wLength);
                 }
             }
-            SendClientCheckResponse(0x46, dwArg, byteResult);
+            CNetSend::ClientCheck(0x46, dwArg, byteResult);
             break;
-        case 2: // physical flags of the ped or the driven vehicle
+        case 2:            // physical flags of the ped or the driven vehicle
         {
-            assert(PhysicalFlagsLayoutIsOriginal());
+            ASSERT(PhysicalFlagsLayoutIsOriginal());
             CPlayerPed* pPed = GetLocalPed();
             if (pPed)
             {
@@ -491,11 +396,11 @@ static void ClientCheck(RPCParameters* p)
                     byteResult = 1;
                 }
             }
-            SendClientCheckResponse(2, dwArg, byteResult);
+            CNetSend::ClientCheck(2, dwArg, byteResult);
             break;
         }
-        case 0x47: // collision model
-            if (dwArg < NUM_MODEL_INFOS && CModelInfo::GetModelInfo((int)dwArg))
+        case 0x47:            // collision model
+            if (dwArg < NUM_STOCK_MODEL_INFOS && CModelInfo::GetModelInfo((int)dwArg))
             {
                 if (LoadModel((int)dwArg))
                 {
@@ -511,63 +416,51 @@ static void ClientCheck(RPCParameters* p)
                         CStreaming::SetMissionDoesntRequireModel((int)dwArg);
                 }
             }
-            SendClientCheckResponse(0x47, dwArg, byteResult);
+            CNetSend::ClientCheck(0x47, dwArg, byteResult);
             break;
-        case 5: // gta_sa.exe memory: our image is not the original's, so this only hashes what is mapped there
+        case 5:            // gta_sa.exe memory: our image is not the original's, so this only hashes what is mapped there
         {
             if (dwArg < 0x400000 || dwArg > 0x856E00)
                 return;
             const uint8* pData = (const uint8*)(uintptr_t)dwArg + wOffset;
             if (IsMemoryReadable(pData, wLength))
                 byteResult = ClientCheckChecksum(pData, wLength);
-            SendClientCheckResponse(5, dwArg, byteResult);
+            CNetSend::ClientCheck(5, dwArg, byteResult);
             break;
         }
-        case 0x45: // samp.dll memory
+        case 0x45:            // samp.dll memory
             if (dwArg > 800000)
                 return;
             // there is no samp.dll image to hash, so the answer is unreadable memory's (0); hashing our own
             // module in its place gave a value no server knows either
-            SendClientCheckResponse(0x45, dwArg, byteResult);
+            CNetSend::ClientCheck(0x45, dwArg, byteResult);
             break;
         case 0x48:
-            SendClientCheckResponse(0x48, RakNet::GetTime(), 0);
+            CNetSend::ClientCheck(0x48, pNetGame->IsDL() ? RakNet::GetTime() : (RakNet::GetTime() & 0xfffffff) | 0x30000000, 0);
             break;
     }
 }
 
-static void RequestClass(RPCParameters* p)
+static void Apply(const SRequestClassReply& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CLocalPlayer* pLocal = pNetGame->GetPlayerPool()->GetLocalPlayer();
-    uint8 byteOutcome = 0;
-    PLAYER_SPAWN_INFO spawn;
-    memset(&spawn, 0, sizeof(spawn));
-    bs.Read(byteOutcome);
-    bs.Read((char*)&spawn, sizeof(PLAYER_SPAWN_INFO));
-    if (byteOutcome && IsFinite(spawn.vecPos, spawn.fRotation))
-        pLocal->SetSpawnInfo(&spawn);
-    pLocal->HandleClassSelectionOutcome(byteOutcome != 0);
+    if (call.nOutcome && IsFinite(call.spawn.vecPos, call.spawn.fRotation))
+        pLocal->SetSpawnInfo(&call.spawn, call.nCustomSkin);
+    pLocal->HandleClassSelectionOutcome(call.nOutcome != 0);
 }
 
-static void RequestSpawn(RPCParameters* p)
+static void Apply(const SRequestSpawnReply& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteOutcome = 0;
-    bs.Read(byteOutcome);
     CLocalPlayer* pLocal = pNetGame->GetPlayerPool()->GetLocalPlayer();
-    if (byteOutcome == 2 || (byteOutcome && pLocal->m_bWaitingForSpawnRequestReply))
+    if (call.nOutcome == 2 || (call.nOutcome && pLocal->m_bWaitingForSpawnRequestReply))
         pLocal->Spawn();
     else
         pLocal->m_bWaitingForSpawnRequestReply = false;
 }
 
-static void ConnectionRejected(RPCParameters* p)
+static void Apply(const SConnectionRejected& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteReason;
-    bs.Read(byteReason);
-    switch (byteReason)
+    switch (call.nReason)
     {
         case 1:
             pChatWindow->AddInfoMessage("CONNECTION REJECTED: Incorrect Version.");
@@ -585,109 +478,72 @@ static void ConnectionRejected(RPCParameters* p)
             pChatWindow->AddInfoMessage("CONNECTION REJECTED: Unable to allocate a player slot.");
             break;
     }
-    pNetGame->GetRakClient()->Disconnect(500, 0);
+    CNetClient::Disconnect(500);
 }
 
-static void EnterVehicle(RPCParameters* p)
+static void Apply(const SEnterVehicle& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID, wVehicleID = 0;
-    uint8 bytePassenger = 0;
-    bs.Read(wPlayerID);
-    bs.Read(wVehicleID);
-    bs.Read(bytePassenger);
-    CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(wPlayerID);
+    CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(call.nPlayer);
     // sa-mp's g_vehicleMarkerDistance
     if (pRemote && pRemote->GetDistanceFromLocalPlayer() < 200.0f)
-        pRemote->EnterVehicle(wVehicleID, bytePassenger != 0);
+        pRemote->EnterVehicle(call.nVehicle, call.bPassenger != 0);
 }
 
-static void ExitVehicle(RPCParameters* p)
+static void Apply(const SExitVehicle& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID, wVehicleID = 0;
-    bs.Read(wPlayerID);
-    bs.Read(wVehicleID);
-    CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(wPlayerID);
+    CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(call.nPlayer);
     if (pRemote && pRemote->GetDistanceFromLocalPlayer() < 200.0f)
         pRemote->ExitVehicle();
 }
 
-static void Chat(RPCParameters* p)
+static void Apply(const SChat& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     if (pNetGame->GetGameState() != GAMESTATE_CONNECTED)
         return;
-    char szText[256], szTextUtf8[255 * UTF8_MAX_CHAR + 1];
-    memset(szText, 0, sizeof(szText));
-    uint16 wPlayerID;
-    uint8 byteLength;
-    bs.Read(wPlayerID);
-    bs.Read(byteLength);
-    bs.Read(szText, byteLength);
-    szText[byteLength] = 0;
-    ServerToUtf8(szText, szTextUtf8, sizeof(szTextUtf8));
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pChatWindow->AddChatMessage(pPlayerPool->GetLocalPlayerName(), pPlayerPool->GetLocalPlayer()->GetPlayerColorAsARGB(), szTextUtf8);
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-        pRemote->Say(szTextUtf8);
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
+        pChatWindow->AddChatMessage(pPlayerPool->GetLocalPlayerName(), pPlayerPool->GetLocalPlayer()->GetPlayerColorAsARGB(), call.text.c_str());
+    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer))
+        pRemote->Say(call.text.c_str());
 }
 
-static void ScrWorldPlayerDeath(RPCParameters* p)
+static void Apply(const SWorldPlayerDeath& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID;
-    bs.Read(wPlayerID);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (CRemotePlayer* pRemote = pPlayerPool ? pPlayerPool->GetAt(wPlayerID) : nullptr)
+    if (CRemotePlayer* pRemote = pPlayerPool ? pPlayerPool->GetAt(call.nPlayer) : nullptr)
         pRemote->HandleDeath();
 }
 
-static void ScrWorldPlayerRemove(RPCParameters* p)
+static void Apply(const SWorldPlayerRemove& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID = 0;
-    bs.Read(wPlayerID);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (CRemotePlayer* pRemote = pPlayerPool ? pPlayerPool->GetAt(wPlayerID) : nullptr)
+    if (CRemotePlayer* pRemote = pPlayerPool ? pPlayerPool->GetAt(call.nPlayer) : nullptr)
         pRemote->Remove();
 }
 
-static void UpdateScoresPingsIPs(RPCParameters* p)
+static void Apply(const SScoresPings& call)
 {
-    unsigned bytes = p->numberOfBitsOfData / 8;
-    RakNet::BitStream bs(p->input, bytes + 1, false);
-    if (!bytes)
-        return;
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    unsigned count = bytes / 10;
-    for (unsigned i = 0; i < count; i++)
+    for (const SPlayerScore& player : call.players)
     {
-        uint16 wPlayerID;
-        int iScore;
-        uint32 dwPing;
-        bs.Read(wPlayerID);
-        bs.Read(iScore);
-        bs.Read(dwPing);
-        if (wPlayerID >= MAX_PLAYERS)
+        if (player.nPlayer >= MAX_PLAYERS)
             continue;
-        if (wPlayerID == pPlayerPool->GetLocalPlayerID())
+        if (player.nPlayer == pPlayerPool->GetLocalPlayerID())
         {
-            pPlayerPool->SetLocalPlayerScore(iScore);
-            pPlayerPool->SetLocalPlayerPing(dwPing);
+            pPlayerPool->SetLocalPlayerScore(player.nScore);
+            pPlayerPool->SetLocalPlayerPing(player.nPing);
         }
         else
         {
-            pPlayerPool->SetPlayerScore(wPlayerID, iScore);
-            pPlayerPool->SetPlayerPing(wPlayerID, dwPing);
+            pPlayerPool->SetPlayerScore(player.nPlayer, player.nScore);
+            pPlayerPool->SetPlayerPing(player.nPlayer, player.nPing);
         }
     }
     if (pScoreBoard)
         pScoreBoard->UpdateList();
 }
 
-static void EnterEditObject(RPCParameters* p)
+static void Apply(const SEnterEditObject&)
 {
     if (pTextDrawSelection && pTextDrawSelection->IsActive())
         pTextDrawSelection->Disable();
@@ -697,7 +553,7 @@ static void EnterEditObject(RPCParameters* p)
         pObjectSelection->Enable(TRUE);
 }
 
-static void ScrCancelEdit(RPCParameters* p)
+static void Apply(const SCancelEdit&)
 {
     if (pObjectEdit && pObjectEdit->IsActive())
         pObjectEdit->Disable(FALSE);
@@ -705,398 +561,240 @@ static void ScrCancelEdit(RPCParameters* p)
         pObjectSelection->Enable(FALSE);
 }
 
-static void ScrUpdateCameraTarget(RPCParameters* p)
+static void Apply(const SUpdateCameraTarget& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    bool bEnabled = false;
-    bs.Read(bEnabled);
-    pNetGame->m_bUpdateCameraTarget = bEnabled;
+    pNetGame->m_bUpdateCameraTarget = call.bEnabled;
 }
 
-static void EditAttachedObject(RPCParameters* p)
+static void Apply(const SEditAttachedObject& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    int iIndex = 0;
-    bs.Read(iIndex);
     if (pObjectSelection && pObjectSelection->IsActive())
         pObjectSelection->Enable(FALSE);
     if (pObjectEdit)
-        pObjectEdit->EnterEditAttachedObject(iIndex);
+        pObjectEdit->EnterEditAttachedObject(call.nIndex);
 }
 
-static void EditObject(RPCParameters* p)
+static void Apply(const SEditObject& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    bool bPlayerObject = false;
-    uint16 wObjectID = 0xFFFF;
-    bs.Read(bPlayerObject);
-    bs.Read(wObjectID);
     if (pObjectSelection && pObjectSelection->IsActive())
         pObjectSelection->Enable(FALSE);
     if (pTextDrawSelection && pTextDrawSelection->IsActive())
         pTextDrawSelection->Disable();
     if (pObjectEdit)
-        pObjectEdit->EnterEditObject(wObjectID, bPlayerObject ? TRUE : FALSE);
+        pObjectEdit->EnterEditObject(call.nObject, call.bPlayerObject ? TRUE : FALSE);
 }
 
-static void ScrCreateActor(RPCParameters* p)
+static void Apply(const SCreateActor& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CActorPool* pActorPool = pNetGame->GetActorPool();
-    if (!pActorPool)
-        return;
-    NEW_ACTOR actor;
-    memset(&actor, 0, sizeof(actor));
-    bs.Read((char*)&actor, sizeof(NEW_ACTOR));
-    if (!IsFinite(actor.vecPos, actor.fRotation, actor.fHealth))
-        return;
-    if (IsValidPedModel(actor.iSkinID))
+    NEW_ACTOR actor = call.actor;
+    actor.iSkinID = LoadSkinModel(call.actor.iSkinID, call.nCustomSkin);
+    if (pActorPool && actor.iSkinID >= 0)
         pActorPool->New(&actor);
 }
 
-static void ScrDestroyActor(RPCParameters* p)
+static void Apply(const SDestroyActor& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    CActorPool* pActorPool = pNetGame->GetActorPool();
-    if (!pActorPool)
-        return;
-    uint16 wActorID;
-    bs.Read(wActorID);
-    pActorPool->Delete(wActorID);
+    if (CActorPool* pActorPool = pNetGame->GetActorPool())
+        pActorPool->Delete(call.nActor);
 }
 
-static void DamageVehicle(RPCParameters* p)
+static void Apply(const SModelInfo& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wVehicleID;
-    uint32 dwPanels, dwDoors;
-    uint8 byteLights, byteTires;
-    bs.Read(wVehicleID);
-    bs.Read(dwPanels);
-    bs.Read(dwDoors);
-    bs.Read(byteLights);
-    bs.Read(byteTires);
+    CCustomModels* pModels = pNetGame->CreateCustomModels();
+    pModels->AddRecord(call);
+    pModels->SetExpectedRecordCount(call.nCount);
+}
+
+static void Apply(const SRemoveModel& call)
+{
+    if (CCustomModels* pModels = pNetGame->GetCustomModels())
+        pModels->DeleteRecord(call.nIndex);
+}
+
+static void Apply(const SModelFile& call)
+{
+    CCustomModels* pModels = pNetGame->GetCustomModels();
+    if (!pModels)
+        return;
+    switch (call.nStatus)
+    {
+        case SModelFile::TRANSFER_ERROR:
+            pModels->OnRequestRefused();
+            break;
+        case SModelFile::TRANSFER_CHUNK:
+            pModels->ProcessCompressedChunk(call);
+            break;
+        case SModelFile::TRANSFER_END:
+            pModels->FinishDirectDownload();
+            break;
+        case SModelFile::TRANSFER_BEGIN:
+            pModels->BeginDirectDownload(call.nType, call.nCrc);
+            break;
+        case SModelFile::TRANSFER_URL:
+            pModels->BeginUrlDownload(call.nType, call.nCrc, call.url.c_str());
+            break;
+    }
+}
+
+static void Apply(const SModelsFinished&)
+{
+    if (CCustomModels* pModels = pNetGame->GetCustomModels())
+        pModels->RequestStop();
+}
+
+static void Apply(const SSetPlayerVirtualWorld& call)
+{
+    pNetGame->SetVirtualWorld(call.nWorld);
+}
+
+static void Apply(const SDamageVehicle& call)
+{
     CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
-    if (pVehiclePool && pVehiclePool->GetAt(wVehicleID))
-        pVehiclePool->UpdateDamage(wVehicleID, dwPanels, dwDoors, byteLights, byteTires);
+    if (pVehiclePool && pVehiclePool->GetAt(call.nVehicle))
+        pVehiclePool->UpdateDamage(call.nVehicle, call.nPanels, call.nDoors, call.nLights, call.nTires);
 }
 
-static void ScrSetVehicleParamsEx(RPCParameters* p)
+static void Apply(const SSetVehicleParamsEx& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
-    if (!pVehiclePool)
-        return;
-    uint16 wVehicleID;
-    uint8 params[16];
-    bs.Read(wVehicleID);
-    bs.Read((char*)params, 16);
-    if (!pVehiclePool->GetAt(wVehicleID))
-        return;
-    // engine, lights, alarm, doors, bonnet, boot, objective
-    pVehiclePool->SetParamsEx(wVehicleID, params);
+    if (pVehiclePool && pVehiclePool->GetAt(call.nVehicle))
+        pVehiclePool->SetParamsEx(call.nVehicle, call.aParams);
 }
 
-static void ScrSetPlayerSkillLevel(RPCParameters* p)
+static void Apply(const SSetPlayerSkillLevel& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID, wValue;
-    int iSkill;
-    bs.Read(wPlayerID);
-    bs.Read(iSkill);
-    bs.Read(wValue);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (!pPlayerPool || iSkill < 0 || iSkill > 10)
+    if (!pPlayerPool || call.nSkill < 0 || call.nSkill > 10)
         return;
     CPed* pPed = nullptr;
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
         pPed = GetLocalPed();
-    else if (pPlayerPool->GetSlotState(wPlayerID))
+    else if (pPlayerPool->GetSlotState(call.nPlayer))
     {
         // sa-mp skips remotes that aren't spawned
-        CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID);
+        CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer);
         if (pRemote && pRemote->IsActive())
             pPed = pRemote->GetPlayerPed();
     }
     if (pPed)
-        pPed->SetWeaponSkillLevel(iSkill, wValue);
+        pPed->SetWeaponSkillLevel(call.nSkill, call.nLevel);
 }
 
-static void ScrCreate3DTextLabel(RPCParameters* p)
+static void Apply(const SCreate3DTextLabel& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
+    if (CLabelPool* pLabelPool = pNetGame->GetLabelPool())
+        pLabelPool->New(call.nLabel, call.text.c_str(), call.nColor, call.vecPos, call.fDistance, call.bLineOfSight != 0, call.nPlayer, call.nVehicle);
+}
+
+static void Apply(const SDestroy3DTextLabel& call)
+{
     CLabelPool* pLabelPool = pNetGame->GetLabelPool();
-    if (!pLabelPool)
-        return;
-    char szText[2049];
-    static char szTextUtf8[2048 * UTF8_MAX_CHAR + 1];
-    memset(szText, 0, sizeof(szText));
-    uint16 wLabelID, wPlayerID, wVehicleID;
-    uint32 dwColor;
-    CVector vecPos;
-    float fDistance;
-    uint8 byteLOS = 0;
-    bs.Read(wLabelID);
-    bs.Read(dwColor);
-    bs.Read(vecPos.x);
-    bs.Read(vecPos.y);
-    bs.Read(vecPos.z);
-    bs.Read(fDistance);
-    bs.Read(byteLOS);
-    bs.Read(wPlayerID);
-    bs.Read(wVehicleID);
-    if (!IsFinite(vecPos, fDistance))
-        return;
-    StringCompressor::Instance()->DecodeString(szText, 2048, &bs, 0);
-    ServerToUtf8(szText, szTextUtf8, sizeof(szTextUtf8));
-    if (wLabelID < MAX_LABELS)
-        pLabelPool->New(wLabelID, szTextUtf8, dwColor, vecPos, fDistance, byteLOS != 0, wPlayerID, wVehicleID);
+    if (pLabelPool && pLabelPool->GetSlotState(call.nLabel))
+        pLabelPool->Delete(call.nLabel);
 }
 
-static void ScrDestroy3DTextLabel(RPCParameters* p)
+static void Apply(const SChatBubble& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    CLabelPool* pLabelPool = pNetGame->GetLabelPool();
-    if (!pLabelPool)
-        return;
-    uint16 wLabelID;
-    bs.Read(wLabelID);
-    if (wLabelID < MAX_LABELS && pLabelPool->GetSlotState(wLabelID))
-        pLabelPool->Delete(wLabelID);
-}
-
-static void ScrChatBubble(RPCParameters* p)
-{
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (!pPlayerPool)
-        return;
-    char szText[257], szTextUtf8[256 * UTF8_MAX_CHAR + 1];
-    memset(szText, 0, sizeof(szText));
-    uint16 wPlayerID;
-    uint32 dwColor;
-    float fDistance;
-    int iDuration;
-    uint8 byteLength;
-    bs.Read(wPlayerID);
-    bs.Read(dwColor);
-    bs.Read(fDistance);
-    bs.Read(iDuration);
-    bs.Read(byteLength);
-    if (!IsFinite(fDistance))
-        return;
-    if (byteLength >= 145)
-        return;
-    bs.Read(szText, byteLength);
-    szText[byteLength] = 0;
-    ServerToUtf8(szText, szTextUtf8, sizeof(szTextUtf8));
-    if (pPlayerPool->GetSlotState(wPlayerID))
-        pChatBubble->Add(wPlayerID, szTextUtf8, dwColor, fDistance, iDuration);
+    if (pPlayerPool && pPlayerPool->GetSlotState(call.nPlayer))
+        pChatBubble->Add(call.nPlayer, call.text.c_str(), call.nColor, call.fDistance, call.nDuration);
 }
 
-static void ScrShowDialog(RPCParameters* p)
+static void Apply(const SShowDialog& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    static char szCaption[257], szButton1[257], szButton2[257], szInfo[4097];
-    memset(szCaption, 0, sizeof(szCaption));
-    memset(szButton1, 0, sizeof(szButton1));
-    memset(szButton2, 0, sizeof(szButton2));
-    memset(szInfo, 0, sizeof(szInfo));
-    short sDialogID;
-    uint8 byteStyle, byteLength;
-    bs.Read(sDialogID);
-    bs.Read(byteStyle);
-    bs.Read(byteLength);
-    bs.Read(szCaption, byteLength);
-    bs.Read(byteLength);
-    bs.Read(szButton1, byteLength);
-    bs.Read(byteLength);
-    bs.Read(szButton2, byteLength);
-    StringCompressor::Instance()->DecodeString(szInfo, 4096, &bs, 0);
-    // the dialog's text is utf-8
-    static char szCaptionUtf8[256 * UTF8_MAX_CHAR + 1], szButton1Utf8[256 * UTF8_MAX_CHAR + 1], szButton2Utf8[256 * UTF8_MAX_CHAR + 1], szInfoUtf8[4096 * UTF8_MAX_CHAR + 1];
-    ServerToUtf8(szCaption, szCaptionUtf8, sizeof(szCaptionUtf8));
-    ServerToUtf8(szButton1, szButton1Utf8, sizeof(szButton1Utf8));
-    ServerToUtf8(szButton2, szButton2Utf8, sizeof(szButton2Utf8));
-    ServerToUtf8(szInfo, szInfoUtf8, sizeof(szInfoUtf8));
     // id < 0 hides inside Show, so like sa-mp it needs a caption and text too
-    if (strlen(szCaptionUtf8) && strlen(szInfoUtf8))
-        pDialog->Show(sDialogID, byteStyle, szCaptionUtf8, szInfoUtf8, szButton1Utf8, szButton2Utf8, TRUE);
+    if (!call.caption.empty() && !call.info.empty())
+        pDialog->Show(call.nDialog, call.nStyle, call.caption.c_str(), call.info.c_str(), call.button1.c_str(), call.button2.c_str(), TRUE);
 }
 
-static void ScrClientMessage(RPCParameters* p)
+static void Apply(const SClientMessage& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    char szText[256];
-    memset(szText, 0, sizeof(szText));
-    uint32 dwColor, dwLength;
-    bs.Read(dwColor);
-    bs.Read(dwLength);
-    if (dwLength >= 256)
-        return;
-    bs.Read(szText, dwLength);
-    szText[dwLength] = 0;
-    char szTextUtf8[255 * UTF8_MAX_CHAR + 1];
-    ServerToUtf8(szText, szTextUtf8, sizeof(szTextUtf8));
-    pChatWindow->AddClientMessage(dwColor, szTextUtf8);
+    pChatWindow->AddClientMessage(call.nColor, call.text.c_str());
 }
 
-static void ScrServerJoin(RPCParameters* p)
+static void Apply(const SServerJoin& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    char szName[256];
-    memset(szName, 0, sizeof(szName));
-    uint16 wPlayerID;
-    uint32 dwColor;
-    uint8 byteNPC = 0, byteLength = 0;
-    bs.Read(wPlayerID);
-    bs.Read(dwColor);
-    bs.Read(byteNPC);
-    bs.Read(byteLength);
-    bs.Read(szName, byteLength);
-    szName[byteLength] = 0;
-    if (strlen(szName) >= 25)
-        return;
-    char szNameUtf8[24 * UTF8_MAX_CHAR + 1];
-    ServerToUtf8(szName, szNameUtf8, sizeof(szNameUtf8));
-    pPlayerPool->New(wPlayerID, szNameUtf8, byteNPC != 0);
-    if (dwColor && pPlayerPool->GetSlotState(wPlayerID))
-        if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-            pRemote->SetPlayerColor(dwColor);
+    pPlayerPool->New(call.nPlayer, call.name.c_str(), call.bNPC != 0);
+    if (call.nColor && pPlayerPool->GetSlotState(call.nPlayer))
+        if (CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer))
+            pRemote->SetPlayerColor(call.nColor);
 }
 
-static void ScrServerQuit(RPCParameters* p)
+static void Apply(const SServerQuit& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint16 wPlayerID;
-    uint8 byteReason;
-    bs.Read(wPlayerID);
-    bs.Read(byteReason);
-    pNetGame->GetPlayerPool()->Delete(wPlayerID, byteReason);
+    pNetGame->GetPlayerPool()->Delete(call.nPlayer, call.nReason);
 }
 
-static void SrvNetStats(RPCParameters* p)
+static void Apply(const SServerStatistics& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    RakNetStatisticsStruct stats;
-    if (!bs.Read((char*)&stats, sizeof(stats)))
-        return;
-    s_srvNetStats = stats;
+    s_srvNetStats = call.statistics;
     s_srvNetStatsSerial++;
     s_srvNetStatsTick = TickCount();
 }
 
-static void ScrSetCheckpoint(RPCParameters* p)
+static void Apply(const SSetCheckpoint& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    CVector vecPos;
-    float fSize;
-    bs.Read(vecPos.x);
-    bs.Read(vecPos.y);
-    bs.Read(vecPos.z);
-    bs.Read(fSize);
-    if (!IsFinite(vecPos, fSize))
-        return;
-    CheckpointsSetNormal(vecPos, fSize);
+    CheckpointsSetNormal(call.vecPos, call.fSize);
 }
 
-static void ScrDisableCheckpoint(RPCParameters* p)
+static void Apply(const SDisableCheckpoint&)
 {
     CheckpointsDisableNormal();
 }
 
-static void ScrSetRaceCheckpoint(RPCParameters* p)
+static void Apply(const SSetRaceCheckpoint& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteType;
-    CVector vecPos, vecNext;
-    float fSize;
-    bs.Read(byteType);
-    bs.Read(vecPos.x);
-    bs.Read(vecPos.y);
-    bs.Read(vecPos.z);
-    bs.Read(vecNext.x);
-    bs.Read(vecNext.y);
-    bs.Read(vecNext.z);
-    bs.Read(fSize);
-    if (!IsFinite(vecPos, vecNext, fSize))
-        return;
-    CheckpointsSetRace(byteType, vecPos, vecNext, fSize);
+    CheckpointsSetRace(call.nType, call.vecPos, call.vecNext, call.fSize);
 }
 
-static void ScrDisableRaceCheckpoint(RPCParameters* p)
+static void Apply(const SDisableRaceCheckpoint&)
 {
     CheckpointsDisableRace();
 }
 
-static void ScrCreatePickup(RPCParameters* p)
+static void Apply(const SCreatePickup& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    int iPickup;
-    PICKUP pickup;
-    bs.Read(iPickup);
-    bs.Read((char*)&pickup, sizeof(PICKUP));
-    if (!IsFinite(pickup.fX, pickup.fY, pickup.fZ))
-        return;
     if (CPickupPool* pPickupPool = pNetGame->GetPickupPool())
-        pPickupPool->New(&pickup, iPickup);
+        pPickupPool->New(&call.pickup, call.nPickup);
 }
 
-static void ScrDestroyPickup(RPCParameters* p)
+static void Apply(const SDestroyPickup& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    int iPickup;
-    bs.Read(iPickup);
     if (CPickupPool* pPickupPool = pNetGame->GetPickupPool())
-        pPickupPool->Destroy(iPickup);
+        pPickupPool->Destroy(call.nPickup);
 }
 
-static void ScrDestroyWeaponPickup(RPCParameters* p)
+static void Apply(const SDestroyWeaponPickup& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteOwner;
-    bs.Read(byteOwner);
     if (CPickupPool* pPickupPool = pNetGame->GetPickupPool())
-        pPickupPool->DestroyDropped(byteOwner);
+        pPickupPool->DestroyDropped(call.nOwner);
 }
 
-static void ScrSetWorldTime(RPCParameters* p)
+static void Apply(const SSetWorldTime& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteHour;
-    bs.Read(byteHour);
-    pNetGame->GetSettings()->byteWorldTime_Hour = byteHour;
+    pNetGame->GetSettings()->byteWorldTime_Hour = call.nHour;
 }
 
-static void ScrSetWeather(RPCParameters* p)
+static void Apply(const SSetWeather& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteWeather;
-    bs.Read(byteWeather);
-    pNetGame->GetSettings()->byteWeather = byteWeather;
-    SetWorldWeather(byteWeather);
+    pNetGame->GetSettings()->byteWeather = call.nWeather;
+    SetWorldWeather(call.nWeather);
 }
 
-static void ScrSetPlayerTime(RPCParameters* p)
+static void Apply(const SSetPlayerTime& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteHour, byteMinute;
-    bs.Read(byteHour);
-    bs.Read(byteMinute);
-    CClock::SetGameClock(byteHour, byteMinute, 0);
-    pNetGame->GetSettings()->byteWorldTime_Hour = byteHour;
-    pNetGame->GetSettings()->byteWorldTime_Minute = byteMinute;
+    CClock::SetGameClock(call.nHour, call.nMinute, 0);
+    pNetGame->GetSettings()->byteWorldTime_Hour = call.nHour;
+    pNetGame->GetSettings()->byteWorldTime_Minute = call.nMinute;
 }
 
-static void ScrToggleClock(RPCParameters* p)
+static void Apply(const SToggleClock& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint8 byteEnabled;
-    bs.Read(byteEnabled);
     NETGAME_SETTINGS* s = pNetGame->GetSettings();
-    CHud::m_ClockState = byteEnabled ? 1 : 0;
-    if (byteEnabled)
+    CHud::m_ClockState = call.bEnabled ? 1 : 0;
+    if (call.bEnabled)
         s->bHoldTime = false;
     else
     {
@@ -1106,80 +804,69 @@ static void ScrToggleClock(RPCParameters* p)
     }
 }
 
-static void ScrSetIngameTimer(RPCParameters* p)
+static void Apply(const SSetIngameTimer& call)
 {
-    RakNet::BitStream bs(p->input, (p->numberOfBitsOfData / 8) + 1, false);
-    uint32 dwTime = 0;
-    bs.Read(dwTime);
     // as sa-mp's CGame::SetTimer: only while the clock is off, top two bits dropped
     if (!CHud::m_ClockState)
-        CTimer::m_snTimeInMilliseconds = dwTime & 0x3FFFFFFF;
+        CTimer::m_snTimeInMilliseconds = call.nTime & 0x3FFFFFFF;
 }
 
-struct NetRpcEntry
-{
-    int* pID;
-    void (*pfn)(RPCParameters*);
+static const SCallHandler s_aCalls[] = {
+    HandleCall<SInitGame>(),
+    HandleCall<SGamemodeRestart>(),
+    HandleCall<SWorldPlayerAdd>(),
+    HandleCall<SWorldVehicleAdd>(),
+    HandleCall<SWorldVehicleRemove>(),
+    HandleCall<SScmEvent>(),
+    HandleCall<SClientCheck>(),
+    HandleCall<SRequestClassReply>(),
+    HandleCall<SRequestSpawnReply>(),
+    HandleCall<SConnectionRejected>(),
+    HandleCall<SEnterVehicle>(),
+    HandleCall<SExitVehicle>(),
+    HandleCall<SChat>(),
+    HandleCall<SWorldPlayerDeath>(),
+    HandleCall<SWorldPlayerRemove>(),
+    HandleCall<SScoresPings>(),
+    HandleCall<SEnterEditObject>(),
+    HandleCall<SCancelEdit>(),
+    HandleCall<SUpdateCameraTarget>(),
+    HandleCall<SEditAttachedObject>(),
+    HandleCall<SEditObject>(),
+    HandleCall<SCreateActor>(),
+    HandleCall<SDestroyActor>(),
+    HandleCall<SModelInfo>(),
+    HandleCall<SRemoveModel>(),
+    HandleCall<SModelFile>(),
+    HandleCall<SModelsFinished>(),
+    HandleCall<SSetPlayerVirtualWorld>(),
+    HandleCall<SDamageVehicle>(),
+    HandleCall<SSetVehicleParamsEx>(),
+    HandleCall<SSetPlayerSkillLevel>(),
+    HandleCall<SCreate3DTextLabel>(),
+    HandleCall<SDestroy3DTextLabel>(),
+    HandleCall<SChatBubble>(),
+    HandleCall<SShowDialog>(),
+    HandleCall<SClientMessage>(),
+    HandleCall<SServerJoin>(),
+    HandleCall<SServerQuit>(),
+    HandleCall<SServerStatistics>(),
+    HandleCall<SSetCheckpoint>(),
+    HandleCall<SDisableCheckpoint>(),
+    HandleCall<SSetRaceCheckpoint>(),
+    HandleCall<SDisableRaceCheckpoint>(),
+    HandleCall<SCreatePickup>(),
+    HandleCall<SDestroyPickup>(),
+    HandleCall<SDestroyWeaponPickup>(),
+    HandleCall<SSetWorldTime>(),
+    HandleCall<SSetWeather>(),
+    HandleCall<SSetPlayerTime>(),
+    HandleCall<SToggleClock>(),
+    HandleCall<SSetIngameTimer>(),
 };
 
-static const NetRpcEntry s_RPCs[] = {
-    {&RPC_ScrSetPlayerSkillLevel, ScrSetPlayerSkillLevel},
-    {&RPC_ScrCreate3DTextLabel, ScrCreate3DTextLabel},
-    {&RPC_ScrDestroy3DTextLabel, ScrDestroy3DTextLabel},
-    {&RPC_ScrChatBubble, ScrChatBubble},
-    {&RPC_ScrShowDialog, ScrShowDialog},
-    {&RPC_ScrSetCheckpoint, ScrSetCheckpoint},
-    {&RPC_ScrDisableCheckpoint, ScrDisableCheckpoint},
-    {&RPC_ScrSetRaceCheckpoint, ScrSetRaceCheckpoint},
-    {&RPC_ScrDisableRaceCheckpoint, ScrDisableRaceCheckpoint},
-    {&RPC_UpdateScoresPingsIPs, UpdateScoresPingsIPs},
-    {&RPC_SrvNetStats, SrvNetStats},
-    {&RPC_ScrGamemodeRestart, ScrGamemodeRestart},
-    {&RPC_ConnectionRejected, ConnectionRejected},
-    {&RPC_ScrClientMessage, ScrClientMessage},
-    {&RPC_ScrSetWorldTime, ScrSetWorldTime},
-    {&RPC_ScrCreatePickup, ScrCreatePickup},
-    {&RPC_ScrDestroyPickup, ScrDestroyPickup},
-    {&RPC_ScrDestroyWeaponPickup, ScrDestroyWeaponPickup},
-    {&RPC_ScmEvent, ScmEvent},
-    {&RPC_ScrSetWeather, ScrSetWeather},
-    {&RPC_ScrSetPlayerTime, ScrSetPlayerTime},
-    {&RPC_ScrToggleClock, ScrToggleClock},
-    {&RPC_ScrSetIngameTimer, ScrSetIngameTimer},
-    {&RPC_ScrWorldPlayerAdd, ScrWorldPlayerAdd},
-    {&RPC_ScrWorldPlayerDeath, ScrWorldPlayerDeath},
-    {&RPC_ScrWorldPlayerRemove, ScrWorldPlayerRemove},
-    {&RPC_ScrWorldVehicleAdd, ScrWorldVehicleAdd},
-    {&RPC_ScrWorldVehicleRemove, ScrWorldVehicleRemove},
-    {&RPC_DamageVehicle, DamageVehicle},
-    {&RPC_ScrSetVehicleParamsEx, ScrSetVehicleParamsEx},
-    {&RPC_EnterVehicle, EnterVehicle},
-    {&RPC_ExitVehicle, ExitVehicle},
-    {&RPC_ScrServerJoin, ScrServerJoin},
-    {&RPC_ScrServerQuit, ScrServerQuit},
-    {&RPC_ScrInitGame, ScrInitGame},
-    {&RPC_Chat, Chat},
-    {&RPC_RequestClass, RequestClass},
-    {&RPC_RequestSpawn, RequestSpawn},
-    {&RPC_EditAttachedObject, EditAttachedObject},
-    {&RPC_EditObject, EditObject},
-    {&RPC_EnterEditObject, EnterEditObject},
-    {&RPC_ScrCancelEdit, ScrCancelEdit},
-    {&RPC_ScrUpdateCameraTarget, ScrUpdateCameraTarget},
-    {&RPC_ClientCheck, ClientCheck},
-    {&RPC_ScrCreateActor, ScrCreateActor},
-    {&RPC_ScrDestroyActor, ScrDestroyActor},
-#pragma todo("dl custom model rpcs (179 ModelInfo, 180 CustomModelsReset, 183 ModelFile, 185 FinishedDownloading)")
-};
-
-void RegisterRPCs(RakClientInterface* pRakClient)
+void RegisterRPCs()
 {
-    for (const NetRpcEntry& e : s_RPCs)
-        pRakClient->RegisterAsRemoteProcedureCall(e.pID, e.pfn);
-}
-
-void UnRegisterRPCs(RakClientInterface* pRakClient)
-{
-    for (const NetRpcEntry& e : s_RPCs)
-        pRakClient->UnregisterAsRemoteProcedureCall(e.pID);
+    for (const SCallHandler& handler : s_aCalls)
+        CRpcQueue::SetHandler(handler);
 }

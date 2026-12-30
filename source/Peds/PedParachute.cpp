@@ -11,11 +11,11 @@
 #include "../ModelInfo/ClumpModelInfo.h"
 #include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Scripts/Commands.h"
 #include "../Vehicles/Train.h"
 #include "../Weapons/WeaponInfo.h"
 #include "../World/Objects/Object.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "Events/Events.h"
@@ -28,13 +28,12 @@
 #include "Tasks/TaskBasic.h"
 #include "Tasks/TaskTypes.h"
 
-// main.scm's tuning globals
-#define PARACHUTE_FLOAT_SPEED 5.0f        // $1500
-#define PARACHUTE_SINK_SPEED -5.0f        // $1501
-#define PARACHUTE_DECEL_SINK_SPEED -1.5f  // $1503
-#define PARACHUTE_SKYDIVE_MAX_FALL -30.0f // $1504
-#define PARACHUTE_SKYDIVE_SPEED 32.0f     // $1505
-#define PARACHUTE_SKYDIVE_DRIFT_Y 0.0f    // $1506
+#define PARACHUTE_FLOAT_SPEED 5.0f                   // $1500
+#define PARACHUTE_SINK_SPEED -5.0f                   // $1501
+#define PARACHUTE_DECEL_SINK_SPEED -1.5f             // $1503
+#define PARACHUTE_SKYDIVE_MAX_FALL -30.0f            // $1504
+#define PARACHUTE_SKYDIVE_SPEED 32.0f                // $1505
+#define PARACHUTE_SKYDIVE_DRIFT_Y 0.0f               // $1506
 
 #define PARACHUTE_STICK_DEADZONE 40
 #define PARACHUTE_ANIM_BLOCK "PARACHUTE"
@@ -92,7 +91,6 @@ static bool HasParachuteWeapon(CPed* pPed)
     return false;
 }
 
-// IS_CHAR_IN_AIR
 static bool IsPedInAir(CPed* pPed)
 {
     if (pPed->m_nPedFlags.bIsInTheAir)
@@ -106,7 +104,6 @@ static bool IsPedInAir(CPed* pPed)
     return false;
 }
 
-// GET_CHAR_HEIGHT_ABOVE_GROUND
 static float GetHeightAboveGround(CPed* pPed)
 {
     const CVector& pos = pPed->GetPosition();
@@ -139,7 +136,8 @@ static void GiveParachuteTask(CPed* pPed, CTask* pTask, int32 command)
     if (pEvent)
     {
         const int iVacantSlot = CPedScriptedTaskRecord::GetVacantSlot();
-        CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, command, (const CEventScriptCommand*)pEvent);
+        if (iVacantSlot >= 0)
+            CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, command, (const CEventScriptCommand*)pEvent);
     }
 }
 
@@ -172,7 +170,6 @@ static bool HasPedAnimTaskFinished(CPed* pPed)
     return status == CPedScriptedTaskRecordData::MAX_NUM_STAGES;
 }
 
-// PLAY_OBJECT_ANIM
 static void PlayObjectAnim(CObject* pObj, const char* pAnim, float blend, bool bLoop, bool bHoldLastFrame)
 {
     if (!pObj || !pObj->m_pRwObject)
@@ -191,7 +188,6 @@ static void PlayObjectAnim(CObject* pObj, const char* pAnim, float blend, bool b
     CAnimManager::BlendAnimation((rw::Clump*)pObj->m_pRwObject, pHier, flags, blend);
 }
 
-// IS_OBJECT_PLAYING_ANIM
 static bool IsObjectPlayingAnim(CObject* pObj, const char* pAnim)
 {
     return pObj && pObj->m_pRwObject && pObj->m_pRwObject->type == rw::Clump::ID && RpAnimBlendClumpIsInitialized((rw::Clump*)pObj->m_pRwObject) &&
@@ -240,7 +236,6 @@ static void MoveObjectWithVelocity(CObject* pObj, const CVector& pos)
     CWorld::ClearSpaceForMissionEntity(pos, pObj);
 }
 
-// SET_CHAR_HEADING
 static void SetPedHeadingDegrees(CPed* pPed, float heading)
 {
     if (heading < 0.0f)
@@ -253,15 +248,6 @@ static void SetPedHeadingDegrees(CPed* pPed, float heading)
     pPed->m_fDesiredHeading = DEGTORAD(heading);
     pPed->SetHeading(DEGTORAD(heading));
     pPed->UpdateRwMatrix();
-}
-
-static float WrapHeading180(float heading)
-{
-    if (heading > 180.0f)
-        heading -= 360.0f;
-    if (-180.0f > heading)
-        heading += 360.0f;
-    return heading;
 }
 
 CPedParachute* CPedParachute::Find(const CPed* pPed)
@@ -380,7 +366,6 @@ void CPedParachute::ReleaseAnims()
     m_bHasAnims = false;
 }
 
-// SET_CHAR_ROTATION
 void CPedParachute::SetRotation(float x, float y, float z)
 {
     if (m_pPed->m_nPedFlags.bInVehicle)
@@ -505,7 +490,6 @@ void CPedParachute::Process(CPad* pPad)
         {
             AudioEngine.ReportMissionAudioEvent(SOUND_FREEFALL_START, ParachuteFrontendSoundPos);
             m_state = PARACHUTE_SKYDIVE;
-            // SET_CURRENT_CHAR_WEAPON
             for (int32 i = 0; i < NUM_WEAPON_SLOTS; i++)
             {
                 if (pPed->m_WeaponSlots[i].m_eWeaponType == WEAPONTYPE_PARACHUTE)
@@ -589,14 +573,14 @@ void CPedParachute::ProcessSkydive(CPad* pPad)
 
     float delta = stickX / 4.267f;
     delta -= m_roll;
-    delta *= GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+    delta *= GetParachuteEase30(1.0f / 20.0f);
     m_roll += delta;
-    m_heading -= m_roll / 5.0f * GetParachuteStep30(); // as at 30 fps
-    m_heading = WrapHeading180(m_heading);
+    m_heading -= m_roll / 5.0f * GetParachuteStep30();
+    m_heading = CMaths::NormalizeAngle(m_heading);
 
     delta = stickY / 4.267f;
     delta -= m_pitch;
-    delta *= GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+    delta *= GetParachuteEase30(1.0f / 20.0f);
     m_pitch += delta;
 
     CVector vel = GetPedVelocity(pPed);
@@ -669,7 +653,7 @@ void CPedParachute::ProcessSkydive(CPad* pPad)
     }
 
     // fire (circle) opens the chute
-    if (pPad && pPad->GetButtonCircle() && !CPad::GetPad(0)->JustOutOfFrontEnd && HaveParachuteAnimsLoaded() && m_objectState == CHUTE_ARMED)
+    if (pPad && pPad->GetButtonCircle() && !pPad->JustOutOfFrontEnd && HaveParachuteAnimsLoaded() && m_objectState == CHUTE_ARMED)
     {
         PlayPedAnim(pPed, "PARA_OPEN", PARACHUTE_ANIM_BLOCK, 8.0f, false, false, false, true, -2);
         AudioEngine.ReportMissionAudioEvent(SOUND_FREEFALL_STOP, ParachuteFrontendSoundPos);
@@ -748,7 +732,6 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
         m_pCollision = CreateParachuteObject(MODEL_PARA_COLLISION, CVector(0.0f, 0.0f, 0.0f));
         m_pCollision->RegisterReference((CEntity**)&m_pCollision);
         m_pCollision->m_nFlags.bIsVisible = false;
-        // SET_OBJECT_DYNAMIC
         if (m_pCollision->m_nFlags.bIsStatic)
         {
             m_pCollision->SetIsStatic(false);
@@ -766,10 +749,10 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
 
         float delta = stickX / 4.267f;
         delta -= m_roll;
-        delta *= GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+        delta *= GetParachuteEase30(1.0f / 20.0f);
         m_roll += delta;
-        m_heading -= m_roll / 15.0f * GetParachuteStep30(); // as at 30 fps
-        m_heading = WrapHeading180(m_heading);
+        m_heading -= m_roll / 15.0f * GetParachuteStep30();
+        m_heading = CMaths::NormalizeAngle(m_heading);
 
         m_velocity.x = -(CMaths::Sin(DEGTORAD(m_heading)) * PARACHUTE_FLOAT_SPEED);
         m_velocity.y = CMaths::Cos(DEGTORAD(m_heading)) * PARACHUTE_FLOAT_SPEED;
@@ -780,7 +763,7 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
         {
             if (absX > absY)
             {
-                m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+                m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f);
                 if (stickX >= 0 && m_anim != 2)
                 {
                     PlayPedAnim(pPed, "PARA_STEERR", PARACHUTE_ANIM_BLOCK, 1.0f, true, false, false, true, -2);
@@ -799,7 +782,7 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
                 if (stickY >= 0)
                 {
                     // pulling back slows the fall
-                    m_velocity.z += (PARACHUTE_DECEL_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+                    m_velocity.z += (PARACHUTE_DECEL_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f);
                     if (m_anim != 4)
                     {
                         PlayPedAnim(pPed, "PARA_DECEL", PARACHUTE_ANIM_BLOCK, 1.0f, true, false, false, true, -2);
@@ -809,7 +792,7 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
                 }
                 if (0 > stickY)
                 {
-                    m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+                    m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f);
                     if (m_anim != 5)
                     {
                         PlayPedAnim(pPed, "PARA_FLOAT", PARACHUTE_ANIM_BLOCK, 1.0f, true, false, false, true, -2);
@@ -821,7 +804,7 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
         }
         else
         {
-            m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f); // as at 30 fps
+            m_velocity.z += (PARACHUTE_SINK_SPEED - m_velocity.z) * GetParachuteEase30(1.0f / 20.0f);
             if (m_anim != 5 && m_anim != 1)
             {
                 PlayPedAnim(pPed, "PARA_FLOAT", PARACHUTE_ANIM_BLOCK, 1.0f, true, false, false, true, -2);
@@ -842,7 +825,7 @@ void CPedParachute::ProcessOpen(CPad* pPad, bool bResumed)
         }
 
         // triangle drops the chute
-        if (pPad && pPad->GetButtonTriangle() && !CPad::GetPad(0)->JustOutOfFrontEnd)
+        if (pPad && pPad->GetButtonTriangle() && !pPad->JustOutOfFrontEnd)
         {
             pPed->GetPedIntelligence()->FlushImmediately(true);
             m_state = PARACHUTE_CANCEL;

@@ -29,7 +29,6 @@ typedef struct
     float pitch;
 } LimbOrientation;
 
-// CPedIK::m_flags
 enum
 {
     PEDIK_GUN_REACHED_TARGET = 1,

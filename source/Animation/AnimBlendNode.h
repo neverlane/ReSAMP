@@ -47,6 +47,5 @@ public:
     bool SetupKeyFrameCompressed();
 
 private:
-    // steps to the keyframe the remaining time falls in, false if there's nothing to step to
-    bool NextKeyFrame(bool bCompressed, bool& bLooped);
+    bool NextKeyFrame(bool bCompressed, bool& bLooped);            // steps to the keyframe the remaining time falls in, false if there's nothing to step to
 };

@@ -1,6 +1,7 @@
 #include "FontRender.h"
 
 #include "../../Core/Charset.h"
+#include "../../Core/MemoryMgr.h"
 #include "../ClientConfig.h"
 #include "GuiBase.h"
 
@@ -12,7 +13,6 @@
 
 CFonts* pDefaultFont;
 
-// decoded text of the current DrawText: code points and, with colour tags, each one's colour
 static std::vector<uint32> s_fontCodes;
 static std::vector<uint32> s_fontColors;
 
@@ -66,7 +66,7 @@ void CGuiFont::Release()
     {
         if (m_pages[i].raster)
             m_pages[i].raster->destroy();
-        free(m_pages[i].alpha);
+        CMemoryMgr::Free(m_pages[i].alpha);
     }
     memset(m_pages, 0, sizeof(m_pages));
     m_nPages = 0;
@@ -74,7 +74,7 @@ void CGuiFont::Release()
     m_face.Release();
 }
 
-bool CGuiFont::Create(int height, int width, int weight, uint8 charset, uint8 quality, const char* face)
+bool CGuiFont::Create(int height, int width, int weight, uint8 charset, uint8 quality, const char* face, bool bCommonGlyphs)
 {
     Release();
     static uint32 s_lastId;
@@ -99,6 +99,8 @@ bool CGuiFont::Create(int height, int width, int weight, uint8 charset, uint8 qu
     // deviation: cleartype qualities get gdi's grayscale glyphs, as before
     if (!m_face.Create(height, width, weight, charset == FONT_CHARSET_SYMBOL, m_bAntialiased, face))
         return false;
+    if (!bCommonGlyphs)
+        return true;
     // optimisation: ascii and cyrillic are rendered up front, a new glyph mid game rerenders it and uploads its page
     for (uint32 ch = 0x20; ch < 0x7f; ch++)
         GetGlyph(ch);
@@ -127,7 +129,7 @@ bool CGuiFont::AllocGlyph(int w, int h, Glyph& glyph)
         // the raster comes with the first flush, text laid out into memory never needs one
         page = &m_pages[m_nPages++];
         page->raster = nullptr;
-        page->alpha = (uint8*)calloc(PAGE_SIZE, PAGE_SIZE);
+        page->alpha = (uint8*)CMemoryMgr::Calloc(PAGE_SIZE, PAGE_SIZE, 0);
         page->cursorX = page->cursorY = 1;
         page->rowHeight = 0;
         page->dirty = true;
@@ -350,7 +352,6 @@ void CGuiFont::Flush()
         uint8* pixels = page.raster->lock(0, rw::Raster::LOCKWRITE | rw::Raster::LOCKNOFETCH);
         if (pixels)
         {
-            // premultiplied white: the coverage in every channel
             int stride = page.raster->stride;
             for (int y = 0; y < PAGE_SIZE; y++)
             {
@@ -565,8 +566,6 @@ void CGuiFont::DrawQuads(const std::vector<GlyphQuad>& quads, int x, int y)
         Flush();
 }
 
-// CFonts
-
 CFonts::CFonts() : m_pFont(nullptr), m_pLittleFont(nullptr), m_pShadow(nullptr), m_pLittleShadow(nullptr), m_pLicensePlateFont(nullptr), m_nFontHeight(0), m_nLittleFontHeight(0)
 {
     Reset();
@@ -636,7 +635,6 @@ void CFonts::DrawText(const char* text, RECT rect, uint32 color, bool shadow)
         return;
     if (shadow)
     {
-        // the four offsets go out in one flush
         m_pShadow->BeginBatch();
         --rect.top;
         m_pShadow->DrawTextPlain(text, -1, &rect, DT_NOCLIP, 0xff000000);

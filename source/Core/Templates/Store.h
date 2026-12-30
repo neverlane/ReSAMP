@@ -16,7 +16,6 @@ public:
     {
         m_nextItem = 0;
     }
-    // NULL when the store is full
     T* GetNextItem()
     {
         if (m_nextItem >= SIZE)

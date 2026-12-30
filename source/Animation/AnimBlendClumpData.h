@@ -42,7 +42,6 @@ class CAnimBlendHierarchy;
 
 class CAnimBlendClumpData
 {
-    // RpAnimBlendClump.cpp walks the association list
     friend CAnimBlendAssociation* RpAnimBlendClumpAddAssociation(rw::Clump* pClump, CAnimBlendAssociation* pAssociation, uint32 PlayFlags, float fStartTime, float fBlendAmount);
     friend void RpAnimBlendClumpSetBlendDeltas(rw::Clump* pClump, uint32 flag, float delta);
     friend void RpAnimBlendClumpRemoveAssociations(rw::Clump* pClump, uint32 flag);
@@ -74,7 +73,6 @@ class CAnimBlendClumpData
     AnimBlendFrameData* m_pFrameDataArray;
 
 public:
-    // throw(): the original's `new CAnimBlendClumpData` has no exception handling
     CAnimBlendClumpData() throw();
     ~CAnimBlendClumpData();
     void SetNumberOfBones(int32 num);
@@ -82,7 +80,6 @@ public:
     {
         return m_numBones;
     }
-    // RpAnimBlendClumpInit's copy calls SetNumberOfBones
     void SetNumberOfFrames(int32 num)
     {
         SetNumberOfBones(num);

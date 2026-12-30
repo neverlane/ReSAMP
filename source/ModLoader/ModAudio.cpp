@@ -1,10 +1,10 @@
-// mod loader: std.bank and std.tracks, natively
 #include "ModAudio.h"
 
 #include "../Audio/AESoundManager.h"
 #include "../Audio/Hardware/AEAudioHardware.h"
 #include "../Core/CdStream.h"
 #include "../Core/Platform/platform.h"
+#include "../Core/Threading/Thread.h"
 #include "../Core/_stl_extensions.h"
 #include "ModFiles.h"
 #include "ModLoader.h"
@@ -28,7 +28,7 @@ struct tModAudioFile
 {
     std::string path;
     int32 priority;
-    std::string stamp; // its path, size and last write, to tell a change
+    std::string stamp;            // its path, size and last write, to tell a change
 };
 
 struct tModWave
@@ -58,12 +58,6 @@ struct tModBank
     std::vector<tBankPiece> pieces;
 };
 
-struct tBankSlotMemory
-{
-    char* pMemory;
-    uint32 size;
-};
-
 // by lower case name
 static std::map<std::string, tModAudioFile> gModSfxPaks;
 static std::map<std::string, tModAudioFile> gModStreamPaks;
@@ -71,17 +65,15 @@ static std::map<std::string, tModAudioFile> gModConfigFiles;
 // by lower case pack, bank in the pack (1 based) and sound (0 based)
 static std::map<std::tuple<std::string, uint32, uint32>, tModWave> gModWaves;
 
-static std::vector<std::string> gSfxPakNames; // lower case, PakFiles.dat's order
+static std::vector<std::string> gSfxPakNames;            // lower case, PakFiles.dat's order
 static std::vector<std::string> gSfxPakPaths;
-static std::map<int32, tModBank> gModBanks; // by bank
+static std::map<int32, tModBank> gModBanks;            // by bank
 // the banks' waves as they were built, by bank, to tell which a rescan changes
 static std::map<int32, std::string> gBankStamps;
 // BankLkup.dat's lookups before the mods' waves changed their sizes
 static std::vector<tBankLookup> gStockBankLookup;
 static const tBankLookup* gpBankLookup;
 static int16 gNumBanks;
-static std::vector<tBankSlotMemory> gBankSlotMemory;
-static std::vector<char*> gOldBankSlotMemory;
 
 // the bank reader, the cd stream channel's stand-in
 static std::thread gBankReader;
@@ -94,7 +86,7 @@ static int16 gBankReadBank;
 static uint32 gBankReadOffset;
 static uint32 gBankReadSize;
 static char* gpBankReadDest;
-static std::vector<FILE*> gSfxPakFiles; // the reader's
+static std::vector<FILE*> gSfxPakFiles;            // the reader's
 
 // GetStreamPackPath's, by lower case name: the stream thread asks while a rescan changes them, the paths are kept
 // for good
@@ -104,7 +96,6 @@ static std::unordered_map<std::string, const char*> gStreamPakPaths;
 const char* const gDefaultSfxPaks[] = {"feet", "genrl", "pain_a", "script", "spc_ea", "spc_fa", "spc_ga", "spc_na", "spc_pa"};
 const char* const gDefaultStreamPaks[] = {"aa", "adverts", "ambience", "beats", "ch", "co", "cr", "cutscene", "ds", "hc", "mh", "mr", "nj", "re", "rg", "tk"};
 
-// the last part of a path, lower case
 static std::string GetLowerFilename(const char* pPath)
 {
     const char* pName = pPath;
@@ -240,7 +231,6 @@ static void AddModWave(const CMod& mod, const std::vector<std::string>& parts, c
 
 static void CollectModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath, void*)
 {
-    // the path's parts, lower case
     std::vector<std::string> parts;
     const char* pStart = pRelPath;
     for (const char* p = pRelPath;; p++)
@@ -366,7 +356,7 @@ static uint32 GetSoundSize(const tBankHeader& header, int sound, int numSounds, 
 static void BuildModBank(int32 BankID, tBankLookup& lookup, const std::map<uint32, const tModWave*>& waves)
 {
     FILE* file = GameFOpen(gSfxPakPaths[lookup.PackFile].c_str(), "rb");
-    tBankHeader original;
+    tBankHeader original = {};
     bool bRead = file && fseek(file, (long)lookup.FileOffset, SEEK_SET) == 0 && fread(&original, sizeof(original), 1, file) == 1;
     if (file)
         fclose(file);
@@ -534,7 +524,10 @@ void CModAudio::Rescan()
 
     // the banks are built once the audio starts; before that it takes the waves as they are
     if (gpBankLookup)
+    {
+        AESoundManager.WaitForChannels();
         AEAudioHardware.ReloadModBanks([](int16 BankSlotID) { AESoundManager.CancelSoundsInBankSlot(BankSlotID, true); });
+    }
 }
 
 const char* CModAudio::GetConfigPath(const char* pGamePath)
@@ -567,11 +560,10 @@ void CModAudio::SetSfxPaks(const tSfxPackFile* pPaks, int16 NumPaks)
     }
 }
 
-void CModAudio::BuildBanks(tBankLookup* pLookup, int16 NumBanks, int16 NumBankSlots)
+void CModAudio::BuildBanks(tBankLookup* pLookup, int16 NumBanks)
 {
     gpBankLookup = pLookup;
     gNumBanks = NumBanks;
-    gBankSlotMemory.assign(NumBankSlots > 0 ? NumBankSlots : 0, tBankSlotMemory{NULL, 0});
     gStockBankLookup.assign(pLookup, pLookup + std::max<int16>(NumBanks, 0));
 
     gBankStamps.clear();
@@ -584,7 +576,7 @@ void CModAudio::BuildBanks(tBankLookup* pLookup, int16 NumBanks, int16 NumBankSl
     gbBankReaderQuit = false;
     gbBankReadQueued = false;
     gbBankReading = false;
-    gBankReader = std::thread(BankReaderThread);
+    gBankReader = CThread::Start("Sound banks", THREADPRIORITY_NORMAL, BankReaderThread);
 }
 
 void CModAudio::RebuildBanks(tBankLookup* pLookup, int16 NumBanks, std::vector<bool>& changed)
@@ -636,13 +628,6 @@ void CModAudio::ShutdownBanks()
     }
     gSfxPakFiles.clear();
 
-    for (tBankSlotMemory& memory : gBankSlotMemory)
-        delete[] memory.pMemory;
-    gBankSlotMemory.clear();
-    for (char* pMemory : gOldBankSlotMemory)
-        delete[] pMemory;
-    gOldBankSlotMemory.clear();
-
     gModBanks.clear();
     gBankStamps.clear();
     gStockBankLookup.clear();
@@ -667,28 +652,4 @@ void CModAudio::ReadBank(int16 BankID, uint32 Offset, void* pDest, uint32 NumByt
 int CModAudio::GetBankReadStatus()
 {
     return gbBankReading ? CDSTREAM_STATUS_READING : 0;
-}
-
-char* CModAudio::GetBankSlotMemory(int16 BankSlotID, uint32 NumBytes, char* pSlot, uint32 SlotBytes)
-{
-    if (BankSlotID < 0 || (size_t)BankSlotID >= gBankSlotMemory.size())
-        return pSlot;
-
-    tBankSlotMemory& memory = gBankSlotMemory[BankSlotID];
-    if (!memory.pMemory)
-    {
-        if (NumBytes <= SlotBytes)
-            return pSlot;
-    }
-    else if (NumBytes <= memory.size)
-        return memory.pMemory;
-
-    // mod loader: a bank or sound larger than BankSlot.dat's slot gets a larger block, as Mod Loader allocated
-    // them; half as much again, so a slot grows a few times at most
-    uint32 size = std::max(NumBytes, std::max(SlotBytes, memory.size) / 2 * 3);
-    if (memory.pMemory)
-        gOldBankSlotMemory.push_back(memory.pMemory);
-    memory.pMemory = new char[size];
-    memory.size = size;
-    return memory.pMemory;
 }

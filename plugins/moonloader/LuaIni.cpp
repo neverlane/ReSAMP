@@ -25,7 +25,6 @@ struct Ordered
                 return &item.second;
         return nullptr;
     }
-    // a name that's there again takes the old place
     T& Put(const std::string& name)
     {
         if (T* found = Find(name))
@@ -182,7 +181,6 @@ bool FindIni(const std::string& name, std::string& found)
     return false;
 }
 
-// the file argument, the script's own file name without one
 std::string IniName(lua_State* L, int index)
 {
     if (!lua_isnoneornil(L, index))
@@ -293,7 +291,6 @@ std::string ParentPath(const std::string& path)
     return slash == std::string::npos ? std::string() : path.substr(0, slash);
 }
 
-// every folder of the path made
 void MakeDirectories(const std::string& path)
 {
     for (size_t i = 1; i <= path.size(); i++)
@@ -365,7 +362,7 @@ int IniSave(lua_State* L)
     lua_pushboolean(L, 1);
     return 1;
 }
-} // namespace
+}
 
 int luaopen_inicfg(lua_State* L)
 {

@@ -3,7 +3,6 @@
 #include "../Core/_types.h"
 #include "Color.h"
 
-// the sub-font CFontDetails::ExtraFont selects
 enum
 {
     SUBFONT_NOT_USED,
@@ -11,8 +10,6 @@ enum
     SUBFONT_LETTERS_ONLY,
 };
 
-// CFont::SetFontStyle's styles (FO_FONT_STYLE_JAPAN is the same style as SPACEAGE) and CFont::SetOrientation's
-// alignments
 enum
 {
     FO_FONT_STYLE_BANK,
@@ -25,8 +22,7 @@ enum
     FO_FONT_STYLE_JAPAN = 2,
 };
 
-// half of a glyph's height h at scale s, as PrintChar's rectangles and GetHeight take it
-#define HALF_GLYPH_HEIGHT(s, h) (((s) * (h)) / 2.0f)
+#define HALF_GLYPH_HEIGHT(s, h) (((s) * (h)) / 2.0f)            // half of a glyph's height h at scale s, as PrintChar's rectangles and GetHeight take it
 
 // the two font textures (fonts.txd's font1 and font2), CFont::Size's and CFont::Sprite's entries, one per style up to
 // FO_FONT_STYLE_STANDARD
@@ -39,16 +35,11 @@ enum
 // draws the two main fonts' characters below 192 in
 #define FONT_GLYPH_SIZE 32.0f
 #define FONT_TALL_GLYPH_HEIGHT 40.0f
-// the gap under each line, at scale 1 (GetHeight, PrintStringFromBottom, ProcessCurrentString, GetTextRect)
-#define FONT_LINE_SPACING 2.0f
-// GetTextRect's border round the text
-#define FONT_TEXT_RECT_MARGIN 4.0f
-// fontBuffer: the render states and characters queued for RenderFontBuffer
-#define FONT_BUFFER_SIZE 512
-// GetStringWidth's copy of the string: at most one less than this many characters
-#define FONT_MAX_WIDTH_STRING 400
-// ParseToken's `~h~`: the colour so far, brightened by this (each channel capped at 255)
-#define FONT_HIGHLIGHT_SCALE 1.5f
+#define FONT_LINE_SPACING 2.0f                // the gap under each line, at scale 1 (GetHeight, PrintStringFromBottom, ProcessCurrentString, GetTextRect)
+#define FONT_TEXT_RECT_MARGIN 4.0f            // GetTextRect's border round the text
+#define FONT_BUFFER_SIZE 512                  // fontBuffer: the render states and characters queued for RenderFontBuffer
+#define FONT_MAX_WIDTH_STRING 400             // GetStringWidth's copy of the string: at most one less than this many characters
+#define FONT_HIGHLIGHT_SCALE 1.5f             // ParseToken's `~h~`: the colour so far, brightened by this (each channel capped at 255)
 
 enum
 {
@@ -111,7 +102,6 @@ struct CFontRenderState
     int8 EdgeAmount;
 };
 
-// what GetStringWidth measures with in place of the current style
 struct CFontTextStyle
 {
     int32 Style;
@@ -120,7 +110,6 @@ struct CFontTextStyle
     bool Proportional;
 };
 
-// the `~r~`, `~g~`... tokens' colours
 struct CFontTokenColours
 {
     CRGBA Red;
@@ -135,7 +124,6 @@ struct CFontTokenColours
 class CRect;
 class CSprite2d;
 
-// the button icons CFont::PS2Symbol selects (the `~u~`, `~x~`... tokens)
 enum
 {
     FO_PS2_NONE,
@@ -173,9 +161,8 @@ protected:
 public:
     static CFontRenderState RenderState;
 
-    // the game's, set by Initialise
     static CFontTokenColours TokenColours;
-    static void (*InsertControlKeys)(char* pString); // puts the keys' names in place of the `~k~` tokens
+    static void (*InsertControlKeys)(char* pString);            // puts the keys' names in place of the `~k~` tokens
 
     static void LoadFontValues(const char* pPath);
     static void Shutdown();
@@ -222,8 +209,6 @@ public:
     static uint8 RemapCharacterWithoutGraphic(uint8 Character);
 };
 
-// a thunk that jumps to CFont::RenderFontBuffer
 void RenderFontBuffer();
 
-// defined in Font.cpp
 void AsciiToGxtChar(const char* aStr, char* pOutput);

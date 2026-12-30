@@ -13,7 +13,6 @@
 #define VAG_SPECIAL_LOCKED_DOOR 0x20
 #define VAG_SPECIAL_NO_OPEN_DOOR_BEFORE_GETTING_IN 0x40
 
-// CVehicleAnimGroupData::m_vehicleAnimGroups' size
 #define NUM_VEHICLE_ANIM_GROUPS 30
 
 class CVehicleAnimGroup
@@ -128,7 +127,6 @@ public:
         fStart = m_processDoorStartTimes[iProcessType];
         fStop = m_processDoorStopTimes[iProcessType];
     }
-    // the polarity of these flags is unconfirmed
     bool DoCloseDoorAfterGettingOut() const
     {
         return (m_specialFlags & VAG_SPECIAL_NO_CLOSE_DOOR_AFTER_GETTING_OUT) == 0;
@@ -158,8 +156,7 @@ public:
 class CVehicleAnimGroupData
 {
 public:
-    // declared but never defined
-    CVehicleAnimGroupData();
+    CVehicleAnimGroupData();            // declared but never defined
     static CVehicleAnimGroup m_vehicleAnimGroups[NUM_VEHICLE_ANIM_GROUPS];
     static void Set(const int groupIndex, const CVehicleAnimGroup& a)
     {

@@ -14,7 +14,6 @@ typedef struct
     CAESound* SoundPtr;
 } tWaterCannonSound;
 
-// the water cannon sound indices
 enum
 {
     AE_WATER_CANNON_SQUIRT_1,

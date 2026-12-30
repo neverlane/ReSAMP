@@ -14,7 +14,6 @@ inline uint32 GETTIMEINMILLISECONDS()
 
 class CRect;
 
-// m_PrefsLanguage: the languages
 enum LANGUAGE
 {
     LANGUAGE_ENGLISH,
@@ -24,15 +23,13 @@ enum LANGUAGE
     LANGUAGE_SPANISH,
 };
 
-// m_PrefsFrameLimiter: what the frame limiter caps the fps at
 enum
 {
     FRAME_LIMITER_OFF,
-    FRAME_LIMITER_FPSLIMIT, // sa-mp's /fpslimit
+    FRAME_LIMITER_FPSLIMIT,
     NUM_FRAME_LIMITERS,
 };
 
-// m_PrefsPlayMode: the user tracks' play modes
 enum
 {
     AE_PLAY_MODE_RADIO,
@@ -41,7 +38,6 @@ enum
     AE_NUM_PLAY_MODES,
 };
 
-// CurrentHelperMessage: the helper texts
 enum
 {
     HELPER_NONE,
@@ -53,14 +49,12 @@ enum
     HELPER_SAVED_STATS,
 };
 
-// RedefiningControls: which controls the redefine screen edits
 enum
 {
     REDEFINE_FOOT,
     REDEFINE_CAR,
 };
 
-// MouseInBounds: what the mouse is over
 enum
 {
     STANDARD_MENU_ITEM = 2,
@@ -88,16 +82,6 @@ enum eAudioOutputModes
     AE_NUM_OUTPUT_MODES,
 };
 
-// DisplayWarningScreenForUnboundControls
-enum
-{
-    REDEFINE_ERROR_UNBOUND_OK,
-    REDEFINE_ERROR_UNBOUND_FOOT,
-    REDEFINE_ERROR_UNBOUND_VEHICLE,
-    REDEFINE_ERROR_UNBOUND_GENERAL,
-};
-
-// DrawWindow's swirls
 enum
 {
     SWIRLS_NONE,
@@ -149,7 +133,7 @@ enum
 #define MENU_TITLE_SCALE_Y 2.1f
 #define MENU_SUBTITLE_X 60.0f
 #define MENU_SUBTITLE_Y 97.0f
-#define MENU_OPTION_START_X 320 // the screen's centre
+#define MENU_OPTION_START_X 320            // the screen's centre
 #define MENU_OPTION_START_Y 130
 #define MENU_OPTION_SPACING 30
 #define MENU_ARROW_GAP 40.0f
@@ -166,30 +150,25 @@ enum
 #define SLIDER_SEGMENT_WIDTH 3.0f
 #define SLIDER_HOVER_HEIGHT 25
 
-// the warning screens' times, in ms: the one for unbound controls stays UNBOUND_WARNING_TIME, or until escape after
-// UNBOUND_WARNING_MIN_TIME; the user track scan's shows for at least USER_TRACK_SCAN_MIN_TIME
-#define UNBOUND_WARNING_TIME 7000
-#define UNBOUND_WARNING_MIN_TIME 1000
-#define USER_TRACK_SCAN_MIN_TIME 3000
+#define USER_TRACK_SCAN_MIN_TIME 3000            // the user track scan's warning screen shows for at least this many ms
 
-// the front end's "none" (as MenuSystem.h's MENU_NONE, which m_field30 holds with no CMenuSystem menu open): no language
+// the front end's "none" (as MenuSystem.h's MENU_NONE, which m_nLegendMenu holds with no CMenuSystem menu open): no language
 // yet (m_previousLanguage, so that HasLanguageChanged reports a change), and no screen or option seen yet (the statics
 // that remember the last one)
 #define FRONTEND_NONE (-99)
 
-// SwitchToNewScreen's screen for going back: the current screen's parent (aScreens's m_nParentScreen)
-#define SCREEN_GO_BACK (-2)
+#define SCREEN_GO_BACK (-2)            // SwitchToNewScreen's screen for going back: the current screen's parent (aScreens's m_nParentScreen)
 
 // m_ControlMethod's values; the menu shows the default (anything else) as the mouse
 #define CONTROL_METHOD_MOUSE_KEYBOARD 0
 #define CONTROL_METHOD_JOYPAD 1
 
-// m_field24's values, the radar's mode (MENUOPT_RADAR_MODE cycles through them): the map and blips, the blips only, off
+// m_PrefsRadarMode's values, the radar's mode (MENUOPT_RADAR_MODE cycles through them): the map and blips, the blips only, off
 #define RADAR_MODE_MAP_AND_BLIPS 0
 #define RADAR_MODE_BLIPS_ONLY 1
 #define RADAR_MODE_OFF 2
 
-// the settings' ranges. The brightness (m_field3c) runs from 0 to BRIGHTNESS_MAX in steps of BRIGHTNESS_STEP, and the
+// the settings' ranges. The brightness (m_PrefsBrightness) runs from 0 to BRIGHTNESS_MAX in steps of BRIGHTNESS_STEP, and the
 // gamma is it / BRIGHTNESS_GAMMA_SCALE; the volumes from 0 to VOLUME_MAX in steps of VOLUME_STEP; the draw distance
 // (m_PrefsLOD) from LOD_MIN to LOD_MAX in LOD_NUM_STEPS steps; the mouse's speed in MOUSE_ACCEL_NUM_STEPS steps of
 // MAX_HORIZ_MOUSE_ACCEL
@@ -201,7 +180,7 @@ enum
 #define LOD_MIN 0.925f
 #define LOD_MAX 1.8f
 #define LOD_NUM_STEPS 16.0f
-#define LOD_RANGE 0.875f // LOD_MAX - LOD_MIN, which the slider divides by
+#define LOD_RANGE 0.875f            // LOD_MAX - LOD_MIN, which the slider divides by
 #define MOUSE_ACCEL_NUM_STEPS 15.0f
 
 // the settings' defaults (SetDefaultPreferences): the brightness and its gamma (BRIGHTNESS_DEFAULT /
@@ -211,7 +190,6 @@ enum
 #define LOD_DEFAULT 1.2f
 #define MOUSE_ACCEL_DEFAULT 0.0025f
 
-// the map's legend groups (m_field45), which the legend's menu on the map switches on and off
 #define NUM_MAP_LEGEND_GROUPS 5
 
 // the frontend map (NEW_MAP_SCALE is half its size, MAP_OFFSET_X and MAP_OFFSET_Y its centre). Its default centre is
@@ -235,8 +213,7 @@ enum
 #define MAP_WINDOW_BOTTOM 388.0f
 #define MAP_BORDER_SIZE 4.0f
 #define MAP_CURSOR_MARGIN 4
-// ProcessStreaming streams the map's sections (RADAR_NUM_TILES each way) in the window or within this many of it
-#define MAP_STREAM_MARGIN 3.0f
+#define MAP_STREAM_MARGIN 3.0f            // ProcessStreaming streams the map's sections (RADAR_NUM_TILES each way) in the window or within this many of it
 
 // moving the map's cursor: a key or a stick moves it MAP_AXIS_MAX (a full axis) / MAP_AXIS_MAX * MAP_SCROLL_STEP *
 // the scroll speed (MAP_SCROLL_SPEED_KEYS, or MAP_SCROLL_SPEED_MOUSE with the mouse), at most every MAP_PRESS_TIME ms;
@@ -250,17 +227,25 @@ enum
 #define MAP_DPAD_SCALE 0.6f
 #define MAP_MOUSE_DRAG_STEP 14.0f
 
-// the full map waits this long after the menu opens, with a message
-#define MAP_SHOW_DELAY 400
+#define MAP_SHOW_DELAY 400            // the full map waits this long after the menu opens, with a message
 
-// the settings file (gta_sa.set, SaveSettings and LoadSettings): three check bytes spread through it, which
-// LoadSettings tests before taking the settings
+// the original's settings file (gta_sa.set, ImportSettings): three check bytes spread through it, which are tested
+// before taking the settings
 #define SETTINGS_CHECK1 0x54
 #define SETTINGS_CHECK2 0x1d
 #define SETTINGS_CHECK3 0x5f
 
-// the anti-aliasing setting's highest level (m_PrefsAntiAliasingDisp, 1 for none), if the card has that many
-#define ANTIALIASING_MAX_LEVEL 4
+// how the edges are smoothed: by several samples a pixel, by CMAA2 over the finished scene or by the frames before
+enum eAntialiasingMode
+{
+    ANTIALIASING_MSAA,
+    ANTIALIASING_CMAA2,
+    ANTIALIASING_TAA,
+    NUM_ANTIALIASING_MODES
+};
+#define ANTIALIASING_MAX_LEVEL 3                                                                  // from 0, off: 2, 4 and 8 samples or the others' low, medium and high
+#define NUM_ANTIALIASING_CHOICES (1 + NUM_ANTIALIASING_MODES * ANTIALIASING_MAX_LEVEL)            // the menu's list: off, then each mode's levels
+bool IsAntialiasingChoiceSupported(int32 choice);
 
 // the redefine screen (DrawControllerBound and DrawControllerSetupScreen): its list's top and line heights (on foot
 // with the mouse and keyboard or the joypad, in a car), the actions it lists (on foot, fewer with the mouse and
@@ -275,14 +260,11 @@ enum
 #define NUM_REDEFINE_CAR_ACTIONS 25
 #define REDEFINE_COLUMN_WIDTH 75.0f
 #define REDEFINE_FLASH_TIME 150
-#define REDEFINE_NO_ACTION (-1)
-#define REDEFINE_COMBO (-2)
+#define MAX_REDEFINE_COLUMNS 4
 
-// the redefine screen's up and down keys and the menus' left and right keys repeat at most every this many ms
-#define MENU_KEY_REPEAT_TIME 200
+#define MENU_KEY_REPEAT_TIME 200            // the redefine screen's up and down keys and the menus' left and right keys repeat at most every this many ms
 
-// the height below an entry's y over which the mouse picks it
-#define MENU_OPTION_HOVER_HEIGHT 26
+#define MENU_OPTION_HOVER_HEIGHT 26            // the height below an entry's y over which the mouse picks it
 
 // the helper text at the screen's bottom right (DisplayHelperText): its place, and its fade: it starts at
 // HELPER_FADE_START (alpha, held at 255 until it drops below) and loses HELPER_FADE_STEP every HELPER_FADE_TIME ms
@@ -298,36 +280,30 @@ enum
 #define FRONTEND2_TXD_SIZE 0x4c000
 #define FRONTEND3_TXD_SIZE 0x6800
 
-// the _padNN members are bytes nothing declares yet
 class CMenuManager
 {
 public:
-    bool m_field0;  // reserved legacy frontend state
-    float m_field4; // reserved legacy frontend state; stats scrolling removed
     bool m_PrefsUseVibration;
-    // MENUOPT_HUD_MODE toggles it and CHud::Draw tests it
-    uint8 m_PrefsDisplayHud; // saved with the settings
-    int32 m_field24;         // saved with the settings; MENUOPT_RADAR_MODE cycles it through 0-2
-    uint8 _pad28[0x2c - 0x28];
-    int32 m_field2c; // a blip, which DoSettingsBeforeStartingAGame clears (waypoint blip)
-    int8 m_field30;  // a CMenuSystem menu, MENU_NONE for none (SwitchMenuOnAndOff)
-    // MENUOPT_ONOFF_CONTDISPLAY toggles it and the constructor clears it
+    uint8 m_PrefsDisplayHud;            // saved with the settings
+    int32 m_PrefsRadarMode;             // saved with the settings; MENUOPT_RADAR_MODE cycles it through 0-2
+    int32 waypoint_blip;                // DoSettingsBeforeStartingAGame clears it
+    int8 m_nLegendMenu;                 // a CMenuSystem menu, MENU_NONE for none (SwitchMenuOnAndOff)
     bool m_DisplayControllerOnFoot;
-    bool m_field32;              // MENUOPT_RESUME sets it
-    bool m_field33;              // CGame::InitAfterLostFocus sets it
-    bool bPauseWhenInWidescreen; // lets the pause menu open while the camera is in widescreen (SwitchMenuOnAndOff)
+    bool m_bWantsToCloseMenu;
+    bool m_bWantsToOpenMenu;
+    bool bPauseWhenInWidescreen;            // lets the pause menu open while the camera is in widescreen (SwitchMenuOnAndOff)
     int32 m_KeyPressedCode;
-    int32 m_field3c; // the brightness, as CTimeCycle::CalcColoursForPoint reads it; LoadSettings sets
-                     // the gamma to it / 512
+    int32 m_PrefsBrightness;            // the brightness, as CTimeCycle::CalcColoursForPoint reads it; LoadSettings sets
+                                        // the gamma to it / 512
     float m_PrefsLOD;
     uint8 m_PrefsShowSubtitles;
-    bool m_field45[NUM_MAP_LEGEND_GROUPS]; // the legend's groups, which SetDefaultPreferences sets in a loop:
-                                           // CRadar::DisplayThisBlip reads 0, 1 and 3, CRadar::DrawCoordBlip 2 (normal
-                                           // blips on the frontend map) and CRadar::DrawRadarGangOverlay 4
+    bool m_bShowLegendGroup[NUM_MAP_LEGEND_GROUPS];            // the legend's groups, which SetDefaultPreferences sets in a loop:
+                                                               // CRadar::DisplayThisBlip reads 0, 1 and 3, CRadar::DrawCoordBlip 2 (normal
+                                                               // blips on the frontend map) and CRadar::DrawRadarGangOverlay 4
     // MENUOPT_ONOFF_LEGEND toggles it, SetDefaultPreferences clears it after m_PrefsUseWideScreen
-    uint8 m_PrefsShowLegend;    // saved with the settings
-    uint8 m_PrefsUseWideScreen; // an eAspectRatioSetting
-    uint8 m_PrefsFrameLimiter;  // a FRAME_LIMITER_*
+    uint8 m_PrefsShowLegend;               // saved with the settings
+    uint8 m_PrefsUseWideScreen;            // an eAspectRatioSetting
+    uint8 m_PrefsFrameLimiter;             // a FRAME_LIMITER_*
     uint8 m_PrefsAutoRetune;
     int8 m_PrefsSfxVolume;
     int8 m_PrefsMusicVolume;
@@ -336,23 +312,19 @@ public:
     int32 CurrentOption;
     bool ExitToOS;
     bool DisplayingMap;
-    bool m_field5a;
-    bool m_field5b; // what Process passes ProcessStreaming
-    bool m_field5c; // CGame::InitAfterLostFocus reads it
-    bool m_field5d; // was the restart request, unused (SA-MP still writes it)
-    int8 m_field5e; // was WinMain's state after a restart, unused (SA-MP still writes it)
-    bool m_field5f; // was the script save-menu request, unused
+    bool m_bHoldMapStreaming;
+    bool m_bLoadingMap;
+    bool m_bMenuActive;
+    bool m_bActivateSaveMenu;            // the scripts' request for the save menu, nothing opens it
     float NEW_MAP_SCALE;
     float MAP_OFFSET_X;
     float MAP_OFFSET_Y;
-    float m_field70; // the player's position, set with MAP_OFFSET_X by CRadar::SetMapCentreToPlayerCoords
-    float m_field74;
-    // InOptionsMenu: DrawStandardMenus tests it with SCR_MAP, the current option and the warning screens.
-    bool InOptionsMenu;            // CRadar::LimitToMap reads it
-    int32 m_PrefsKeyboardLanguage; // a LANGUAGE
-    int8 m_PrefsLanguage;          // SetFontScaleLang reads it
+    float MAP_AREA_X;            // the player's position, set with MAP_OFFSET_X by CRadar::SetMapCentreToPlayerCoords
+    float MAP_AREA_Y;
+    bool InOptionsMenu;
+    int32 m_PrefsKeyboardLanguage;            // a LANGUAGE
+    int8 m_PrefsLanguage;
     int8 m_previousLanguage;
-    bool LoadedLanguage;
     int32 ListSelection;
     int32 RenderScreenOnce;
     int32 ScreenXOffset;
@@ -371,9 +343,10 @@ public:
     int32 MousePosY;
     bool m_PrefsMipMap;
     bool m_PrefsAutoMediaScan;
-    int32 m_PrefsAntiAliasing;
-    int32 m_PrefsAntiAliasingDisp;
-    int8 m_ControlMethod; // 0 mouse and keyboard, 1 joypad
+    int32 m_PrefsAntiAliasingMode;             // eAntialiasingMode
+    int32 m_PrefsAntiAliasingLevel;            // to ANTIALIASING_MAX_LEVEL
+    int32 m_PrefsAntiAliasingDisp;             // the menu's choice, not applied yet
+    int8 m_ControlMethod;                      // 0 mouse and keyboard, 1 joypad
     int32 m_PrefsResolution;
     int32 m_PrefsResolutionDisp;
     int32 m_PrefsSubSystem;
@@ -387,12 +360,14 @@ private:
     bool bFrontEnd_ReloadObrTxtGxt;
 
 public:
-    void* m_fieldec; // CheckRedefineControlInput tests it with pControlEdit
+    void* m_pEditTarget;
+
 private:
     int32* pControlEdit;
 
 public:
-    bool m_fieldf4; // Initialise only goes back to the first screen when it's clear
+    bool m_bSaveMenuFromScript;
+
 private:
     CSprite2d FrontEndSprites[SPRITEI_MAX_NUM];
     bool TexturesLoaded;
@@ -400,16 +375,15 @@ private:
     int8 PreviousScreen;
 
 public:
-    bool m_field1ade; // LoadSettings sets it
+    bool m_bApplyVideoSettings;
+
 private:
     eMouseButtons MouseButtonJustClicked;
     eJOY_BUTTONS JoyButtonJustClicked;
 
 public:
-    bool m_field1ae8; // set when the action being defined is a button combination
 private:
     bool MenuIsAbleToQuit;
-    int8 DisplayWarningScreenForUnboundControls;
     bool DisplayWarningScreenForUserTrackScanning;
     int32 DefaultsFadeCounter;
     bool key_pressed[5];
@@ -418,7 +392,11 @@ private:
     int32 MouseInBounds;
     int32 CurrentMouseOption;
     bool m_bJustEnteredOption;
+
+public:
     bool m_EditingControlOptions;
+
+private:
     bool m_DeleteAllBoundControls;
     bool m_DeleteAllNextDefine;
     int32 OptionToChange;
@@ -473,10 +451,13 @@ public:
     void ReloadTexturesForMods();
     void ReloadTextForMods();
     uint8 GetNumberOfMenuOptions();
-    // mod loader: an entry the cursor passes over, not drawn: MENUOPT_SKIP or one the mod loader hides
-    bool IsOptionSkipped(int32 option);
+    bool IsOptionSkipped(int32 option);            // mod loader: an entry the cursor passes over, not drawn: MENUOPT_SKIP or one the mod loader hides
     void SaveSettings();
     void LoadSettings();
+    void ImportSettings();
+    int32 GetMultiSamplingLevels() const;
+    int32 GetAntialiasingChoice() const;
+    void SetAntialiasingChoice(int32 choice);
     void SetDefaultPreferences(int8 ScreenToDefault);
     bool CheckFrontEndUpInput();
     bool CheckFrontEndDownInput();
@@ -485,9 +466,8 @@ public:
     bool CheckRedefineControlInput();
     bool ProcessPCMenuOptions(int8 LeftRight, bool EnterMenuOption);
     void DrawControllerSetupScreen();
-    void DrawContollerScreenExtraText(int StartingYPos);
-    void DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen);
-    void CheckCodesForControls(int WhereInputHasCameFrom);
+    void DrawControllerBound(uint16 StartingYPos);
+    void CheckCodesForControls(int32 key);
     void RedefineScreenUserInput(bool* EnterMenuOption, bool* GoBackOneMenu);
     void CentreMousePointer();
     void SetHelperText(int helper_type);
@@ -495,13 +475,12 @@ public:
     void DisplayHelperText(const char* passedHelper);
     bool CheckHover(int32 bleft, int32 bright, int32 btop, int32 bbottom);
     void DrawQuitGameScreen();
-    bool IsField5cSet()
+    bool IsMenuActive()
     {
-        return m_field5c ? true : false;
+        return m_bMenuActive ? true : false;
     }
     bool IsOnMapScreen();
 };
 
 extern CMenuManager FrontEndMenuManager;
-// Frontend.cpp's
 extern bool gbModelViewer;

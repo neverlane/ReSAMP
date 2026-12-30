@@ -14,6 +14,8 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <string.h>
+
 void CAnimBlendAssociation::UpdateTimeStep(float fTimeStep, float oneOverTotalTime)
 {
     if (IsFlagSet(ABA_FLAG_ISPLAYING))
@@ -212,6 +214,55 @@ void RpAnimBlendClumpUpdateAnimations(rw::Clump* pClump, float fTimeStep, bool b
     }
 
     pClump->getFrame()->updateObjects();
+}
+
+bool RpAnimBlendClumpUpdateAnimations(rw::Clump* pClump)
+{
+    CAnimBlendClumpData* pAnimBlendClump = RPANIMBLENDCLUMPDATAPTR(pClump);
+    AnimBlendFrameData* pFrames = pAnimBlendClump->GetFrameDataArray();
+    if (!pFrames || !(pFrames[0].Flags & ANIMFRAME_UPDATED_OFFSCREEN))
+        return false;
+
+    // as the update's, but nothing advances: a node of an animation that isn't playing keeps its time
+    AnimBlendUpdateData animBlendUpdateData;
+    CAnimBlendAssociation* apPlaying[MAX_BLENDED_ANIMATIONS];
+    int32 numPlaying = 0;
+    int32 index = 0;
+    animBlendUpdateData.includePartial = FALSE;
+    for (ListLink* pList = pAnimBlendClump->GetList()->pNext; pList && index < MAX_BLENDED_ANIMATIONS - 1; pList = pList->pNext)
+    {
+        CAnimBlendAssociation* pAssociation = ANIMBLENDASSOC_FROM_LINK(pList);
+        if (!pAssociation->GetAnimHierarchy()->GetAnimSequences())
+            continue;
+        CAnimManager::UncompressAnimation(pAssociation->GetAnimHierarchy());
+        animBlendUpdateData.apAnimBlendNodeArrays[index++] = pAssociation->GetNode(0);
+        if (!pAssociation->IsFlagSet(ABA_FLAG_ISSYNCRONISED))
+            animBlendUpdateData.includePartial = TRUE;
+        if (pAssociation->IsFlagSet(ABA_FLAG_ISPLAYING))
+        {
+            pAssociation->ClearFlag(ABA_FLAG_ISPLAYING);
+            apPlaying[numPlaying++] = pAssociation;
+        }
+    }
+    animBlendUpdateData.apAnimBlendNodeArrays[index] = NULL;
+
+    float* pVelocity = pAnimBlendClump->GetVelocityPtr();
+    float velocity[2] = {0.0f, 0.0f};
+    if (pVelocity)
+        memcpy(velocity, pVelocity, sizeof(velocity));
+    gpAnimBlendClump = pAnimBlendClump;
+    RpAnimBlendNodeUpdateKeyframes(pFrames, &animBlendUpdateData, pAnimBlendClump->GetNumberOfBones());
+    if (IsClumpSkinned(pClump))
+        pAnimBlendClump->ForAllFrames(FrameUpdateCallBack<false, true>, &animBlendUpdateData);
+    else
+        pAnimBlendClump->ForAllFrames(FrameUpdateCallBack<false, false>, &animBlendUpdateData);
+    if (pVelocity)
+        memcpy(pVelocity, velocity, sizeof(velocity));
+    pFrames[0].Flags &= ~ANIMFRAME_UPDATED_OFFSCREEN;
+
+    for (int32 i = 0; i < numPlaying; i++)
+        apPlaying[i]->SetFlag(ABA_FLAG_ISPLAYING);
+    return true;
 }
 
 static void RpAnimBlendNodeUpdateKeyframes(AnimBlendFrameData* pFrameData, AnimBlendUpdateData* pAnimBlendUpdateData, int32 numBones)

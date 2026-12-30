@@ -1,5 +1,6 @@
 #include "References.h"
 
+#include "../Core/Threading/JobManager.h"
 #include "../Peds/Ped.h"
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
@@ -30,6 +31,7 @@ void CReferences::Init()
 
 void CEntity::RegisterReference(CEntity** ppAddress)
 {
+    ASSERT_NOT_IN_JOB();
     if (GetIsTypeBuilding() && !m_nFlags.bIsTempBuilding && !m_iplIndex)
         return;
 
@@ -105,6 +107,7 @@ void CEntity::RegisterReference(CEntity** ppAddress)
 
 void CEntity::CleanUpOldReference(CEntity** ppAddress)
 {
+    ASSERT_NOT_IN_JOB();
     if (pReferences)
     {
         CReference *pRef, **ppOldRef;
@@ -129,6 +132,7 @@ void CEntity::CleanUpOldReference(CEntity** ppAddress)
 
 void CEntity::ResolveReferences()
 {
+    ASSERT_NOT_IN_JOB();
     CReference *pRef, *pLastRef;
 
     for (pRef = pReferences; pRef; pRef = pRef->pNext)
@@ -155,6 +159,7 @@ void CEntity::ResolveReferences()
 
 void CEntity::PruneReferences()
 {
+    ASSERT_NOT_IN_JOB();
     CReference *pRef, **ppRef, *pNextRef;
 
     pRef = pReferences;

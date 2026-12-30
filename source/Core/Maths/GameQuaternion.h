@@ -12,6 +12,5 @@ public:
     void Set(const CMatrix& mat);
     void Get(CMatrix* mat) const;
     void Normalise();
-    // t = 0 gives a, t = 1 gives b
-    void Slerp(const CGameQuaternion& a, const CGameQuaternion& b, float t);
+    void Slerp(const CGameQuaternion& a, const CGameQuaternion& b, float t);            // t = 0 gives a, t = 1 gives b
 };

@@ -1,4 +1,3 @@
-// samp itself: players, chat commands, what the client sends and the server
 #include "SampFuncs.h"
 
 #include <Core/_stl_extensions.h>
@@ -40,7 +39,6 @@ enum
     PACKET_SPECTATOR_SYNC = 212,
 };
 
-// samp's structs
 #define ONFOOT_SYNC_SIZE 68
 #define INCAR_SYNC_SIZE 63
 #define AIM_SYNC_SIZE 31
@@ -50,7 +48,6 @@ enum
 #define BULLET_SYNC_SIZE 40
 #define SPECTATOR_SYNC_SIZE 18
 
-// one of our own to send
 class CBitStream
 {
 public:
@@ -91,8 +88,6 @@ static void SendPacket(const CBitStream& bs, eReSAMPReliability reliability, int
 {
     g_samp->SendPacket(bs.m_handle, RESAMP_PRIORITY_HIGH, reliability, channel);
 }
-
-// samp
 
 // 0AF6=0,samp spawn_player
 static int8 CmdForceSpawn(CScript* pScript)
@@ -329,8 +324,6 @@ static int8 CmdSendDamageCar(CScript* pScript)
     return 0;
 }
 
-// chat commands
-
 struct tChatCommand
 {
     CScript* pScript;
@@ -419,8 +412,6 @@ static int8 CmdIsChatCommandHooked(CScript* pScript)
     return 0;
 }
 
-// players
-
 // 0B36=2,%2d% = samp get_player_nickname %1d%
 static int8 CmdGetPlayerNickname(CScript* pScript)
 {
@@ -432,7 +423,6 @@ static int8 CmdGetPlayerNickname(CScript* pScript)
 // 0B37=2,%2d% = samp get_player_color %1d%
 static int8 CmdGetPlayerColor(CScript* pScript)
 {
-    // samp's GetPlayerColor: argb, the local player's too
     WriteInt(pScript, (int32)g_samp->GetPlayerColor(ReadInt(pScript)));
     return 0;
 }
@@ -514,7 +504,6 @@ static int8 CmdGetPlayerScore(CScript* pScript)
     return 0;
 }
 
-// a remote player's id
 static bool IsRemotePlayer(int32 id, bool bStreamed)
 {
     return id != g_samp->GetLocalPlayer() && (bStreamed ? g_samp->IsPlayerStreamed(id) : g_samp->IsPlayerConnected(id));
@@ -587,8 +576,6 @@ static int8 CmdStoreAimData(CScript* pScript)
 {
     return StorePlayerData(pScript, RESAMP_SYNC_AIM);
 }
-
-// sends: a packet id and the script's struct as it lies in its memory
 
 static int8 SendSyncData(CScript* pScript, uint8 packetId, size_t size, eReSAMPReliability reliability, int32 channel)
 {
@@ -804,8 +791,6 @@ static int8 CmdSendCarDestroyed(CScript* pScript)
     return 0;
 }
 
-// forced syncs (0C81-0C88): the local player's sends, now
-
 // 0C81=1,samp force_vehicle_sync %1d%
 static int8 CmdForceDrivingSync(CScript* pScript)
 {
@@ -865,8 +850,6 @@ static int8 CmdForceWeaponsSync(CScript* pScript)
     g_samp->SendSync(RESAMP_SYNC_WEAPONS, 0, 0);
     return 0;
 }
-
-// server
 
 // 0B38=2,samp connect_to_server %1d% port %2d%
 static int8 CmdConnect(CScript* pScript)

@@ -27,27 +27,24 @@ class IKChain_c;
 #define PED_LOCAL_DIR_BACK 2
 #define PED_LOCAL_DIR_RIGHT 3
 
-// standing still till the idle is fully blended in, and the dying ped's car: the handbrake and the pause at the wheel
 #define STAND_STILL_IDLE_BLENDED 0.99f
 #define DIE_IN_CAR_HANDBRAKE_TIME 2000
 #define DIE_IN_CAR_PAUSE_TIME 2000
 
-// CTaskSimpleDead's blood pool: it starts 2 seconds after death and grows for 5 (full at 7), then stays as a permanent
-// shadow; and the bloody footprints a ped standing in it gets
+// CTaskSimpleDead's blood pool, times in ms from the death
 #define BLOOD_POOL_START_TIME 2000
 #define BLOOD_POOL_FULL_TIME 7000
 #define BLOOD_POOL_GROW_TIME 5000
-#define BLOOD_POOL_GROW_RATE 0.00015f // the pool's radius per ms
+#define BLOOD_POOL_GROW_RATE 0.00015f            // the pool's radius per ms
 #define BLOODY_FOOTPRINTS_COUNT 200
-#define BLOOD_POOL_SHADOW_ID_OFFSET 17 // added to the task's address for the static shadow's id
+#define BLOOD_POOL_SHADOW_ID_OFFSET 17            // added to the task's address for the static shadow's id
 #define BLOOD_POOL_SHADOW_Z_DIST 4.0f
 #define BLOOD_POOL_LIFETIME 40000
 
-// the on-fire tasks' scream odds, and the phone's model: in at 0.85 s into taking it out, away at 1.566 s into putting
-// it back
+// the phone's are anim times, in seconds
 #define ON_FIRE_SCREAM_PROBABILITY 0.1f
 #define PHONE_IN_MODEL_ANIM_TIME 0.85f
-#define PHONE_OUT_MODEL_ANIM_TIME 1.566 // a double
+#define PHONE_OUT_MODEL_ANIM_TIME 1.566            // a double
 
 class CTaskSimpleNone : public CTaskSimple
 {
@@ -402,7 +399,6 @@ public:
     {
         return m_tasks[0] == NULL;
     }
-    // unused
     const CTask* GetTask(const int i)
     {
         return m_tasks[i];
@@ -547,7 +543,7 @@ public:
 // CTaskSimpleIKManager's slots, as IKChainManager_c uses them: the look-at, then one per pointing arm (armId 0 and 1)
 #define IK_SLOT_LOOK_AT 0
 #define IK_SLOT_POINT_ARM 1
-#define IK_MANAGER_NUM_SLOTS 4 // CTaskSimpleIKManager's chain slots
+#define IK_MANAGER_NUM_SLOTS 4            // CTaskSimpleIKManager's chain slots
 
 class CTaskSimpleIKManager : public CTaskSimple
 {

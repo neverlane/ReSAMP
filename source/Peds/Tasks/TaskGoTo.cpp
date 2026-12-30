@@ -4,7 +4,6 @@
 #include "../../Animation/RpAnimBlend.h"
 #include "../../Collision/ColSphere.h"
 #include "../../Collision/SurfaceTable.h"
-#include "../../Core/General.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/ModelInfo.h"
@@ -56,7 +55,7 @@ const float g_VehicleAtRestSqr = 0.015625f;
 const float CTaskSimpleGoTo::ms_fTargetRadius = 0.5f;
 
 // a cosine ease from 1 down to 0 over s in [0, 1]
-#define UNK_MACRO_66E710(s) ((CMaths::Cos((s) * PI) * 0.5f) + 0.5f)
+#define COSINE_EASE_DOWN(s) ((CMaths::Cos((s) * PI) * 0.5f) + 0.5f)
 
 CTaskSimpleGoTo::CTaskSimpleGoTo(const int iMoveState, const CVector& vTarget, const float fTargetRadius) :
     CTaskSimple(), m_iMoveState(iMoveState), m_vTarget(vTarget), m_fTargetRadius(fTargetRadius), m_bDoingIK(false), m_bNewTarget(false), m_TargetSideFlags(0)
@@ -85,10 +84,9 @@ bool CTaskSimpleGoTo::HasCircledTarget(CPed* pPed)
 
 void CTaskSimpleGoTo::SetUpIK(CPed* pPed)
 {
-    CPad* pPad = CPad::GetPad(0);
     if (!pPed->GetIsOnScreen() || m_bDoingIK || g_ikChainMan.GetLookAtEntity(pPed) || pPed->GetPedIntelligence()->GetTaskSecondaryIK())
         return;
-    if (pPed == FindPlayerPed() && !pPad->DisablePlayerControls)
+    if (pPed->IsPlayer() && !((CPlayerPed*)pPed)->GetPadFromPlayer()->DisablePlayerControls)
         return;
     if (m_pParent && (m_pParent->GetTaskType() == CTaskTypes::TASK_COMPLEX_AVOID_OTHER_PED_WHILE_WANDERING || m_pParent->GetTaskType() == CTaskTypes::TASK_COMPLEX_AVOID_ENTITY))
         return;
@@ -182,14 +180,13 @@ bool CTaskSimpleGoToPoint::ProcessPed(CPed* pPed)
             pPed->SetMoveState((eMoveState)m_iMoveState);
             if (pPed->IsPlayer())
             {
-                if (CPad::GetPad(0)->DisablePlayerControls)
+                if (((CPlayerPed*)pPed)->GetPadFromPlayer()->DisablePlayerControls)
                 {
                     ((CPlayerPed*)pPed)->SetPlayerMoveBlendRatio(NULL);
                     ((CPlayerPed*)pPed)->SetRealMoveAnim();
                 }
                 else
                 {
-                    // starts false and is set where every test passes
                     bool bCanSprint = false;
                     if (!CWeaponInfo::GetWeaponInfo(pPed->GetWeapon()->GetWeaponType(), WEAPONSKILL_STD)->IsWeaponFlagSet(WEAPONINFO_HEAVY) &&
                         !(pPed->GetPedIntelligence()->GetTaskHold(false) && pPed->GetPedIntelligence()->GetTaskHold(false)->GetIsAnimPlaying()))
@@ -243,8 +240,8 @@ bool CTaskSimpleGoToPoint::ProcessPed(CPed* pPed)
             QuitIK(pPed);
             return true;
         }
-        float fDesiredHeading = CGeneral::GetRadianAngleBetweenPoints(vDir.x, vDir.y, 0.0f, 0.0f);
-        fDesiredHeading = CGeneral::LimitRadianAngle(fDesiredHeading);
+        float fDesiredHeading = CMaths::GetRadianAngleBetweenPoints(vDir.x, vDir.y, 0.0f, 0.0f);
+        fDesiredHeading = CMaths::LimitRadianAngle(fDesiredHeading);
         pPed->SetDesiredHeading(fDesiredHeading);
     }
     if (m_bNewTarget)
@@ -299,8 +296,8 @@ bool CTaskSimpleGoToPointFine::ProcessPed(CPed* pPed)
     }
 
     SetBlendedMoveAnim(pPed);
-    float heading = CGeneral::GetRadianAngleBetweenPoints(pedToTarget.x, pedToTarget.y, 0.0f, 0.0f);
-    heading = CGeneral::LimitRadianAngle(heading);
+    float heading = CMaths::GetRadianAngleBetweenPoints(pedToTarget.x, pedToTarget.y, 0.0f, 0.0f);
+    heading = CMaths::LimitRadianAngle(heading);
     pPed->SetDesiredHeading(heading);
     SetUpIK(pPed);
     return false;
@@ -498,8 +495,7 @@ bool CTaskSimpleAchieveHeading::MakeAbortable(CPed* pPed, const int iPriority, c
 
 void CTaskSimpleAchieveHeading::SetUpIK(CPed* pPed)
 {
-    CPad* pPad = CPad::GetPad(0);
-    if (pPed == FindPlayerPed() && !pPad->DisablePlayerControls)
+    if (pPed->IsPlayer() && !((CPlayerPed*)pPed)->GetPadFromPlayer()->DisablePlayerControls)
         return;
     if (!pPed->GetIsOnScreen() || m_bDoingIK || g_ikChainMan.GetLookAtEntity(pPed) || pPed->GetPedIntelligence()->GetTaskSecondaryIK())
         return;
@@ -527,7 +523,7 @@ bool CTaskSimpleAchieveHeading::ProcessPed(CPed* pPed)
     pPed->SetMoveState(PEDMOVE_STILL);
     pPed->SetMoveAnim();
     pPed->SetDesiredHeading(m_fDesiredHeading);
-    float fDiff = CMaths::Abs(CGeneral::LimitRadianAngle(CMaths::Abs(m_fDesiredHeading - pPed->GetCurrentHeading())));
+    float fDiff = CMaths::Abs(CMaths::LimitRadianAngle(CMaths::Abs(m_fDesiredHeading - pPed->GetCurrentHeading())));
     if (fDiff < m_fHeadingTolerance)
     {
         pPed->SetDesiredHeading(pPed->GetCurrentHeading());
@@ -1034,7 +1030,7 @@ float CTaskComplexFollowPointRoute::CalcBlendRatio(CPed* ped, bool slowing)
             s = 0.0f;
         else if (s > 1.0f)
             s = 1.0f;
-        m = UNK_MACRO_66E710(s);
+        m = COSINE_EASE_DOWN(s);
         if (slowing)
             m *= m_SpeedDecreaseAmt;
         else
@@ -1153,7 +1149,6 @@ CTaskComplexGotoDoorAndOpen::CTaskComplexGotoDoorAndOpen(CObject* pDoor) :
         REGISTER_REFERENCE(m_pDoor, (CEntity**)&m_pDoor);
 }
 
-// the door offsets
 static const float offsetFromDoorHinge = 0.75f;
 static const float offsetBeforeOpen = -0.5f;
 static const float offsetGoingIn = 2.0f;
@@ -1189,8 +1184,9 @@ CTask* CTaskComplexGotoDoorAndOpen::CreateFirstSubTask(CPed* pPed)
 {
     if (pPed->IsPlayer())
     {
-        CPad::GetPad(0)->DisableControlsPedCode();
-        m_bPlayerControlDisabled = true;
+        ((CPlayerPed*)pPed)->GetPadFromPlayer()->DisableControlsPedCode();
+        // a remote player's are back by themselves (CRemotePlayer::UpdatePedControl)
+        m_bPlayerControlDisabled = pPed->IsLocalPlayer();
     }
 
     m_timer.Set(CTimer::GetTimeInMilliseconds(), GOTO_DOOR_TIMEOUT);
@@ -1202,7 +1198,7 @@ CTask* CTaskComplexGotoDoorAndOpen::CreateFirstSubTask(CPed* pPed)
         CVector forward = m_pDoor->GetMatrix().GetForward();
         bool bGoingIn;
         bGoingIn = DotProduct(forward, posn - pPed->GetPosition()) > 0.0f;
-        CVector vec; // unused
+        CVector vec;            // unused
         posn += right * offsetFromDoorHinge;
         if (bGoingIn)
         {
@@ -1247,7 +1243,7 @@ CTask* CTaskComplexGotoDoorAndOpen::CreateNextSubTask(CPed* pPed)
         if (m_bOpenedDoor)
         {
             if (pPed->IsPlayer())
-                CPad::GetPad(0)->DisableControlsPedCode();
+                ((CPlayerPed*)pPed)->GetPadFromPlayer()->DisableControlsPedCode();
             return NULL;
         }
         else
@@ -1268,7 +1264,7 @@ CTask* CTaskComplexGotoDoorAndOpen::ControlSubTask(CPed* pPed)
         if (m_pSubTask->MakeAbortable(pPed, ABORT_PRIORITY_URGENT, NULL))
         {
             if (pPed->IsPlayer())
-                CPad::GetPad(0)->DisableControlsPedCode();
+                ((CPlayerPed*)pPed)->GetPadFromPlayer()->DisableControlsPedCode();
             return NULL;
         }
     }
@@ -1376,7 +1372,7 @@ float CTaskComplexTurnToFaceEntityOrCoord::ComputeTargetHeading(CPed* pPed) cons
     CVector vDir;
     vDir.FromSubtract(vTarget, pPed->GetPosition());
     vDir.Normalise();
-    const float fTargetHeading = CGeneral::GetRadianAngleBetweenPoints(vDir.x, vDir.y, 0.0f, 0.0f);
+    const float fTargetHeading = CMaths::GetRadianAngleBetweenPoints(vDir.x, vDir.y, 0.0f, 0.0f);
     return fTargetHeading;
 }
 
@@ -1459,7 +1455,7 @@ bool CTaskSimpleSlideToCoord::ProcessPed(CPed* pPed)
     if (bFinishedAnim && f2 < ms_fPosAccuracy * ms_fPosAccuracy)
     {
         float fHeadingDiff = pPed->GetCurrentHeading() - pPed->GetDesireadHeading();
-        fHeadingDiff = CGeneral::LimitRadianAngle(fHeadingDiff);
+        fHeadingDiff = CMaths::LimitRadianAngle(fHeadingDiff);
         if (CMaths::Abs(fHeadingDiff) < ms_fHeadingAccuracy)
             return true;
     }

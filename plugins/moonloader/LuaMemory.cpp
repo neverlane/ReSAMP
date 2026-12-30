@@ -106,8 +106,6 @@ static int NotSupported(lua_State* L)
     return 1;
 }
 
-// ---- the memory library ----
-
 // the scripts' memory at their addresses, past them a host pointer (ffi's, strptr's)
 static uint8* PointerAt(uint64 address, size_t size, bool bWrite, size_t* pAvailable)
 {

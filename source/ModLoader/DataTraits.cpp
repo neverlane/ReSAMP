@@ -8,10 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-//
-// the store
-//
-
 void CDataStore::Add(CDataEntry&& entry)
 {
     if (m_index.find(entry.key) != m_index.end())
@@ -53,10 +49,6 @@ void CDataStore::Reindex()
     for (size_t i = 0; i < m_aEntries.size(); i++)
         m_index.emplace(m_aEntries[i].key, i);
 }
-
-//
-// tokens
-//
 
 std::string& TrimDataLine(std::string& line)
 {
@@ -306,10 +298,6 @@ static std::string DataFormatRegex(const char* pFormat)
     return regex;
 }
 
-//
-// gta.dat and default.dat
-//
-
 class CGtaDatTraits : public CDataTraits
 {
 public:
@@ -358,10 +346,6 @@ public:
         return true;
     }
 };
-
-//
-// handling.cfg
-//
 
 class CHandlingTraits : public CDataTraits
 {
@@ -476,10 +460,6 @@ private:
     }
 };
 
-//
-// ide files
-//
-
 class CIdeTraits : public CDataTraits
 {
 public:
@@ -585,10 +565,6 @@ private:
     int32 m_numPaths = 0;
 };
 
-//
-// carcols.dat
-//
-
 class CCarcolsTraits : public CDataTraits
 {
 public:
@@ -666,10 +642,6 @@ private:
     int32 m_section = -1;
     int32 m_numColours = 0;
 };
-
-//
-// carmods.dat
-//
 
 class CCarmodsTraits : public CDataTraits
 {
@@ -751,10 +723,6 @@ private:
     int32 m_section = -1;
 };
 
-//
-// weapon.dat
-//
-
 class CWeaponTraits : public CDataTraits
 {
 public:
@@ -773,11 +741,9 @@ public:
         switch ((unsigned char)line[0])
         {
             case 0xa3:
-                // a melee weapon
                 entry.key = "weapon:" + LowerDataString(tokens[1]);
                 return true;
             case '$':
-                // a gun, at a skill
                 if (tokens.size() < 15)
                     return false;
                 entry.key = "weapon:" + LowerDataString(tokens[1]) + ":" + tokens[14];
@@ -795,10 +761,6 @@ public:
         return (unsigned char)line[0] != '%' && ParseLine(line, entry);
     }
 };
-
-//
-// melee.dat
-//
 
 class CMeleeTraits : public CDataTraits
 {
@@ -858,10 +820,6 @@ private:
     int32 m_line = 0;
 };
 
-//
-// animgrp.dat
-//
-
 class CAnimgrpTraits : public CDataTraits
 {
 public:
@@ -906,10 +864,6 @@ private:
     std::string m_group;
     int32 m_line = 0;
 };
-
-//
-// shopping.dat
-//
 
 class CShoppingTraits : public CDataTraits
 {
@@ -986,20 +940,16 @@ private:
     int32 m_line = 0;
 };
 
-//
-// the files of a line per entry
-//
-
 class CLineTraits : public CDataTraits
 {
 public:
     enum eKey
     {
-        KEY_NAME,          // the first token
-        KEY_NAME_ANY_CASE, // the first token in any case
-        KEY_NAME_AND_ID,   // the first two
-        KEY_PLACE,         // the line's place
-        KEY_WATER,         // a water polygon's corners
+        KEY_NAME,                     // the first token
+        KEY_NAME_ANY_CASE,            // the first token in any case
+        KEY_NAME_AND_ID,              // the first two
+        KEY_PLACE,                    // the line's place
+        KEY_WATER,                    // a water polygon's corners
     };
 
     CLineTraits(eKey key, const char* pEndLine = nullptr) : m_key(key)
@@ -1057,10 +1007,6 @@ private:
     eKey m_key;
     int32 m_line = 0;
 };
-
-//
-// the table
-//
 
 static CGtaDatTraits s_gtaDatTraits;
 static CHandlingTraits s_handlingTraits;

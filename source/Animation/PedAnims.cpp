@@ -1953,14 +1953,12 @@ void CPed::ApplyPackedAnimation(uint32 dwPacked)
     bool bLockX = ((dwFlags >> 1) & 1) != 0;
     bool bLockY = ((dwFlags >> 2) & 1) != 0;
     bool bFreeze = ((dwFlags >> 3) & 1) != 0;
-    uint32 dwDirection = (dwFlags >> 4) & 3;
-    int iTime = dwDirection == 2 ? 1 : (dwDirection == 1 ? -1 : 0);
-    ApplyAnimation(szLibrary, szName, fDelta, bLoop, bLockX, bLockY, bFreeze, iTime);
+    // a timed anim's time isn't in there, it plays until the sync ends it
+    ApplyAnimation(szLibrary, szName, fDelta, bLoop, bLockX, bLockY, bFreeze, -1);
     if (!memcmp(szLibrary, "PARACHUTE", 10))
         ProcessParachuteEvent(szName);
 }
 
-// anims whose block isn't loaded yet, played once it is
 struct PendingAnimation
 {
     CPed* pPed;
@@ -2037,20 +2035,13 @@ void CPed::ApplyAnimation(const char* szLibrary, const char* szName, float fDelt
     if (!bFreeze)
         flags |= ABA_FLAG_ISFINISHAUTOREMOVE;
 
-    // sa-mp waits up to 15ms for the block and drops the anim, here it's played once the block is in
-    CAnimBlock* pBlock = CAnimManager::GetAnimationBlock(iBlock);
-    if (!pBlock->m_loaded)
+    // sa-mp waits up to 15ms for the block and drops the anim, here it's played once the block is in. no waiting: this
+    // thread is the one that loads it
+    if (!CAnimManager::GetAnimationBlock(iBlock)->m_loaded)
     {
         CStreaming::RequestAnimations(iBlock, STRFLAG_MISSION_REQUIRED);
-        for (int i = 0; !pBlock->m_loaded; i++)
-        {
-            if (i == 14)
-            {
-                s_pendingAnimations.push_back({this, CPools::GetPedPool().GetIndex(this), iBlock, szLibrary, szName, flags, fDelta, iTime, CTimer::GetTimeInMilliseconds()});
-                return;
-            }
-            SDL_Delay(1);
-        }
+        s_pendingAnimations.push_back({this, CPools::GetPedPool().GetIndex(this), iBlock, szLibrary, szName, flags, fDelta, iTime, CTimer::GetTimeInMilliseconds()});
+        return;
     }
     PlayNamedAnim(this, szLibrary, szName, flags, fDelta, iTime);
 }

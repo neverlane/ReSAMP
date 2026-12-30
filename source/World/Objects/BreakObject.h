@@ -10,7 +10,6 @@ typedef struct
     char name[32];
 } Name32_t;
 
-// what BreakableStreamRead reads and copies
 typedef struct
 {
     uint32 version;
@@ -77,7 +76,6 @@ public:
     void SetBreakInfo(BreakInfo_t* pInfo, int32 breakStyle);
 };
 
-// BreakManager_c's slots: the objects breaking at once
 #define MAX_BREAK_OBJECTS 64
 
 class BreakManager_c
@@ -97,16 +95,14 @@ private:
     BreakObject_c* GetFirstFreeSlot();
 };
 
-// BreakManager_c::Add's breakStyle
 #define BREAKSTYLE_GROUPS 0
 #define BREAKSTYLE_SMASH 1
 
-// BreakGroup_t::m_restAxisId, the group's matrix axis along its shortest extent
+// the matrix axis along the group's shortest extent
 #define BREAK_REST_AXIS_RIGHT 0
 #define BREAK_REST_AXIS_UP 1
 #define BREAK_REST_AXIS_AT 2
 
 extern BreakManager_c g_breakMan;
 
-// the breakable object plugin (BreakObject.cpp)
 rw::bool32 BreakablePluginAttach();

@@ -1,4 +1,3 @@
-// downloads, on threads of their own
 #include "SampFuncs.h"
 
 #ifdef PLATFORM_WINDOWS

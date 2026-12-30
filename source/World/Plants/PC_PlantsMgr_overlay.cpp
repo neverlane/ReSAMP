@@ -13,7 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// the grass models and textures, which CPlantMgr::Initialise loads
 static rw::Texture* tex_gras07Si;
 
 static rw::Clump* ReadGrassClump(const char* pPath)
@@ -43,7 +42,6 @@ static rw::Texture* ReadGrassTexture(const char* pName, const char* pMask)
     return pTexture;
 }
 
-// rw's SetFilterModeOnAtomicsTextures
 static void SetFilterModeOnAtomicsTextures(rw::Atomic* pAtomic, rw::Texture::FilterMode filter)
 {
     rw::Geometry* pGeometry = pAtomic->geometry;
@@ -190,7 +188,7 @@ CPlantSurfProp* CPlantSurfPropMgr::AllocSurfProperties(uint16 nSurfaceType, bool
     return pSurfProp;
 }
 
-// reads data\plants.dat: one surface's plant per line, as 18 fields
+// one surface's plant per line, as 18 fields
 bool CPlantSurfPropMgr::LoadPlantsDat(const char* pFilename)
 {
     char gamePath[64];

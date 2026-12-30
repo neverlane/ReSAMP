@@ -6,6 +6,5 @@ class CScriptConsole
 {
 public:
     static void Init();
-    // runs the lines typed since the last call, at the scripts' time in the frame
-    static void Process();
+    static void Process();            // runs the lines typed since the last call, at the scripts' time in the frame
 };

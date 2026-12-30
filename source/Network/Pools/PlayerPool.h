@@ -9,11 +9,9 @@ class CLocalPlayer;
 class CRemotePlayer;
 class CPed;
 
-// sa-mp's PlayerColors: rgba by player id, the default palette until the server sets one
-void NetResetPlayerColors();
+void NetResetPlayerColors();            // sa-mp's PlayerColors: rgba by player id, the default palette until the server sets one
 void NetSetPlayerColor(uint32 dwIndex, uint32 dwColor);
-// also the radar colour lookup: 1004..1006 are sa-mp's fixed blip colours, anything else is returned as is
-uint32 NetGetPlayerColor(uint32 dwIndex);
+uint32 NetGetPlayerColor(uint32 dwIndex);            // also the radar colour lookup: 1004..1006 are sa-mp's fixed blip colours, anything else is returned as is
 
 // per-player scoreboard info (sa-mp's CPlayerInfo, renamed to avoid the engine's CPlayerInfo)
 class CNetPlayerInfo
@@ -112,8 +110,7 @@ public:
     }
 
     CRemotePlayer* GetAt(uint16 wPlayerID);
-    // the ped of remote player wPlayerID, null when there is none
-    CPed* GetRemotePlayerPed(uint16 wPlayerID);
+    CPed* GetRemotePlayerPed(uint16 wPlayerID);            // the ped of remote player wPlayerID, null when there is none
 
     const char* GetPlayerName(uint16 wPlayerID);
     void SetPlayerName(uint16 wPlayerID, const char* szName);
@@ -123,8 +120,7 @@ public:
     void SetPlayerPing(uint16 wPlayerID, uint32 dwPing);
     bool IsNPC(uint16 wPlayerID);
 
-    // player id for an engine ped (local player included), INVALID_PLAYER_ID when none
-    uint16 FindRemotePlayerIDFromPed(CPed* pPed);
+    uint16 FindRemotePlayerIDFromPed(CPed* pPed);            // player id for an engine ped (local player included), INVALID_PLAYER_ID when none
     CRemotePlayer* FindRemotePlayerFromPed(CPed* pPed);
 
     void DeactivateAll();

@@ -1,4 +1,3 @@
-// maths, the scripts' memory and the strings in it
 #include "SampFuncs.h"
 
 #include <Core/_stl_extensions.h>
@@ -8,8 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
-
-// math
 
 // 0C00=2,%2d% = abs %1d%
 static int8 CmdAbs(CScript* pScript)
@@ -156,8 +153,6 @@ static int8 CmdQuatToAxes(CScript* pScript)
     return 0;
 }
 
-// memory
-
 // 0C0C=4,%4d% = read_memory %1d% offset %2d% size %3d%
 static int8 CmdReadMemoryWithOffset(CScript* pScript)
 {
@@ -274,8 +269,6 @@ static int8 CmdGetElementPointer(CScript* pScript)
     WriteInt(pScript, (int32)(address + index * size));
     return 0;
 }
-
-// strings
 
 // 0C20=4,buffer %1d% element %2d% size %3d% = string %4d%
 static int8 CmdWriteStringToElement(CScript* pScript)
@@ -396,7 +389,7 @@ static int8 CmdStrTok(CScript* pScript)
     ReadPointerArg(pScript, &delimiters);
 
     uint32 token = 0;
-    size_t available;
+    size_t available = 0;
     char* p = address ? (char*)GetMemory(address, 1, &available, true) : NULL;
     s_nTokenAddress = 0;
     if (p && memchr(p, 0, available))
@@ -617,7 +610,6 @@ static int8 CmdHexToBin(CScript* pScript)
 // 0C3A=-1,%1d% = string_pointer %2d% (the rest skipped)
 static int8 CmdStringPointer(CScript* pScript)
 {
-    // the output first, written after the string's place is known
     uint8* pOutput = pScript->pc;
     SkipArgs(pScript, 1);
     uint8 type = GetArgType(pScript);
@@ -643,8 +635,6 @@ static int8 CmdStringPointer(CScript* pScript)
     SkipUnusedArgs(pScript);
     return 0;
 }
-
-// environment and text
 
 static std::string Utf16ToUtf8(const std::u16string& text)
 {
@@ -699,7 +689,6 @@ static std::u16string Utf8ToUtf16(const std::string& text)
     return out;
 }
 
-// utf-8, empty if there's none
 static std::string GetEnvironment(const std::string& name)
 {
 #ifdef PLATFORM_WINDOWS

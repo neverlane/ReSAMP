@@ -1,5 +1,6 @@
 #include "TaskManager.h"
 
+#include "../../Core/Threading/JobManager.h"
 #include "../../Vehicles/HandlingMgr.h"
 #include "../../World/Camera/Camera.h"
 #include "Task.h"
@@ -34,6 +35,7 @@ CTaskManager::~CTaskManager()
 
 void CTaskManager::SetTask(CTask* pTask, const int iPriority, const bool bForceNewTask)
 {
+    ASSERT_NOT_IN_JOB();
     if (!pTask && m_tasks[iPriority])
     {
         delete m_tasks[iPriority];

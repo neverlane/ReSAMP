@@ -23,8 +23,7 @@ typedef int16_t SHORT;
 typedef uint16_t USHORT;
 typedef char CHAR;
 typedef float FLOAT;
-// windows' is 16 bits, this is the compiler's wchar_t so L"" literals still fit
-typedef wchar_t WCHAR;
+typedef wchar_t WCHAR;            // windows' is 16 bits, this is the compiler's wchar_t so L"" literals still fit
 typedef int32_t HRESULT;
 
 typedef intptr_t INT_PTR;
@@ -213,6 +212,5 @@ inline int PtInRect(const RECT* rect, POINT point)
 #define ATTR_CONVERTED 0x02
 #define ATTR_TARGET_NOTCONVERTED 0x03
 
-// the virtual-key codes
 #include "../App/Input/VkCodes.h"
 #endif

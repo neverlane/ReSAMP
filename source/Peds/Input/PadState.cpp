@@ -605,103 +605,6 @@ static RsEventStatus KeyboardHandler(RsEvent event, void* param)
     }
 }
 
-// a button goes straight to the controller state unless the menu is up or pad one is mapped to pad two
-static RsEventStatus HandlePadButtonDown(int32* pPadID)
-{
-    bool UsingDebugPad = false;
-    int32 PadID;
-    eJOY_BUTTONS JoyButtonPressed;
-    int32 ButtonNum;
-
-    PadID = *pPadID;
-    CPad::GetPad(PadID);
-
-    if (CPad::m_bMapPadOneToPadTwo)
-        PadID = 1;
-    else
-        PadID = 0;
-
-    if (CPad::m_bMapPadOneToPadTwo)
-        UsingDebugPad = true;
-
-    ControlsManager.UpdateJoyButtonState(PadID);
-
-    for (ButtonNum = 0; ButtonNum < 16; ButtonNum++)
-    {
-        JoyButtonPressed = NO_JOYBUTTONS;
-        if (ControlsManager.m_arrJoyButtonState[ButtonNum] == true)
-            JoyButtonPressed = (eJOY_BUTTONS)(ButtonNum + 1);
-
-        if (!FrontEndMenuManager.m_field5c && !UsingDebugPad)
-            ControlsManager.AffectControllerStateOn_ButtonDown(JoyButtonPressed, JOY_STICK);
-        else
-            ControlsManager.UpdateJoyInConfigMenus_ButtonDown(JoyButtonPressed, PadID);
-    }
-
-    return rsEVENTPROCESSED;
-}
-
-// as HandlePadButtonDown, and none of it during a fixed or fly-by camera
-static RsEventStatus HandlePadButtonUp(int32* pPadID)
-{
-    bool UsingDebugPad = false;
-    bool InCutScene = false;
-    int32 PadID;
-    eJOY_BUTTONS JoyButtonReleased;
-    int32 ButtonNum;
-
-    PadID = *pPadID;
-    CPad::GetPad(PadID);
-
-    if (CPad::m_bMapPadOneToPadTwo)
-        PadID = 1;
-    else
-        PadID = 0;
-
-    if (CPad::m_bMapPadOneToPadTwo)
-        UsingDebugPad = true;
-
-    if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FIXED)
-        InCutScene = true;
-
-    ControlsManager.UpdateJoyButtonState(PadID);
-
-    for (ButtonNum = 1; ButtonNum < 16; ButtonNum++)
-    {
-        JoyButtonReleased = NO_JOYBUTTONS;
-        if (ControlsManager.m_arrJoyButtonState[ButtonNum] == false)
-            JoyButtonReleased = (eJOY_BUTTONS)(ButtonNum + 1);
-
-        if (!FrontEndMenuManager.m_field5c && !UsingDebugPad && !InCutScene)
-            ControlsManager.AffectControllerStateOn_ButtonUp(JoyButtonReleased, JOY_STICK);
-        else
-            ControlsManager.UpdateJoyInConfigMenus_ButtonUp(JoyButtonReleased, PadID);
-    }
-
-    return rsEVENTPROCESSED;
-}
-
-static RsEventStatus PadHandler(RsEvent event, void* param)
-{
-    switch (event)
-    {
-        case rsPADBUTTONDOWN:
-        {
-            return HandlePadButtonDown((int32*)param);
-        }
-
-        case rsPADBUTTONUP:
-        {
-            return HandlePadButtonUp((int32*)param);
-        }
-
-        default:
-        {
-            return rsEVENTNOTPROCESSED;
-        }
-    }
-}
-
 static float padX2;
 static float padY2;
 static float padX1;
@@ -712,7 +615,11 @@ int CapturePad(unsigned int padID)
     JoyState state;
 
     if (!ReadPad(padID, &state))
+    {
+        ControlsManager.m_OldJoyState = {};
+        ControlsManager.m_NewJoyState = {};
         return 0;
+    }
 
     if (ControlsManager.m_bJoyJustInitialised == true)
     {
@@ -725,8 +632,6 @@ int CapturePad(unsigned int padID)
         ControlsManager.m_OldJoyState = ControlsManager.m_NewJoyState;
         ControlsManager.m_NewJoyState = state;
     }
-
-    RsPadEventHandler(rsPADBUTTONUP, &padID);
 
     padX1 = state.lX * 0.0005f;
     padY1 = state.lY * 0.0005f;
@@ -749,11 +654,8 @@ int CapturePad(unsigned int padID)
     }
 
     padID = CPad::GetMapPadOneToPadTwo() != 0;
-
-    RsPadEventHandler(rsPADBUTTONUP, &padID);
-    RsPadEventHandler(rsPADBUTTONDOWN, &padID);
-
-    padID = CPad::GetMapPadOneToPadTwo() != 0;
+    if (padID == 1 || FrontEndMenuManager.m_bMenuActive)
+        ControlsManager.AffectPadFromJoyInMenus(padID);
 
     CPad* pPad = CPad::GetPad(padID);
 
@@ -831,7 +733,6 @@ int CapturePad(unsigned int padID)
 rw::bool32 AttachInputDevices()
 {
     RsInputDeviceAttach(rsKEYBOARD, KeyboardHandler);
-    RsInputDeviceAttach(rsPAD, PadHandler);
 
     return TRUE;
 }

@@ -3,6 +3,7 @@
 #include "../../Animation/RpAnimBlend.h"
 #include "../../Audio/GlobalSpeechContexts.h"
 #include "../../Core/General.h"
+#include "../../Core/Maths/Maths.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/ModelIds.h"
 #include "../../ModelInfo/ModelInfo.h"
@@ -46,8 +47,6 @@
 #include "../Tasks/TaskBasic.h"
 
 const float CEventVehicleCollision::ms_fDamageThresholdSpeed = 0.05f;
-
-float CPedDamageResponseCalculator::ms_fStealthKillDamage = 5555.55f;
 
 static TweakFloat PEDHEALTH_KNOCKDOWN = 15.0f;
 static TweakFloat PLAYERPED_KNOCKDOWN_BASIC = 10.0f;
@@ -373,8 +372,8 @@ bool CPedDamageResponseCalculator::IsBleedingWeapon(CPed* pVictim)
 CEventDamage::CEventDamage(CEntity* pInflictor, const uint32 nTime, const eWeaponType eWeaponUsed, const ePedPieceTypes eHitZone, const uint8 iPedHitDir,
                            const bool bJumpedOutOfMovingCar, const bool bDamagedInVehicle) :
     CEventEditableResponse(), m_pInflictor(pInflictor), m_nDamageTime(nTime), m_eWeaponUsed(eWeaponUsed), m_eHitZone(eHitZone), m_iPedHitDir(iPedHitDir),
-    m_bJumpedOutOfMovingCar(bJumpedOutOfMovingCar), m_bFallDown(false), m_bAnimAdded(false), m_nAnimGroup(ANIM_STD_PED), m_nAnimId(ANIM_STD_NUM), // no damage anim chosen yet
-    m_fAnimBlendSpeed(8.0f), m_fAnimPlaySpeed(1.0f), m_bWitnessedInVehicle(bDamagedInVehicle), m_bStealthMode(false)
+    m_bJumpedOutOfMovingCar(bJumpedOutOfMovingCar), m_bFallDown(false), m_bAnimAdded(false), m_nAnimGroup(ANIM_STD_PED), m_nAnimId(ANIM_STD_NUM), m_fAnimBlendSpeed(8.0f),
+    m_fAnimPlaySpeed(1.0f), m_bWitnessedInVehicle(bDamagedInVehicle), m_bStealthMode(false)
 {
     if (m_pInflictor)
         REGISTER_REFERENCE(m_pInflictor, &m_pInflictor);
@@ -1261,7 +1260,7 @@ bool CEventKnockOffBike::SetPedSafePosition(CPed* pPed)
         pPed->SetPedPositionInCar();
     }
     if (m_pVehicle->GetMatrix().GetUp().z < 0.0f)
-        pPed->m_fDesiredHeading = CGeneral::LimitRadianAngle(m_pVehicle->GetHeading() + PI);
+        pPed->m_fDesiredHeading = CMaths::LimitRadianAngle(m_pVehicle->GetHeading() + PI);
     else
         pPed->m_fDesiredHeading = m_pVehicle->GetHeading();
     pPed->m_fCurrentHeading = pPed->m_fDesiredHeading;

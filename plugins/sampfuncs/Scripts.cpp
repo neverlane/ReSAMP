@@ -1,4 +1,3 @@
-// what the scripts have among themselves: threads, shared variables and functions, console commands, timers and keys
 #include "SampFuncs.h"
 
 #include <Core/_crt_extensions.h>
@@ -12,14 +11,11 @@
 
 struct tScriptData
 {
-    // 0BFA's locals
     int32 aSavedLocals[32];
-    // 0BDE's, with what its wait was
     bool bPaused;
     uint32 savedActivateTime;
 };
 
-// zeroed when it's new
 static std::unordered_map<CScript*, tScriptData> s_ScriptData;
 
 static tScriptData& GetScriptData(CScript* pScript)
@@ -32,8 +28,6 @@ static CScript* GetScriptArg(CScript* pScript, int32 address)
 {
     return address ? g_memory->GetScript((uint32)address) : pScript;
 }
-
-// scripts
 
 // 0BDE=1,pause_thread %1d%
 static int8 CmdPauseScript(CScript* pScript)
@@ -85,8 +79,6 @@ static int8 CmdPopLocals(CScript* pScript)
     return 0;
 }
 
-// custom global variables
-
 enum
 {
     SCOPE_NONE,
@@ -104,7 +96,6 @@ struct tGlobalVariable
 
 static std::map<std::string, tGlobalVariable> s_GlobalVariables;
 
-// what a script may do with it: false if neither
 static bool GetGlobalVariableAccess(const tGlobalVariable& variable, CScript* pScript, bool* pbRead, bool* pbWrite)
 {
     int32 scope = variable.scope;
@@ -223,9 +214,6 @@ static int8 CmdGetGlobalVariableScope(CScript* pScript)
     return 0;
 }
 
-// misc
-
-// milliseconds
 static uint32 GetTicks()
 {
     static const auto start = std::chrono::steady_clock::now();
@@ -265,7 +253,6 @@ static int8 CmdProcessLineOfSight(CScript* pScript)
         value = ReadFloat(pScript);
     for (float& value : end)
         value = ReadFloat(pScript);
-    // in eReSAMPSight's order
     uint32 flags = 0;
     for (int32 i = 0; i < 7; i++)
         flags |= (uint32)(ReadInt(pScript) != 0) << i;
@@ -392,8 +379,6 @@ static int8 CmdUnregisterGlobalFunction(CScript* pScript)
     return 0;
 }
 
-// console commands
-
 struct tConsoleCommand
 {
     CScript* pScript;
@@ -472,12 +457,8 @@ static int8 CmdIsConsoleCommandRegistered(CScript* pScript)
     return 0;
 }
 
-// scripts started from one: a copy of the code, run from the label
-
-// and where it started
 static std::unordered_map<CScript*, size_t> s_StartedScripts;
 
-// the rest of the arguments into the script's first locals
 static void ReadLocalsArgs(CScript* pScript, CScript* pTarget)
 {
     int32* pLocals = pTarget ? g_scripts->GetLocals(pTarget) : NULL;
@@ -554,7 +535,6 @@ static int8 CmdTerminateStartedScript(CScript* pScript)
     if (pTarget && s_StartedScripts.count(pTarget))
     {
         g_scripts->EndScript(pTarget);
-        // the script itself: nothing more of it runs
         if (pTarget == pScript)
             return 1;
     }
@@ -579,7 +559,6 @@ static int8 CmdRestartScript(CScript* pScript)
         data.bPaused = false;
     }
     ReadLocalsArgs(pScript, pTarget && pTarget->custom ? pTarget : NULL);
-    // restarted itself: it goes on from its start next frame
     return pTarget == pScript ? 1 : 0;
 }
 
@@ -597,8 +576,6 @@ static int8 CmdGetCleoVersion(CScript* pScript)
     WriteInt(pScript, 0x04040400);
     return 0;
 }
-
-// keys
 
 static bool s_abKeysDown[256];
 static bool s_abKeysDownBefore[256];
@@ -634,8 +611,6 @@ static void UpdateKeys()
     memcpy(s_abKeysDownBefore, s_abKeysDown, sizeof(s_abKeysDown));
     g_resamp->GetInput()->GetKeysDown(s_abKeysDown);
 }
-
-// clipboard
 
 // 0C8D=1,set_clipboard_text %1d%
 static int8 CmdSetClipboardText(CScript* pScript)
@@ -687,7 +662,6 @@ static void ProcessTimers()
     }
     for (int32 id : due)
     {
-        // deleted by one before it
         auto it = s_Timers.find(id);
         if (it == s_Timers.end())
             continue;

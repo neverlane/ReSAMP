@@ -12,46 +12,39 @@ class CPtrList;
 class CQuadTreeNode;
 class CVector2D;
 
-// the entry-exit pool's size
 #define NUM_ENTRY_EXITS 400
 
-// CEntryExitManager's quad tree over the world (WORLD_HALF_SIZE's square), its stack of the entry exits the player went
-// through, the objects it moves into every area for a transition, and an entry exit's title
 #define ENTRYEXIT_QUADTREE_DEPTH 4
 #define ENTRYEXIT_STACK_SIZE 4
 #define ENTRYEXIT_MAX_VISIBLE_ENTITIES 32
 #define ENTRYEXIT_MAX_FRUSTUM_ENTITIES 512
-#define ENTRYEXIT_VISIBLE_OBJECTS_RANGE 6.0f // GetObjectsInFrustum's far plane for them
-#define ENTRYEXIT_TITLE_LENGTH 8             // Renderer/2DEffect.h defines it too, identically
-// shutTime for an entry exit open all day (with openTime 0), also defined in Renderer/2DEffect.h
-#define ENTRYEXIT_OPEN_ALL_DAY_SHUT_TIME 24
+#define ENTRYEXIT_VISIBLE_OBJECTS_RANGE 6.0f            // GetObjectsInFrustum's far plane for them
+#define ENTRYEXIT_TITLE_LENGTH 8                        // Renderer/2DEffect.h defines it too, identically
+#define ENTRYEXIT_OPEN_ALL_DAY_SHUT_TIME 24             // shutTime for an entry exit open all day (with openTime 0), also defined in Renderer/2DEffect.h
 
-// the yellow cone marking an enabled entry exit near the camera
-#define ENTRYEXIT_MARKER_AHEAD_DIST 30.0f   // the search square's centre ahead of the camera
-#define ENTRYEXIT_MARKER_SEARCH_RANGE 30.0f // and its half size
+#define ENTRYEXIT_MARKER_AHEAD_DIST 30.0f              // the search square's centre ahead of the camera
+#define ENTRYEXIT_MARKER_SEARCH_RANGE 30.0f            // and its half size
 #define ENTRYEXIT_MARKER_VISIBLE_RADIUS 1.0f
-#define ENTRYEXIT_MARKER_RANGE 40.0f // from the camera, in 2D
+#define ENTRYEXIT_MARKER_RANGE 40.0f            // from the camera, in 2D
 #define ENTRYEXIT_MARKER_Z_OFFSET 1.0f
 #define ENTRYEXIT_MARKER_SIZE 2.0f
-#define ENTRYEXIT_MARKER_PERIOD 1024         // PlaceMarkerCone's nPeriod
-#define ENTRYEXIT_MARKER_PULSE_FRACTION 1.0f // PlaceMarkerCone's fPulseFrac
-#define ENTRYEXIT_MARKER_ROTATE_RATE 5       // PlaceMarkerCone's nRotRate
+#define ENTRYEXIT_MARKER_PERIOD 1024
+#define ENTRYEXIT_MARKER_PULSE_FRACTION 1.0f
+#define ENTRYEXIT_MARKER_ROTATE_RATE 5
 
-// an entry exit's area and its transition
-#define ENTRYEXIT_RAISE_Z 1.0f               // AddOne raises the area and the spawn point by this
-#define ENTRYEXIT_AREA_HEIGHT 1.0f           // IsInArea's z tolerance
-#define ENTRYEXIT_WARP_DIST 10.0f            // a spawn point further than this from the door is a warp
-#define ENTRYEXIT_DOOR_RANGE 10.0f           // the door the player walks to is within this
-#define ENTRYEXIT_DOOR_SEARCH_SIZE 100       // FindNearestDoor's buffer of objects
-#define ENTRYEXIT_WALK_IN_DIST 4.0f          // with no door, the player walks this far towards the spawn
-#define ENTRYEXIT_QUICK_FADE_TIME 0.5f       // the fade out with no walk in (or in a vehicle)
-#define ENTRYEXIT_FADE_TIME 1.0f             // the fade out after the walk in, and the fade in
-#define ENTRYEXIT_TELEPORT_TEST_RADIUS 0.35f // the sphere a spawn point must be clear for
-#define ENTRYEXIT_TELEPORT_NUM_ANGLES 8      // the eighth turns EIGHTH_TURN_ANGLE steps round
-#define ENTRYEXIT_TELEPORT_NEAR_RING 1.25f   // the first ring tried round a blocked spawn point
-#define ENTRYEXIT_TELEPORT_FAR_RING 2.0f     // and the second
+#define ENTRYEXIT_RAISE_Z 1.0f                          // AddOne raises the area and the spawn point by this
+#define ENTRYEXIT_AREA_HEIGHT 1.0f                      // IsInArea's z tolerance
+#define ENTRYEXIT_WARP_DIST 10.0f                       // a spawn point further than this from the door is a warp
+#define ENTRYEXIT_DOOR_RANGE 10.0f                      // the door the player walks to is within this
+#define ENTRYEXIT_DOOR_SEARCH_SIZE 100                  // FindNearestDoor's buffer of objects
+#define ENTRYEXIT_WALK_IN_DIST 4.0f                     // with no door, the player walks this far towards the spawn
+#define ENTRYEXIT_QUICK_FADE_TIME 0.5f                  // the fade out with no walk in (or in a vehicle)
+#define ENTRYEXIT_FADE_TIME 1.0f                        // the fade out after the walk in, and the fade in
+#define ENTRYEXIT_TELEPORT_TEST_RADIUS 0.35f            // the sphere a spawn point must be clear for
+#define ENTRYEXIT_TELEPORT_NUM_ANGLES 8                 // the eighth turns EIGHTH_TURN_ANGLE steps round
+#define ENTRYEXIT_TELEPORT_NEAR_RING 1.25f              // the first ring tried round a blocked spawn point
+#define ENTRYEXIT_TELEPORT_FAR_RING 2.0f                // and the second
 
-// CEntryExit::flags
 #define EEFLAG_RUBBISH_VISIBLE 0x0001
 #define EEFLAG_SKIP_WALK_IN 0x0002
 #define EEFLAG_LINK_TO_PAIR 0x0004
@@ -108,17 +101,15 @@ public:
 
 typedef class CPool<CEntryExit, CEntryExit> CEntryExitPool;
 
-// CEntryExitManager::ms_exitEnterState
 enum
 {
     EE_DOING_NOTHING,
-    EE_ENTERING,     // walking to the door under a fixed camera
-    EE_CAMERA_FADE,  // fading out
-    EE_JUST_ENTERED, // arrived
+    EE_ENTERING,            // walking to the door under a fixed camera
+    EE_CAMERA_FADE,
+    EE_JUST_ENTERED,
     EE_JUST_ENTERED2,
 };
 
-// the statics CEntryExit's TransitionStarted, TransitionFinished and GetEntryExitToDisplayNameOf use stay public
 class CEntryExitManager
 {
 private:
@@ -181,6 +172,8 @@ public:
     {
         ms_entryExitStackPosn = 0;
     }
+    // the server took the player to the main map, not a door
+    static void PlayerPutOutside(CPed* pPlayer);
     static void GetPositionRelativeToOutsideWorld(CVector& posn);
     static CEntity* FindNearestDoor(const CEntryExit& entryExit, float range);
     static void SetAreaCodeForVisibleObjects();

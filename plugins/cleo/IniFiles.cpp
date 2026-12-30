@@ -64,7 +64,6 @@ static bool LoadIni(const char* pPath, tIniFile& ini)
     return true;
 }
 
-// a "[section]" line's name, false if it isn't one
 static bool GetSectionName(const std::string& line, std::string& name)
 {
     std::string trimmed = Trim(line);
@@ -77,7 +76,6 @@ static bool GetSectionName(const std::string& line, std::string& name)
     return true;
 }
 
-// a "key=value" line's parts, false if it isn't one
 static bool GetKeyValue(const std::string& line, std::string& key, std::string& value)
 {
     size_t equals = line.find('=');
@@ -143,7 +141,6 @@ static bool WriteIniString(const char* pPath, const char* pSection, const char* 
         ini.lines.insert(ini.lines.begin() + sectionEnd, entry);
     else
     {
-        // a new section after the rest
         while (!ini.lines.empty() && Trim(ini.lines.back()).empty())
             ini.lines.pop_back();
         ini.lines.push_back(std::string("[") + pSection + "]");

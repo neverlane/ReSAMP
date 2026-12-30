@@ -14,15 +14,11 @@
 #include "../World/World.h"
 #include "HandlingMgr.h"
 
-// this file's own copy of BILLS_EXTENSION_LIMIT
 const float TRAILER_BILLS_EXTENSION_LIMIT = 1.0f;
 const float TRAILER_SUPPORT_RETRACTION_RATE = 0.002f;
 const float TRAILER_SUPPORT_EXTENSION_RATE = 0.002f;
 const float TRAILER_SUPPORT_WAIT_EXTENSION_RATE = 0.0005f;
 const float TRAILER_TOWBAR_OFFSET_Y = -0.05f;
-
-float CTrailer::m_fTrailerSuspensionForce = 1.5f;
-float CTrailer::m_fTrailerDampingForce = 0.1f;
 
 CTrailer::CTrailer(int nModelIndex, uint8 CreatedBy) : CAutomobile(nModelIndex, CreatedBy, false)
 {
@@ -45,10 +41,10 @@ CTrailer::CTrailer(int nModelIndex, uint8 CreatedBy) : CAutomobile(nModelIndex, 
 
 CTrailer::~CTrailer() {}
 
-float TRAILER_TOWED_MINRATIO = 0.9f;
+static const float TRAILER_TOWED_MINRATIO = 0.9f;
 
-float RELINK_TRAILER_DIFF_LIMIT_XY = 0.4f;
-float RELINK_TRAILER_DIFF_LIMIT_Z = 1.0f;
+static const float RELINK_TRAILER_DIFF_LIMIT_XY = 0.4f;
+static const float RELINK_TRAILER_DIFF_LIMIT_Z = 1.0f;
 
 void CTrailer::SetupSuspensionLines()
 {
@@ -308,7 +304,7 @@ void CTrailer::ProcessSuspension()
     {
         uint8 tempWheelState[2];
 
-        for (int i = 0; i < NUM_TRAILER_SUPPORTS; i++)
+        for (i = 0; i < NUM_TRAILER_SUPPORTS; i++)
         {
             tempWheelState[i] = Damage.GetWheelStatus(i);
 
@@ -572,7 +568,7 @@ void CTrailer::ScanForTowLink()
 
         if (pVehicle != this && pVehicle->GetTowBarPos(vecTowBarPos, false, this))
         {
-            CVector vecDiff = vecTowHitchPos - vecTowBarPos;
+            vecDiff = vecTowHitchPos - vecTowBarPos;
 
             if (vecDiff.Magnitude2D() < RELINK_TRAILER_DIFF_LIMIT_XY && CMaths::Abs(vecDiff.z) < RELINK_TRAILER_DIFF_LIMIT_Z)
             {
@@ -595,7 +591,8 @@ int32 CTrailer::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
 
     {
         CColModel& colModel = GetColModel();
-        CCollisionData* pColData = colModel.GetCollisionData();
+        CColModelView view(colModel);
+        CColModelView otherView(pEntity->GetColModel());
 
         int32 nNoOfCollisions = 0;
         int32 nNoOfWheelCollisions = 0;
@@ -606,38 +603,18 @@ int32 CTrailer::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
 
         if (m_nPhysicalFlags.bSkipLineCol || m_nPhysicalFlags.bHalfSpeedCollision || pEntity->GetIsTypePed() || pEntity->GetIsTypeVehicle())
         {
-            pColData->m_nNoOfLines = 0;
+            view.m_nNoOfLines = 0;
         }
-
-        int32 nNoOfTris = -1;
-        int32 nOtherNoOfTris = -1;
 
         if (m_pTowingVehicle == pEntity || m_pVehicleBeingTowed == pEntity)
         {
-            nNoOfTris = pColData->m_nNoOfTriangles;
-            pColData->m_nNoOfTriangles = 0;
-
-            nOtherNoOfTris = pEntity->GetColModel().GetCollisionData()->m_nNoOfTriangles;
-            pEntity->GetColModel().GetCollisionData()->m_nNoOfTriangles = 0;
+            view.m_nNoOfTriangles = 0;
+            otherView.m_nNoOfTriangles = 0;
         }
 
-        nNoOfCollisions = CCollision::ProcessColModels(GetMatrix(), colModel, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, aWheelColPoints, aWheelRatios, false);
+        nNoOfCollisions = CCollision::ProcessColModels(GetMatrix(), view, pEntity->GetMatrix(), otherView, aColPoints, aWheelColPoints, aWheelRatios, false);
 
-        if (nNoOfTris >= 0)
-        {
-            pColData->m_nNoOfTriangles = nNoOfTris;
-        }
-
-        if (nOtherNoOfTris >= 0)
-        {
-            pEntity->GetColModel().GetCollisionData()->m_nNoOfTriangles = nOtherNoOfTris;
-        }
-
-        if (pColData->m_nNoOfLines == 0)
-        {
-            pColData->m_nNoOfLines = NUM_TRAILER_LINES;
-        }
-        else
+        if (view.m_nNoOfLines != 0)
         {
             for (int32 i = 0; i < MAX_WHEELS; i++)
             {
@@ -667,7 +644,6 @@ int32 CTrailer::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
                 }
             }
 
-            // the support lines are 4 and 5
             for (int i = 0; i < NUM_TRAILER_SUPPORTS; i++)
             {
                 if (aWheelRatios[i + TRAILER_SUPPORT_LINE_LEFT] < TRAILER_BILLS_EXTENSION_LIMIT && aWheelRatios[i + TRAILER_SUPPORT_LINE_LEFT] < m_aSupportRatios[i])

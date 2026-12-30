@@ -68,7 +68,6 @@ static rw::Texture* CopyClothesTexture(int32 txd, const char* pName)
     return pTexture;
 }
 
-// the clothes txd's texture drawn over the body texture
 static void PutOnClothes(rw::Texture* pDest, uint32 key)
 {
     int32 txd = LoadClothesTxd(key);
@@ -182,9 +181,9 @@ void CClothesBuilder::PreprocessClothesDesc(CPedClothesDesc& clothesDesc)
     int32 i, k, j;
     uint32 ignoreList[CLOTHES_IGNORE_LIST_SIZE];
     bool ignoreListState[CLOTHES_IGNORE_LIST_SIZE];
-    uint32 key;
-    uint32 replace;
-    uint32 tex;
+    uint32 key = 0;
+    uint32 replace = 0;
+    uint32 tex = 0;
     int32 comp;
 
     for (i = 0; i < CLOTHES_IGNORE_LIST_SIZE; i++)
@@ -591,16 +590,16 @@ void CClothesBuilder::BuildBoneIndexConversionTable(uint8* pTable, rw::HAnimHier
         uint32 boneId = gBoneIndices[index][i];
         if (boneId == -1)
             break;
-        uint8 index = pSkinHier->getIndex(boneId);
-        if (index == 0xff)
-            index = 0;
-        pTable[i] = index;
+        uint8 bone = pSkinHier->getIndex(boneId);
+        if (bone == 0xff)
+            bone = 0;
+        pTable[i] = bone;
     }
 }
 
 void CClothesBuilder::PlaceTextureOnTopOfTexture(rw::Texture* pDest, rw::Texture* pSrc)
 {
-    // the clothes txd's raster read through a 32-bit copy, the gl3 one may not have 4 bytes a pixel
+    // the clothes txd's raster read through a 32-bit copy, librw's may not have 4 bytes a pixel
     rw::Raster* pSrcRaster = RasterCopyAs8888(pSrc->raster);
     rw::Raster* pDestRaster = pDest->raster;
     int32 i;

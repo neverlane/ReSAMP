@@ -19,14 +19,9 @@
 
 #include <stddef.h>
 
-// CEventSoundLoud: only this loud at the ped
-
 // CEventVehicleCollision: only a vehicle the ped is walking into this squarely (the dot of its forward with the normal)
 #define VEHICLE_COLLISION_MIN_FACING_DOT 0.35f
 
-// CPedDamageResponseCalculator: the frames a bleeding weapon's hit bleeds for; the share of the damage the player
-// takes; friendly fire's share and cap; the health a fall from a moving car leaves at least; and the low pain line's
-// most damage and least health
 #define DAMAGE_BLEEDING_FRAMES 200
 #define PLAYER_DAMAGE_MULT 0.33f
 #define FRIENDLY_DAMAGE_MULT 0.1f
@@ -35,10 +30,7 @@
 #define PAIN_LOW_MAX_DAMAGE 5.0f
 #define PAIN_LOW_MIN_HEALTH 10.0f
 
-// CEventDamage::ComputeDamageAnim: a weapon doing more damage than this knocks the ped down
-#define KNOCKDOWN_WEAPON_DAMAGE 50
-
-// CEventPotentialWalkIntoFire: the fire's radius by its strength (below 1, below 2, the rest), and the margin added
+#define KNOCKDOWN_WEAPON_DAMAGE 50            // CEventDamage::ComputeDamageAnim: a weapon doing more damage than this knocks the ped down
 
 class C2dEffect;
 class CBuilding;
@@ -272,7 +264,7 @@ public:
 class CPedDamageResponseCalculator
 {
 public:
-    static float ms_fStealthKillDamage;
+    static constexpr float ms_fStealthKillDamage = 5555.55f;
 
 private:
     const CEntity* m_pInflictor;
@@ -296,9 +288,7 @@ private:
 
 class CEventDamage : public CEventEditableResponse
 {
-    // CWorld::TriggerExplosionSectorList passes m_pedDamageResponse directly
     friend class CWorld;
-    // CVehicle::BladeColSectorList too
     friend class CVehicle;
     friend class CTaskSimplePlayerOnFire;
     CEntity* m_pInflictor;
@@ -470,8 +460,8 @@ public:
     int m_nDownTime;
     CPed* m_pDraggingPed;
     int8 m_nDirn;
-    mutable int8 m_bWasDriver : 1; // set by AffectsPed (const)
-    int8 m_bForce : 1;
+    mutable uint8 m_bWasDriver : 1;            // set by AffectsPed (const)
+    uint8 m_bForce : 1;
 
 private:
     int8 m_eWeaponUsed;
@@ -589,7 +579,7 @@ public:
 class CEventVehicleDied : public CEvent
 {
     CVehicle* m_pDeadVehicle;
-    mutable bool m_bLeavingVehicle; // set by AffectsPed (const)
+    mutable bool m_bLeavingVehicle;            // set by AffectsPed (const)
 public:
     CEventVehicleDied(CVehicle*);
     virtual ~CEventVehicleDied();

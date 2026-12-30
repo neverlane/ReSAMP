@@ -5,6 +5,7 @@
 #include "../Collision/ColPoint.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
+#include "../Core/Threading/JobManager.h"
 #include "../Core/Timer.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
@@ -15,16 +16,16 @@
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
 #include "../Renderer/Color.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Vehicle.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Entity/Entity.h"
 #include "../World/Fire.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/RtShadows.h"
+#include "../World/Scene/Shadows.h"
 #include "../World/Water/WaterLevel.h"
 #include "../World/World.h"
 
@@ -72,13 +73,13 @@ void CExplosion::ClearAllExplosions()
         gaExplosion[i].m_bMakeSound = true;
         gaExplosion[i].m_fuelTime = 0;
 
-        for (int32 i = 0; i < NUM_EXPLOSION_FUEL_JETS; i++)
+        for (int32 j = 0; j < NUM_EXPLOSION_FUEL_JETS; j++)
         {
-            gaExplosion[i].m_fuelDir[i].x = 0.0f;
-            gaExplosion[i].m_fuelDir[i].y = 0.0f;
-            gaExplosion[i].m_fuelDir[i].z = 0.0f;
-            gaExplosion[i].m_fuelOffsetDist[i] = 0.0f;
-            gaExplosion[i].m_fuelSpeed[i] = 0.0f;
+            gaExplosion[j].m_fuelDir[j].x = 0.0f;
+            gaExplosion[j].m_fuelDir[j].y = 0.0f;
+            gaExplosion[j].m_fuelDir[j].z = 0.0f;
+            gaExplosion[j].m_fuelOffsetDist[j] = 0.0f;
+            gaExplosion[j].m_fuelSpeed[j] = 0.0f;
         }
     }
 }
@@ -236,7 +237,7 @@ void CExplosion::Update()
         // vehicle explosions throw up to three jets of burning fuel for their first 200 ms (AddExplosion picks them)
         if ((pExplosion->m_eExplosionType == EXP_TYPE_CAR || pExplosion->m_eExplosionType == EXP_TYPE_CAR_QUICK || pExplosion->m_eExplosionType == EXP_TYPE_BOAT ||
              pExplosion->m_eExplosionType == EXP_TYPE_HELI) &&
-            pExplosion->m_fuelTime <= 200 && CTimer::GetTicks30()) // jets once per 30 Hz tick, at any frame rate as at 30 fps
+            pExplosion->m_fuelTime <= 200 && CTimer::GetTicks30())            // jets once per 30 Hz tick, at any frame rate as at 30 fps
         {
             for (int32 i = 0; i < NUM_EXPLOSION_FUEL_JETS; i++)
             {
@@ -257,6 +258,7 @@ void CExplosion::Update()
 bool CExplosion::AddExplosion(CEntity* pExplodingEntity, CEntity* pEntExplosionOwner, eExplosionType ExplosionType, CVector vecExplosionPosition, uint32 ActivationDelay,
                               bool bMakeSound, float fCamShake, bool noDamage)
 {
+    ASSERT_NOT_IN_JOB();
     bool bExplosionFumbled = false;
     bool bFoundGround;
     float WaterZ;

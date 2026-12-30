@@ -9,17 +9,16 @@
 #include "../Network/NetGame.h"
 #include "../Renderer/RenderZone.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/PointLights.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "Camera/Camera.h"
 #include "Entity/Entity.h"
 #include "Entity/Physical.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/Coronas.h"
+#include "Scene/FrameView.h"
+#include "Scene/PointLights.h"
 #include "Weather/Clock.h"
-#include "Weather/TimeCycle.h"
-#include "Weather/Weather.h"
 #include "World.h"
 
 #include <tracy/Tracy.hpp>
@@ -90,7 +89,7 @@ void CPlaneTrail::Render(float WeatherAlpha)
     {
         for (Segment = 0; Segment < NUM_PLANE_TRAIL_POINTS; Segment++)
         {
-            Age = CTimer::GetTimeInMilliseconds() - aTimeWhenAdded[Segment];
+            Age = g_view.time - aTimeWhenAdded[Segment];
             if (Age > PLANE_TRAIL_POINT_LIFE)
                 aTimeWhenAdded[Segment] = 0;
             else if (aTimeWhenAdded[Segment])
@@ -151,11 +150,9 @@ void CPlaneTrails::Render()
     int32 Trail;
     float WeatherAlpha;
 
-    WeatherAlpha = MIN(1.0f - CWeather::CloudCoverage, 1.0f - CWeather::Foggyness);
-    WeatherAlpha = MIN(WeatherAlpha, 1.0f - CWeather::Rain);
-    WeatherAlpha =
-        MIN(WeatherAlpha,
-            MAX(MAX(CTimeCycle::m_CurrentColours.m_nSkyBottomRed, CTimeCycle::m_CurrentColours.m_nSkyBottomGreen), CTimeCycle::m_CurrentColours.m_nSkyBottomBlue) / 256.0f);
+    WeatherAlpha = MIN(1.0f - g_view.weather.CloudCoverage, 1.0f - g_view.weather.Foggyness);
+    WeatherAlpha = MIN(WeatherAlpha, 1.0f - g_view.weather.Rain);
+    WeatherAlpha = MIN(WeatherAlpha, MAX(MAX(g_view.colours.m_nSkyBottomRed, g_view.colours.m_nSkyBottomGreen), g_view.colours.m_nSkyBottomBlue) / 256.0f);
 
     if (WeatherAlpha > 0.0001f)
     {

@@ -1,4 +1,3 @@
-// the radio lookup tables; only AERadioTrackManager.cpp includes it
 #pragma once
 
 int gRadioAdverts[2] = {66, 134};

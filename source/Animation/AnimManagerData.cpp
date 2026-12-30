@@ -1,4 +1,3 @@
-// the animation groups' definitions and the arrays of names and descriptors they point to
 #include "AnimManagerData.h"
 
 #include "../Core/_types.h"

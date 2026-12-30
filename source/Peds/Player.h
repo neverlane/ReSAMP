@@ -61,8 +61,7 @@ public:
     CEntity* m_LastHSMissileTarget;
     uint32 m_LastHSMissileLOSTime : 31;
     uint32 m_bLastHSMissileLOS : 1;
-    // the drowning damage's fraction carried between frames, so it is dealt as at 30 fps
-    float m_fDrownDamageCarry;
+    float m_fDrownDamageCarry;            // the drowning damage's fraction carried between frames, so it is dealt as at 30 fps
     CPlayerPedData();
     ~CPlayerPedData();
     void AllocateData();
@@ -70,18 +69,14 @@ public:
     void DeAllocateData();
 };
 
-// the highest score (Score, DisplayScore)
-#define PLAYER_MAX_SCORE 999999999
-// MakePlayerSafe's ExtinguishRange from the phones, a restart, a cutscene and the scripts: every fire on the map
-#define PLAYER_SAFE_EXTINGUISH_RANGE 10000.0f
-// Process's stunt records: how long a stunt may break off and go on, and the shortest two-wheel, wheelie and
-// stoppie that set a record, in milliseconds
+#define PLAYER_MAX_SCORE 999999999                       // the highest score (Score, DisplayScore)
+#define PLAYER_SAFE_EXTINGUISH_RANGE 10000.0f            // MakePlayerSafe's ExtinguishRange from the phones, a restart, a cutscene and the scripts: every fire on the map
+// the stunt records, times in ms
 #define PLAYER_STUNT_GRACE_TIME 500
 #define PLAYER_TWO_WHEELS_MIN_RECORD_TIME 2000
 #define PLAYER_WHEELIE_MIN_RECORD_TIME 5000
 #define PLAYER_STOPPIE_MIN_RECORD_TIME 2000
-// the upside-down checks in a row (two each when fully upside down) that set the player's car on fire
-#define PLAYER_MAX_UPSIDE_DOWN_CHECKS 6
+#define PLAYER_MAX_UPSIDE_DOWN_CHECKS 6            // the upside-down checks in a row (two each when fully upside down) that set the player's car on fire
 
 class CPlayerInfo
 {
@@ -129,8 +124,8 @@ public:
     CPlayerInfo();
     void Clear();
     void Process(int32 PlayerNumber);
-    void FindClosestCarSectorList(CPtrList& list, CPed* pPed, float MinX, float MinY, float MaxX, float MaxY, float* pCloseness, CVehicle** ppClosestVehicle);
-    void EvaluateCarPosition(CEntity* pEntity, CPed* pPed, float Distance, float* pCloseness, CVehicle** ppClosestVehicle);
+    void FindClosestCarSectorList(CPtrList& list, CPed* pForPed, float MinX, float MinY, float MaxX, float MaxY, float* pCloseness, CVehicle** ppClosestVehicle);
+    void EvaluateCarPosition(CEntity* pEntity, CPed* pForPed, float Distance, float* pCloseness, CVehicle** ppClosestVehicle);
     CVector GetSpeed();
     CVector GetPos();
     bool IsRestartingAfterDeath();

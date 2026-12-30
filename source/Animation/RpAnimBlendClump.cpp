@@ -1,9 +1,8 @@
-#include "../Core/General.h"
 #include "../Core/KeyGen.h"
 #include "../ModelInfo/HierarchyIds.h"
 #include "../Renderer/RwStuff/Handy.h"
 #include "../Renderer/RwStuff/NodeNamePlugin.h"
-#include "../Renderer/World/VisibilityPlugins.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "AnimBlendAssociation.h"
 #include "AnimBlendClumpData.h"
 #include "AnimBlendHierarchy.h"
@@ -13,7 +12,6 @@
 
 #include <string.h>
 
-// defined in AnimManagerData.cpp
 const char* ConvertBoneTag2BoneName(int32 boneTag);
 int32 ConvertPedNode2BoneTag(int32 nPedNode);
 
@@ -25,14 +23,14 @@ static void FrameFindByNameCBskin(AnimBlendFrameData* pFrameData, void* pData)
 
     if (animName)
     {
-        if (!CGeneral::faststricmp((const char*)pData, animName))
+        if (!StrICmp((const char*)pData, animName))
             pFrameDataFound = pFrameData;
     }
 }
 
 static void FrameFindByNameCBnonskin(AnimBlendFrameData* pFrameData, void* pData)
 {
-    if (!CGeneral::faststricmp((const char*)pData, GetFrameNodeName(pFrameData->pFrame)))
+    if (!StrICmp((const char*)pData, GetFrameNodeName(pFrameData->pFrame)))
         pFrameDataFound = pFrameData;
 }
 
@@ -119,7 +117,6 @@ static void FillFrameArrayIndiciesSkinned(rw::Clump* pClump, AnimBlendFrameData*
     {
         int32 bone = ConvertPedNode2BoneTag(i);
         int32 boneIndex = pHierarchy->getIndex(bone);
-        // a custom skin missing the bone falls back to the root
         if (boneIndex < 0)
             boneIndex = 0;
 
@@ -319,7 +316,7 @@ CAnimBlendAssociation* RpAnimBlendClumpGetAssociation(rw::Clump* pClump, uint32 
     ListLink* pList = &pAnimBlendClump->m_list;
     while ((pList = pList->pNext) != NULL)
     {
-        if (ANIMBLENDASSOC_FROM_LINK(pList)->GetAnimId() == id)
+        if (ANIMBLENDASSOC_FROM_LINK(pList)->GetAnimId() == (int32)id)
             return ANIMBLENDASSOC_FROM_LINK(pList);
     }
 

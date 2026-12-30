@@ -1,4 +1,3 @@
-// the samp natives that need lua: the scripts' chat and console commands, the raknet events
 #include "LuaNatives.h"
 #include "LuaScript.h"
 #include "MoonLoader.h"
@@ -11,7 +10,7 @@
 
 struct SLuaCommand
 {
-    std::string name; // the chat's lowercase in the server's charset, the console's utf-8
+    std::string name;            // the chat's lowercase in the server's charset, the console's utf-8
     CLuaScript* pScript;
     int functionRef;
 };
@@ -160,12 +159,9 @@ static int raknetBitStreamGetDataPtr(lua_State* L)
     return 1;
 }
 
-// ---- the raknet events ----
-
 static int PushRakEventArgs(lua_State* L, void* user)
 {
     const ReSAMPNetMessage* pMessage = (const ReSAMPNetMessage*)user;
-    // each handler reads it from the start
     g_resamp->GetSamp()->ResetBitStream(pMessage->bitStream);
     lua_pushinteger(L, pMessage->id);
     lua_pushinteger(L, pMessage->bitStream);

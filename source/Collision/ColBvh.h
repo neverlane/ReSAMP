@@ -13,28 +13,22 @@ class CColSphere;
 class CColTriangleBvh
 {
 public:
-    // null for a model without triangles
     static CColTriangleBvh* Build(CCollisionData* pColData);
     static void Destroy(CColTriangleBvh* pBvh);
 
     // the triangles whose boxes the sphere's box overlaps, by index, ascending. Returns how many
     int32 FindNearSphere(const CColSphere& sphere, uint16* aIndices) const;
-    // as FindNearSphere with a box
     int32 FindNearBox(const CVector& min, const CVector& max, uint16* aIndices) const;
-    // the triangles whose boxes the line crosses, by index, ascending. Returns how many
-    int32 FindNearLine(const CColLine& line, uint16* aIndices) const;
+    int32 FindNearLine(const CColLine& line, uint16* aIndices) const;            // the triangles whose boxes the line crosses, by index, ascending. Returns how many
 
 private:
     struct Node
     {
         CVector min;
         CVector max;
-        // a leaf's first index into the triangle indices, else the right child (the left one follows the node)
-        uint32 data;
-        // a leaf's triangle count, 0 for an inner node
-        uint32 count;
+        uint32 data;             // a leaf's first index into the triangle indices, else the right child (the left one follows the node)
+        uint32 count;            // a leaf's triangle count, 0 for an inner node
     };
-    // a triangle's own box, unpadded, in the order of the triangle indices
     struct TriangleBox
     {
         CVector min;

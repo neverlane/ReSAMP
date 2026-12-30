@@ -93,5 +93,4 @@ public:
     void ResumeAllSounds();
 };
 
-// defined in AudioEngine.cpp
 extern "C" CAudioEngine AudioEngine;

@@ -19,7 +19,6 @@
 #include "../../Peds/Stats.h"
 #include "../../Peds/Tasks/TaskPlayer.h"
 #include "../../Peds/Wanted.h"
-#include "../../Renderer/World/Effects/FxManager.h"
 #include "../../Vehicles/Heli.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../World/Buildings/IplStore.h"
@@ -28,6 +27,7 @@
 #include "../../World/Garages.h"
 #include "../../World/Objects/Object.h"
 #include "../../World/Pools.h"
+#include "../../World/Scene/Effects/FxManager.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/Weather/Clock.h"
 #include "../../World/Weather/Weather.h"
@@ -47,12 +47,12 @@ bool CScriptWorld::ms_bStuntBonusEnabled = true;
 
 enum
 {
-    OBJ_OFFSET = 0x01,       // create_object, not create_object_no_offset
-    OBJ_NO_DAMAGE_FX = 0x02, // set_object_collision_damage_effect 0
-    OBJ_FROZEN = 0x04,       // freeze_object_position 1
-    OBJ_STATIC = 0x08,       // set_object_dynamic 0
-    OBJ_PROOF = 0x10,        // set_object_proofs 1 1 1 1 1
-    OBJ_HEADING = 0x20,      // set_object_heading
+    OBJ_OFFSET = 0x01,                  // create_object, not create_object_no_offset
+    OBJ_NO_DAMAGE_FX = 0x02,            // set_object_collision_damage_effect 0
+    OBJ_FROZEN = 0x04,                  // freeze_object_position 1
+    OBJ_STATIC = 0x08,                  // set_object_dynamic 0
+    OBJ_PROOF = 0x10,                   // set_object_proofs 1 1 1 1 1
+    OBJ_HEADING = 0x20,                 // set_object_heading
 };
 
 struct tWorldObject
@@ -75,7 +75,6 @@ static const tWorldObject s_initialObjects[] = {
     {"CR1_DOOR", 2352.85f, -1171.03f, 26.967f, 90.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC | OBJ_NO_DAMAGE_FX | OBJ_PROOF},
     {"CT_GATEXR", -2179.35f, 661.232f, 50.214f, 0.0f, OBJ_NO_DAMAGE_FX},
 
-    // portakabins
     {"PORTAKABIN", -2108.0f, 155.0f, 34.049f, 178.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC},
     {"PORTAKABIN", -2089.0f, 172.0f, 34.049f, 267.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC},
     {"PORTAKABIN", -2069.0f, 229.0f, 35.021f, 270.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC},
@@ -83,7 +82,6 @@ static const tWorldObject s_initialObjects[] = {
     {"PORTAKABIN", -2096.0f, 261.0f, 34.581f, 264.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC},
     {"PORTAKABIN", -2129.0f, 306.0f, 33.724f, 0.0f, OBJ_OFFSET | OBJ_HEADING | OBJ_STATIC},
 
-    // flat doors
     {"AD_FLATDOOR", 1833.36f, -1995.45f, 12.5f, 90.0f, OBJ_OFFSET | OBJ_HEADING},
     {"AD_FLATDOOR", 1819.81f, -1994.66f, 12.5f, 0.0f, OBJ_OFFSET},
     {"AD_FLATDOOR", 1827.68f, -1980.0f, 12.5f, 270.0f, OBJ_OFFSET | OBJ_HEADING},
@@ -148,8 +146,6 @@ static const tGarageType s_garageTypes[] = {
 };
 
 static uint32 s_nNextStatReset;
-
-// opcode helpers: each mirrors its handler in Scripts/script*.cpp
 
 static int32 GetModelIndex(const char* pName)
 {
@@ -592,18 +588,18 @@ enum
 
 static int32 s_hjState = HJ_IDLE;
 static int32 s_hjVehicle = -1;
-static int32 s_hjFrames;       // $1301
-static bool s_hjStarted;       // $1291
-static bool s_hjUpsideDown;    // $1295
-static int32 s_hjFlips;        // $1296
-static float s_hjHeading;      // $1314
-static float s_hjLastHeading;  // $1315
-static float s_hjRotation;     // $1318
-static int32 s_hjSpins;        // $1300
-static CVector s_hjStart;      // $1308-$1310
-static float s_hjZ;            // $1307
-static float s_hjMaxZ;         // $1304
-static int32 s_hjTwoWheelFeet; // $1322, which the scm's metric message prints stale
+static int32 s_hjFrames;
+static bool s_hjStarted;
+static bool s_hjUpsideDown;
+static int32 s_hjFlips;
+static float s_hjHeading;
+static float s_hjLastHeading;
+static float s_hjRotation;
+static int32 s_hjSpins;
+static CVector s_hjStart;
+static float s_hjZ;
+static float s_hjMaxZ;
+static int32 s_hjTwoWheelFeet;            // $1322, which the scm's metric message prints stale
 
 static CVehicle* GetHJVehicle()
 {
@@ -710,10 +706,10 @@ static void HJSample(CVehicle* pVehicle)
 
 static void HJFinish(CPlayerInfo* pPlayer, CVehicle* pVehicle)
 {
-    int32 distance = 0;     // $1299
-    int32 distanceFrac = 0; // $1298
-    int32 height = 0;       // $1292
-    int32 heightFrac = 0;   // $1297
+    int32 distance = 0;
+    int32 distanceFrac = 0;
+    int32 height = 0;
+    int32 heightFrac = 0;
 
     if (s_hjStarted)
     {
@@ -816,7 +812,7 @@ void CScriptWorld::ProcessStuntBonus()
         return;
     if (pVehicle->GetVehicleAppearance() == APR_PLANE || pVehicle->GetVehicleAppearance() == APR_HELI || pVehicle->GetVehicleAppearance() == APR_BOAT)
         return;
-    if (pVehicle->m_nModelIndex == 539) // vortex
+    if (pVehicle->m_nModelIndex == 539)
         return;
     if (CPad::GetPad(0)->DisablePlayerControls & DISABLE_CONTROLS_SCRIPT)
         return;

@@ -3,6 +3,7 @@
 #include "../Collision/ColPoint.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Vector2D.h"
+#include "../Core/Threading/JobManager.h"
 #include "../Core/Timer.h"
 #include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
@@ -11,14 +12,6 @@
 #include "../Peds/Ped.h"
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Scripts/Script.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Heli.h"
@@ -26,6 +19,14 @@
 #include "Camera/Camera.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/Coronas.h"
+#include "Scene/Effects/Fx.h"
+#include "Scene/Effects/FxManager.h"
+#include "Scene/Effects/FxSystem.h"
+#include "Scene/Effects/FxUtils.h"
+#include "Scene/PointLights.h"
+#include "Scene/RtShadows.h"
+#include "Scene/Shadows.h"
 #include "Water/WaterLevel.h"
 #include "World.h"
 
@@ -36,8 +37,7 @@
 
 CFireManager gFireManager;
 
-// ray traced lights: a fire's light, how far over the flames, how much further than the original's it reaches, how
-// much further each strength on from 1 and its colour
+// ray traced lights: a fire's light, its height is over the flames
 static const float RT_FIRE_LIGHT_HEIGHT = 1.0f;
 static const float RT_FIRE_LIGHT_RANGE_SCALE = 1.4f;
 static const float RT_FIRE_LIGHT_RANGE_PER_STRENGTH = 0.5f;
@@ -121,6 +121,7 @@ CFire* CFireManager::GetNextFreeFire(bool bCanOverwriteAnExistingFire)
 CFire* CFireManager::StartFire(CVector vecLocation, float fFireSize, bool bExtinguishEnabled, CEntity* pStartedFireEntity, uint32 ArgBurnTime, int8 NumGenerationsAllowed,
                                bool bReportFire)
 {
+    ASSERT_NOT_IN_JOB();
     float WaterZ;
 
     if (CWaterLevel::GetWaterLevelNoWaves(vecLocation.x, vecLocation.y, vecLocation.z, &WaterZ, NULL, NULL))
@@ -157,6 +158,7 @@ CFire* CFireManager::StartFire(CVector vecLocation, float fFireSize, bool bExtin
 
 CFire* CFireManager::StartFire(CEntity* pBurningEntity, CEntity* pStartedFireEntity, float fFireSize, bool bExtinguishEnabled, uint32 ArgBurnTime, int8 NumGenerationsAllowed)
 {
+    ASSERT_NOT_IN_JOB();
     CFire* pNewFire;
     CPed* pBurningPed;
     CVehicle* pBurningVehicle;
@@ -350,6 +352,7 @@ bool CFireManager::ExtinguishPointWithWater(CVector Coors, float Radius, float f
 
                 m_Fires[FireIndex].m_Strength -= (fStrength / FIRE_WATER_EXTINGUISH_STEPS) * CTimer::GetTimeStep();
 
+                if (CTimer::GetTicks30())            // see FxWheelEmitTimeStep
                 {
                     rw::V3d pos = m_Fires[FireIndex].m_vLocation;
                     pos.x += ((CGeneral::GetRandomNumber() & 255) - 128) * 0.01f;
@@ -689,7 +692,6 @@ void CFire::ProcessFire()
         }
     }
 
-    // rolled once per 30 Hz tick, to spread at any frame rate as at 30 fps
     for (uint32 tick = 0; tick < CTimer::GetTicks30(); tick++)
     {
         if (m_nNumGenerationsAllowed > 0 && (CGeneral::GetRandomNumber() & 127) == 0)
@@ -714,7 +716,6 @@ void CFire::ProcessFire()
         }
     }
 
-    // rolled once per 30 Hz tick, to spread at any frame rate as at 30 fps
     for (uint32 tick = 0; tick < CTimer::GetTicks30(); tick++)
     {
         if (m_Strength <= 2.0f && m_nNumGenerationsAllowed && (CGeneral::GetRandomNumber() & 15) == 0)

@@ -14,8 +14,7 @@ class CVehicle;
 class CColSphere;
 class CPed;
 
-// the go-to tasks' look-at: past 3 units from the target (squared) a ped turns its head to a point 2 units ahead at
-// head height, for 5 seconds
+// this far from its target (squared) a ped looks at a point ahead of it, for GOTO_IK_LOOK_TIME ms
 #define GOTO_IK_MIN_DIST_SQR 9.0f
 #define GOTO_IK_LOOK_AHEAD_DIST 2.0f
 #define GOTO_IK_HEAD_HEIGHT 0.61f
@@ -27,22 +26,17 @@ class CPed;
 #define GOTO_SIDE_SMALLER_Y 4
 #define GOTO_SIDE_LARGER_Y 8
 #define GOTO_SIDE_ALL 15
-#define GOTO_TARGET_HEIGHT_TOLERANCE 2.0f // the height within which the target counts as reached
+#define GOTO_TARGET_HEIGHT_TOLERANCE 2.0f            // the height within which the target counts as reached
 
-// CTaskSimpleGoToPoint's ducking move speeds, CTaskComplexGoToPointAndStandStill's sprint distances and its stop
 #define GOTO_DUCK_RUN_SPEED 1.1f
 #define GOTO_DUCK_WALK_SPEED 0.75f
-#define GOTO_NEVER_SPRINT_DIST 100000000.0f // a running ped's sprint distance, never reached
+#define GOTO_NEVER_SPRINT_DIST 100000000.0f            // a running ped's sprint distance, never reached
 #define GOTO_SPRINT_DIST 10.0f
 #define GOTO_STOP_MIN_EXTRACTED_SPEED 0.01f
 #define GOTO_STOP_MIN_DIST 0.01f
 #define GOTO_STOP_EXACTLY_STAND_TIME 2000
 
-// CTaskComplexGoToPointAiming's and CTaskComplexFollowNodeRouteShooting's guns: the burst, the gun control's time and a
-// one in 64 chance a frame to fire while aiming with an arm
-
-// the point and node routes' corners: a turn sharper than 45 degrees slows the ped, by more and over a longer stretch
-// when sprinting; and the slowest a route lets it go, above a walk
+// a turn sharper than 45 degrees slows the ped, more and over a longer stretch when it sprints
 #define ROUTE_CORNER_MIN_DOT 0.707f
 #define ROUTE_CORNER_SLOW_RANGE 1.707f
 #define ROUTE_CORNER_SPRINT_SLOW_SCALE 3.0f
@@ -52,15 +46,9 @@ class CPed;
 #define ROUTE_CORNER_SLOW_DIST 4.0f
 #define ROUTE_CORNER_SPEEDUP_DIST 4.0f
 
-// the standard, cop, criminal and prostitute wanders' scans
-
-// CTaskComplexGoToPointAnyMeans' wait before making the car, the door and entry-exit tasks', the slide's timeouts
 #define GOTO_DOOR_TIMEOUT 1000
 #define GOTO_DOOR_TARGET1_RADIUS 0.35f
 #define GOTO_DOOR_TARGET2_RADIUS 0.2f
-
-// CTaskComplexInvestigateDisturbance: the look (when the target is more than 45 degrees off) or
-// duck, the turn, and the seek
 
 class CTaskSimpleGoTo : public CTaskSimple
 {

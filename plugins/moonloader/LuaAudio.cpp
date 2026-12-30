@@ -22,7 +22,6 @@ static int PushStream(lua_State* L, int32 handle)
     return 1;
 }
 
-// 0 once released
 static int32 CheckStream(lua_State* L, int index)
 {
     return ((SLuaAudioStream*)luaL_checkudata(L, index, AUDIOSTREAM_METATABLE))->handle;

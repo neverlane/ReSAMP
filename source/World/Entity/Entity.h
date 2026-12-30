@@ -8,7 +8,6 @@
 #include "../Game.h"
 #include "Placeable.h"
 
-// constants the original could tune
 typedef const float TweakFloat;
 
 class C2dEffect;
@@ -30,7 +29,6 @@ enum
     ENTITY_TYPE_NOTINPOOLS,
 };
 
-// statuses (m_info.nStatus)
 enum
 {
     STATUS_PLAYER,
@@ -46,16 +44,14 @@ enum
     STATUS_TRAILER,
     STATUS_SIMPLE_TRAILER,
 };
-#define AREA_CODE_ALL 13             // visible in every area
-#define LOD_CHILD_CANNOT_RENDER -128 // numLodChildrenRendered
+#define AREA_CODE_ALL 13                        // visible in every area
+#define LOD_CHILD_CANNOT_RENDER -128            // numLodChildrenRendered
 
-// 0x38 bytes, the dummy pool's stride (CPools::ms_pDummyPool)
 class CEntity : public CPlaceable
 {
 public:
     CVector FindTriggerPointCoors(int32 ArgIndex);
-    rw::Object* m_pRwObject; // 0x18
-    // 32 bits here; RandomSeed follows at 0x20
+    rw::Object* m_pRwObject;
     struct CFlags
     {
         uint32 bUsesCollision : 1;
@@ -91,18 +87,20 @@ public:
         uint32 bTunnel : 1;
         uint32 bTunnelTransition : 1;
     };
-    CEntity::CFlags m_nFlags; // 0x1c
-    uint16 RandomSeed;        // 0x20
-    int16 m_nModelIndex;      // 0x22
-    CReference* pReferences;  // 0x24
+    CEntity::CFlags m_nFlags;
+    uint16 RandomSeed;
+    int16 m_nModelIndex;
+    CReference* pReferences;
+
 protected:
-    CLink<CEntity*>* m_pLastRenderedLink; // 0x28
-    uint16 m_nScanCode;                   // 0x2c
-    uint8 m_iplIndex;                     // 0x2e
-    uint8 m_areaCode;                     // 0x2f
-    CEntity* m_pLod;                      // 0x30
-    uint8 numLodChildren;                 // 0x34
-    int8 numLodChildrenRendered;          // 0x35
+    CLink<CEntity*>* m_pLastRenderedLink;
+    uint16 m_nScanCode;
+    uint8 m_iplIndex;
+    uint8 m_areaCode;
+    CEntity* m_pLod;
+    uint8 numLodChildren;
+    int8 numLodChildrenRendered;
+
 public:
     struct CEntityInfo
     {
@@ -111,7 +109,7 @@ public:
     };
 
 protected:
-    CEntity::CEntityInfo m_info; // 0x36
+    CEntity::CEntityInfo m_info;
     // optimisation: world bound sphere of a non-physical entity, valid while the generation and model match
     mutable CVector m_vecBoundCentreCache;
     mutable float m_fBoundRadiusCache;
@@ -124,8 +122,7 @@ public:
     // CGpuScene's instance (-1 none) and the frame it's a candidate in
     int32 m_gpuSlot;
     uint32 m_gpuFrame;
-    // the streaming's as Render's, for what the gpu draws
-    void RenderedOnGpu();
+    void RenderedOnGpu();            // the streaming's as Render's, for what the gpu draws
 
     void GetBoundSphere(CVector& centre, float& radius) const;
     // padded world aabb of the col box, for non-physical entities only
@@ -134,8 +131,12 @@ public:
         UpdateBoundCache();
         return m_boundBoxCache;
     }
-    // bumped whenever col model bounds change
-    static uint32 ms_nBoundsGeneration;
+    // it can be read in a job then
+    bool IsBoundCached() const
+    {
+        return m_nBoundCacheGen == ms_nBoundsGeneration && m_nBoundCacheModel == m_nModelIndex;
+    }
+    static uint32 ms_nBoundsGeneration;            // bumped whenever col model bounds change
     static void InvalidateAllBounds()
     {
         ms_nBoundsGeneration++;
@@ -307,7 +308,7 @@ public:
     }
     // CIplStore reads m_iplIndex directly
     friend class CIplStore;
-    friend class CStreaming; // DeleteLeastUsedEntityRwObject walks m_pLod directly
+    friend class CStreaming;            // DeleteLeastUsedEntityRwObject walks m_pLod directly
     uint8 GetIplIndex()
     {
         return m_iplIndex;
@@ -345,13 +346,12 @@ public:
     }
     CVector GetBoundCentre() const;
     void GetBoundCentre(CVector& centre) const;
-    float GetBoundRadius() const; // defined after the class
+    float GetBoundRadius() const;
     virtual CRect GetBoundRect() const;
     CColModel& GetColModel();
     bool GetIsTouching(CEntity* pEntity) const;
     bool GetIsTouching(const CVector& centre, float radius) const;
     bool GetIsOnScreen();
-    bool IsEntityOccluded();
     CEntity* GetLod()
     {
         return m_pLod;
@@ -458,14 +458,12 @@ inline float CEntity::GetBoundRadius() const
     return CModelInfo::GetModelInfo(m_nModelIndex)->GetBoundRadius(ms_nBoundsGeneration);
 }
 
-// clears a reference registered with RegisterReference
 #define CLEAR_REFERENCE(p)                                                                                                                                                         \
     if (p)                                                                                                                                                                         \
     {                                                                                                                                                                              \
         (p)->CleanUpOldReference((CEntity**)&(p));                                                                                                                                 \
     }
 
-// registers / cleans up a reference
 #define REGISTER_REFERENCE(p, pp) (p)->RegisterReference(pp)
 #define CLEAN_UP_REFERENCE(p, pp) (p)->CleanUpOldReference(pp)
 #define TIDYREF(ent, ref)                                                                                                                                                          \
@@ -475,9 +473,6 @@ inline float CEntity::GetBoundRadius() const
     }
 #define REGREF(ent, ref) ((ent)->RegisterReference(ref))
 
-// whether an entity pointer points at a live object in one of the pools, and the wind sway table the plant manager
-// reads too
 bool IsEntityPointerValid(CEntity* pEntity);
 extern float WindTabel[16];
-// entities with an rw object (sa-mp's f5 rwobjects)
-extern int32 gBuildings;
+extern int32 gBuildings;            // entities with an rw object (sa-mp's f5 rwobjects)

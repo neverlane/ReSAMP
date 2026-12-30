@@ -33,11 +33,8 @@ typedef struct
 
 class CAESmoothFadeThread
 {
-    // a std::thread in place of the original's CreateThread handle and thread id
     std::thread m_Thread;
-    // the requests, shared by the game, stream and fade threads
     std::mutex m_Mutex;
-    // the thread sleeps on it while no request is active or cancelled
     std::condition_variable m_Wake;
     bool m_bPending;
     FadeRequest m_fadeRequests[MAX_SMOOTH_FADE_REQUESTS];

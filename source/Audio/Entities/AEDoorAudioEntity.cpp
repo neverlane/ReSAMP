@@ -2,6 +2,7 @@
 
 #include "../../Core/Maths/Vector.h"
 #include "../../Core/Timer.h"
+#include "../../World/Camera/Camera.h"
 #include "../../World/Entity/Physical.h"
 #include "../AESoundManager.h"
 #include "../GameAudioEvents.h"
@@ -9,8 +10,6 @@
 #include "../SoundBankSlots.h"
 #include "../SoundBanks.h"
 #include "../Sounds.h"
-// for MIN_HORIZONTAL_ACCEL
-#include "../../World/Camera/Camera.h"
 
 void CAEDoorAudioEntity::StaticInitialise()
 {

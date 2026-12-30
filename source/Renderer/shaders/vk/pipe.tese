@@ -14,6 +14,7 @@ layout(location = 2) in vec3 t_tex1[];
 layout(location = 3) in vec3 t_spec[];
 layout(location = 5) in vec3 t_worldPos[];
 layout(location = 6) in vec3 t_worldNormal[];
+layout(location = 7) in vec4 t_prelight[];
 layout(location = PN_LOCATION) patch in vec3 pn_h[3];
 
 layout(location = 0) out vec4 v_color;
@@ -23,6 +24,7 @@ layout(location = 3) out vec3 v_spec;
 layout(location = 4) out float v_fog;
 layout(location = 5) out vec3 v_worldPos;
 layout(location = 6) out vec3 v_worldNormal;
+layout(location = 7) out vec4 v_prelight;
 
 void
 main(void)
@@ -33,8 +35,9 @@ main(void)
 	v_tex1 = t_tex1[0]*w.x + t_tex1[1]*w.y + t_tex1[2]*w.z;
 	v_spec = t_spec[0]*w.x + t_spec[1]*w.y + t_spec[2]*w.z;
 	v_worldNormal = t_worldNormal[0]*w.x + t_worldNormal[1]*w.y + t_worldNormal[2]*w.z;
+	v_prelight = t_prelight[0]*w.x + t_prelight[1]*w.y + t_prelight[2]*w.z;
 	v_worldPos = PnPosition(t_worldPos[0], t_worldPos[1], t_worldPos[2], pn_h, w);
-	precise vec4 clip = u_proj * u_view * vec4(v_worldPos, 1.0);
+	precise vec4 clip = PnClip(v_worldPos);
 	v_fog = PnFog(clip.w);
 	gl_Position = PnVulkanClip(clip);
 }

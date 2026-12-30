@@ -50,7 +50,6 @@ void CNetStats::Draw()
     if (!m_bVisible)
         return;
     s_netStatsDisplay[0] = 0;
-    // sa-mp's lines: rates, pools, send rate, streaming memory, process memory, then raknet's
     if (!NetGetStatsHeader(s_netStatsDisplay, sizeof(s_netStatsDisplay)))
         return;
     char line[512];

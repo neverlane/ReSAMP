@@ -2,13 +2,10 @@
 
 #include "_types.h"
 
-// the time step is a 50th of a second (20 ms): a speed per step times this is per second
-#define TIMER_STEPS_PER_SECOND 50.0f
-// the time step of one frame at 30 fps, the rate the game's per-frame logic was tuned at
-#define TIMER_STEP_AT_30FPS (TIMER_STEPS_PER_SECOND / 30.0f)
+#define TIMER_STEPS_PER_SECOND 50.0f                                    // the time step is a 50th of a second (20 ms): a speed per step times this is per second
+#define TIMER_STEP_AT_30FPS (TIMER_STEPS_PER_SECOND / 30.0f)            // the time step of one frame at 30 fps, the rate the game's per-frame logic was tuned at
 
-// milliseconds, wrapping at 32 bits as GetTickCount does (the network code compares these by subtraction)
-uint32 TickCount();
+uint32 TickCount();            // milliseconds, wrapping at 32 bits as GetTickCount does (the network code compares these by subtraction)
 
 class CTimer
 {
@@ -41,7 +38,11 @@ public:
         return m_snPreviousTimeInMilliseconds;
     }
     // the time times a rate as an angle in [0, 2pi), worked out in double: as a float a big time loses its precision
-    static float GetTimeAngle(float fRadiansPerMs);
+    static float GetTimeAngle(float fRadiansPerMs)
+    {
+        return GetAngleAt(m_snTimeInMilliseconds, fRadiansPerMs);
+    }
+    static float GetAngleAt(uint32 nTime, float fRadiansPerMs);
     static float GetTimeStep()
     {
         return ms_fTimeStep;
@@ -72,6 +73,11 @@ public:
     {
         uint32 counter = m_FrameCounter30 + period - offset;
         return counter / period != (counter - ms_nTicks30) / period;
+    }
+    // what `now > last + ms` takes at 30 fps, where it's seen only once a frame: the first whole frame past it
+    static uint32 GetIntervalAt30(uint32 ms)
+    {
+        return (ms * 30 / 1000 + 1) * 1000 / 30;
     }
     // the same in real time, running while paused as m_FrameCounter does, for presentation (hud and menu flashes)
     static uint32 ms_nRealTicks30;
@@ -117,7 +123,5 @@ public:
     static void EndUserPause();
 };
 
-// either pause
 #define TIMER_PAUSED (CTimer::m_UserPause || CTimer::m_CodePause)
-// neither pause
 #define TIMER_NOT_PAUSED (!CTimer::m_UserPause && !CTimer::m_CodePause)

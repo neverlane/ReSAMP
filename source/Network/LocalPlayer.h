@@ -7,25 +7,9 @@ class CPlayerPed;
 class CVehicle;
 class CEntity;
 
-#pragma pack(push, 1)
-// wire layout of SetSpawnInfo / RequestClass replies (0.3.7, no custom model)
-struct PLAYER_SPAWN_INFO
-{
-    uint8_t byteTeam;
-    int32_t iSkin;
-    uint8_t unk;
-    CVector vecPos;
-    float fRotation;
-    int32_t iSpawnWeapons[3];
-    int32_t iSpawnWeaponsAmmo[3];
-};
-#pragma pack(pop)
-static_assert(sizeof(PLAYER_SPAWN_INFO) == 46, "PLAYER_SPAWN_INFO wire size");
-
 class CLocalPlayer;
 
-// null without a net game or before the player pool
-CLocalPlayer* NetLocalPlayer();
+CLocalPlayer* NetLocalPlayer();            // null without a net game or before the player pool
 
 class CLocalPlayer
 {
@@ -46,7 +30,6 @@ public:
         m_bIsActive = bActive;
     }
 
-    // sync senders
     void SendOnFootFullSyncData();
     void SendInCarFullSyncData();
     void SendPassengerFullSyncData();
@@ -74,33 +57,26 @@ public:
     int GetOptimumInCarSendRate();
     int GetOptimumOnFootSendRate();
 
-    // spawn and class selection
-    void SetSpawnInfo(PLAYER_SPAWN_INFO* pSpawn);
+    void SetSpawnInfo(const PLAYER_SPAWN_INFO* pSpawn, int iCustomSkin);
     bool Spawn();
     void RequestClass(int iClass);
     void RequestSpawn();
     void HandleClassSelection();
     void HandleClassSelectionOutcome(bool bOutcome);
     void ProcessClassSelection();
-    // samp's PrevClass and NextClass, the keys and the spawn screen's buttons
-    void SelectPrevClass();
+    void SelectPrevClass();            // samp's PrevClass and NextClass, the keys and the spawn screen's buttons
     void SelectNextClass();
     void HandleSpawnScreenButton(int iButton);
     void CloseClassSelection();
+    void WantAnotherClass();            // the class selection comes after the next death, as sa-mp's f4
     void ReturnToClassSelection()
     {
         m_bWantsAnotherClass = true;
     }
-    bool IsInRCMode()
-    {
-        return m_bInRCMode;
-    }
 
-    // chat and commands
     void Say(const char* szText);
     void SendCommand(const char* szCmd);
 
-    // spectating
     void ToggleSpectating(bool bToggle);
     void SpectatePlayer(uint16 wPlayerID);
     void SpectateVehicle(uint16 wVehicleID);
@@ -109,8 +85,8 @@ public:
         return m_bIsSpectating;
     }
     void ProcessSpectating();
+    CVector GetViewPosition();            // what sa-mp measures distances to us from: the camera while spectating or in rc mode, else the ped
 
-    // misc state used by rpcs and gui
     void SetPlayerColor(uint32 dwColor);
     uint32 GetPlayerColorAsRGBA();
     uint32 GetPlayerColorAsARGB();
@@ -134,8 +110,7 @@ public:
     {
         return m_pSurfingEntity;
     }
-    // stops surfing; with pEntity only when surfing that one (it is going away)
-    void ClearSurfing(CEntity* pEntity = nullptr);
+    void ClearSurfing(CEntity* pEntity = nullptr);            // stops surfing; with pEntity only when surfing that one (it is going away)
     // sa-mp's !g_localSkipInitialState: scm events are dropped until this
     bool HasSpawnedOnce()
     {
@@ -144,27 +119,25 @@ public:
     bool OnExitVehicle(CVehicle* pVehicle);
     // the local player asks to enter a vehicle, false cancels it (locked, a model with no entry, cuffed...)
     bool OnEnterVehicle(CVehicle* pVehicle, bool bPassenger);
-    // sa-mp's first spawn turns every later camera fade off for good, so death goes straight to the respawn
-    static bool ms_bCameraFadeDisabled;
+    static bool ms_bCameraFadeDisabled;            // sa-mp's first spawn turns every later camera fade off for good, so death goes straight to the respawn
     bool OnPedDamage(CPed* pVictim, CEntity* pAttacker, int iWeapon, float fDamage, int iBodyPart);
     void SendBullet(CEntity* pEntity, const CVector& vecOrigin, const CVector& vecTarget, CVector vecOffset);
 
-    // sa-mp's own key bitmask from the pad (KEY_* in the server includes)
-    static uint16 GetKeys(uint16* pLR, uint16* pUD);
+    static uint16 GetKeys(uint16* pLR, uint16* pUD);            // sa-mp's own key bitmask from the pad (KEY_* in the server includes)
 
     PLAYER_SPAWN_INFO m_SpawnInfo;
+    int m_iCustomSpawnSkin;            // 0.3.DL's, 0 for none
     bool m_bHasSpawnInfo;
     bool m_bClearedToSpawn;
     bool m_bWaitingForSpawnRequestReply;
-    // samp: the spawn screen is up, set by the first ProcessClassSelection
-    bool m_bClassSelectionActive;
+    bool m_bClassSelectionActive;            // samp: the spawn screen is up, set by the first ProcessClassSelection
     bool m_bWantsAnotherClass;
     int m_iSelectedClass;
     uint32 m_dwLastSpawnSelectionTick;
     uint32 m_dwInitialSelectionTick;
     bool m_bIsSpectating;
     uint8 m_byteSpectateMode;
-    uint8 m_byteSpectateType; // 0 none, 1 player, 2 vehicle
+    uint8 m_byteSpectateType;            // 0 none, 1 player, 2 vehicle
     uint32 m_dwSpectateID;
     bool m_bSpectateProcessed;
     uint16 m_wLastVehicleID;
@@ -197,8 +170,7 @@ private:
     uint32 m_dwLastStatsUpdateTick;
     uint32 m_dwLastWeaponsUpdateTick;
     uint32 m_dwLastHeadUpdate;
-    // one tick for every HasDataChanged, as sa-mp
-    uint32 m_dwLastChangedDataTick;
+    uint32 m_dwLastChangedDataTick;            // one tick for every HasDataChanged, as sa-mp
     uint8 m_byteLastWeapon[13];
     uint32 m_dwLastAmmo[13];
     uint8 m_byteCurrentWeapon;
@@ -226,7 +198,7 @@ private:
     uint32 m_dwPlayerColor;
     bool m_bFirstSpawn;
     uint32 m_dwLastSurfTick;
-    uint8 m_byteSurfMode; // 1 vehicle, 2 object
+    uint8 m_byteSurfMode;            // 1 vehicle, 2 object
     bool m_bSurfLocked;
     uint32 m_dwSurfContactState;
     uint32 m_dwTrainCamTick;

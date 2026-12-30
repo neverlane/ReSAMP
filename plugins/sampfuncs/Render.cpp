@@ -39,7 +39,6 @@ struct tDrawCommand
     uint32 color;
     // border colour, render state value
     uint32 color2;
-    // font or texture
     uint32 handle;
     std::string text;
 };
@@ -404,8 +403,6 @@ static int8 CmdSetRenderState(CScript* pScript)
     return 0;
 }
 
-// the queue's drawing
-
 static void DrawVertices(eReSAMPPrimitive type, const ReSAMPVertex* pVertices, size_t count, void* pTexture)
 {
     if (count)
@@ -444,7 +441,6 @@ static void DrawTexture(const tDrawCommand& command)
     const tTexture* pTexture = GetTexture(command.handle);
     if (!pTexture)
         return;
-    // rotated about its middle, as d3dx's sprite transform did
     float cx = command.x + command.w * 0.5f, cy = command.y + command.h * 0.5f;
     float c = cosf(command.value), s = sinf(command.value);
     float ax[4] = {-0.5f, 0.5f, -0.5f, 0.5f};
@@ -492,7 +488,6 @@ void RenderDraw()
                 break;
             case DRAW_LINE:
             {
-                // a quad the width across the line
                 float dx = command.w - command.x, dy = command.h - command.y;
                 float length = sqrtf(dx * dx + dy * dy);
                 if (length <= 0.0f)
@@ -507,7 +502,6 @@ void RenderDraw()
             }
             case DRAW_POLYGON:
             {
-                // a fan about the position, corners + 1 points round to close it
                 if (command.count <= 0)
                     break;
                 std::vector<ReSAMPVertex> fan;
@@ -561,7 +555,6 @@ void RenderDraw()
                 break;
         }
     }
-    // the frame's states back, the cursor's drawn after
     g_render->End();
 }
 

@@ -28,10 +28,6 @@
 #include "../Peds/Tasks/TaskJumpFall.h"
 #include "../Peds/Tasks/TaskSecondary.h"
 #include "../Renderer/Color.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxEmitter.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/DriverlessControl.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
@@ -40,6 +36,10 @@
 #include "../World/Objects/Object.h"
 #include "../World/PathFind.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxEmitter.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/World.h"
 #include "../World/Zones.h"
 #include "Commands.h"
@@ -559,14 +559,14 @@ int8 CRunningScript::ProcessCommands1400To1499(int32 CurrCommand)
                     temp_float8 = temp_float;
                 }
 
-                temp_float1 -= 0.01;
-                temp_float2 -= 0.01;
-                temp_float3 += 0.01;
-                temp_float4 += 0.01;
-                temp_float5 -= 0.01;
-                temp_float6 -= 0.01;
-                temp_float7 += 0.01;
-                temp_float8 += 0.01;
+                temp_float1 -= 0.01f;
+                temp_float2 -= 0.01f;
+                temp_float3 += 0.01f;
+                temp_float4 += 0.01f;
+                temp_float5 -= 0.01f;
+                temp_float6 -= 0.01f;
+                temp_float7 += 0.01f;
+                temp_float8 += 0.01f;
 
                 if ((NewX >= temp_float1) && (NewX <= temp_float3) && (NewX >= temp_float5) && (NewX <= temp_float7) && (NewY >= temp_float2) && (NewY <= temp_float4) &&
                     (NewY >= temp_float6) && (NewY <= temp_float8))
@@ -697,7 +697,6 @@ int8 CRunningScript::ProcessCommands1400To1499(int32 CurrCommand)
         {
             CollectParameters(3);
             const int iPedID = ScriptParams[0];
-            const int iVehicleID = ScriptParams[1];
             int iTime = ScriptParams[2];
 
             if (iTime == SCRIPT_TIME_DEFAULT)
@@ -802,7 +801,7 @@ int8 CRunningScript::ProcessCommands1400To1499(int32 CurrCommand)
             else if (iTime == SCRIPT_TIME_FOREVER)
                 iTime = SCRIPT_LOOK_AT_FOREVER;
 
-            CTask* pTask = new CTaskSimpleLookAbout(iTime);
+            pTask = new CTaskSimpleLookAbout(iTime);
             GivePedScriptedTask(iPedID, pTask, CurrCommand);
             return 0;
         }
@@ -1095,7 +1094,7 @@ int8 CRunningScript::ProcessCommands1500To1599(int32 CurrCommand)
             if (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle)
             {
                 if (pPed->m_pMyVehicle->GetModelIndex() == MODEL_TAXI || pPed->m_pMyVehicle->GetModelIndex() == MODEL_CABBIE)
-                    LatestCmpFlagResult = TRUE; // the Taxi and the Cabbie
+                    LatestCmpFlagResult = TRUE;            // the Taxi and the Cabbie
             }
             UpdateCompareFlag(LatestCmpFlagResult);
             return 0;
@@ -1107,7 +1106,7 @@ int8 CRunningScript::ProcessCommands1500To1599(int32 CurrCommand)
         }
         case COMMAND_GET_HEADING_FROM_VECTOR_2D:
             CollectParameters(2);
-            temp_float = CGeneral::GetATanOfXY(*(float*)&ScriptParams[0], *(float*)&ScriptParams[1]);
+            temp_float = CMaths::GetATanOfXY(*(float*)&ScriptParams[0], *(float*)&ScriptParams[1]);
             temp_float = RADTODEG(temp_float);
             temp_float = temp_float - 90.0f;
             while (temp_float < 0.0f)
@@ -1287,7 +1286,7 @@ int8 CRunningScript::ProcessCommands1500To1599(int32 CurrCommand)
             const int iTaskID = CTheScripts::GetActualScriptThingIndex(ScriptParams[1], SCRIPT_THING_SEQUENCE_TASK);
             if (iTaskID >= 0 && iTaskID < CTaskSequences::MAX_NUM_SEQUENCE_TASKS)
             {
-                CTask* pTask = new CTaskComplexUseSequence(iTaskID);
+                pTask = new CTaskComplexUseSequence(iTaskID);
                 GivePedScriptedTask(iPedID, pTask, CurrCommand);
             }
             return 0;

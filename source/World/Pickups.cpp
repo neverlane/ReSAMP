@@ -25,9 +25,6 @@
 #include "../Peds/Tasks/TaskTypes.h"
 #include "../Renderer/Font.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Heli.h"
 #include "../Weapons/Explosion.h"
 #include "../Weapons/Weapon.h"
@@ -36,6 +33,9 @@
 #include "Garages.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/Coronas.h"
+#include "Scene/PostEffects.h"
+#include "Scene/Shadows.h"
 #include "Streaming/Streaming.h"
 #include "Water/WaterLevel.h"
 #include "Weather/Clock.h"
@@ -130,7 +130,7 @@ void CPickups::Update()
                 if (aPickUps[Index].State == PUSTATE_ON)
                     if (!aPickUps[Index].pObject)
                     {
-                        aPickUps[Index].GiveUsAPickUpObject(&aPickUps[Index].pObject, -1);
+                        aPickUps[Index].GiveUsAPickUpObject(&aPickUps[Index].pObject);
                         if (aPickUps[Index].pObject)
                             CWorld::Add(aPickUps[Index].pObject);
                     }
@@ -173,7 +173,7 @@ void CPickups::Update()
 
 int32 CPickups::GenerateNewOne(CVector Coors, uint32 ModelIndex, uint8 Type, uint32 ArgMonetaryValue, uint32 ArgMoneyPerDay, bool bPingOutOfPlayer, char* pString)
 {
-    int32 FreeSlot;
+    int32 FreeSlot = 0;
     bool bFoundFreeSlot = false;
 
     if (!(Type != PICKUP_FLOATINGPACKAGE && Type != PICKUP_NAUTICAL_MINE_INACTIVE && bPingOutOfPlayer == false))
@@ -259,7 +259,7 @@ int32 CPickups::GenerateNewOne(CVector Coors, uint32 ModelIndex, uint8 Type, uin
 
     if (aPickUps[FreeSlot].bIsPickupNearby)
     {
-        aPickUps[FreeSlot].GiveUsAPickUpObject(&aPickUps[FreeSlot].pObject, -1);
+        aPickUps[FreeSlot].GiveUsAPickUpObject(&aPickUps[FreeSlot].pObject);
         if (aPickUps[FreeSlot].pObject)
             CWorld::Add(aPickUps[FreeSlot].pObject);
     }
@@ -277,7 +277,6 @@ eWeaponType CPickups::WeaponForModel(int32 MI)
         return WEAPONTYPE_LAST_WEAPONTYPE;
     if (MI == MODEL_ADRENALINE)
         return WEAPONTYPE_ARMOUR;
-    // the jetpack's model
     if (MI == MODEL_JETPACK)
         return WEAPONTYPE_LAST_WEAPONTYPE;
     if (MI != -1)
@@ -354,7 +353,7 @@ bool CPickup::Update(CPlayerPed* pPlayerPed, CVehicle* pPlayerVehicle, int32 Pla
     {
         if (pObject == NULL)
         {
-            GiveUsAPickUpObject(&pObject, -1);
+            GiveUsAPickUpObject(&pObject);
             if (pObject)
                 CWorld::Add(pObject);
         }
@@ -503,7 +502,7 @@ bool CPickup::Update(CPlayerPed* pPlayerPed, CVehicle* pPlayerVehicle, int32 Pla
 
                 if (bPickedUp)
                 {
-                    if (pNetGame && pNetGame->GetPickupPool()) // sa-mp: report pickup to server
+                    if (pNetGame && pNetGame->GetPickupPool())
                         pNetGame->GetPickupPool()->PickedUp((int32)(this - CPickups::aPickUps));
                     if (Type != PICKUP_COLLECTABLE1 && Type != PICKUP_MONEY && Type != PICKUP_MINE_INACTIVE && Type != PICKUP_MINE_ARMED && Type != PICKUP_NAUTICAL_MINE_INACTIVE &&
                         Type != PICKUP_FLOATINGPACKAGE && Type != PICKUP_FLOATINGPACKAGE_FLOATING && Type != PICKUP_ASSET_REVENUE && Type != PICKUP_PROPERTY_LOCKED &&
@@ -732,7 +731,7 @@ bool CPickup::Update(CPlayerPed* pPlayerPed, CVehicle* pPlayerVehicle, int32 Pla
 
         if (DistanceSqr > 100.0f || (Type == PICKUP_IN_SHOP && DistanceSqr > 2.4f))
         {
-            GiveUsAPickUpObject(&pObject, -1);
+            GiveUsAPickUpObject(&pObject);
             if (pObject)
             {
                 CWorld::Add(pObject);
@@ -784,7 +783,7 @@ void CPickup::ExtractAmmoFromPickup(CPlayerPed* pPlayerPed)
 
 bool CPickup::IsPickUpCloseEnoughForObjects()
 {
-    return (TheCamera.GetPosition() - GetCoors()).Magnitude2D() < 10000.0f; // 100 in the original
+    return (TheCamera.GetPosition() - GetCoors()).Magnitude2D() < 10000.0f;            // 100 in the original
 }
 
 void CPickup::GetRidOfObjects()
@@ -808,7 +807,7 @@ bool CPickup::PickUpShouldBeInvisible()
 void CPickups::DoPickUpEffects(CEntity* pEntity)
 {
     CVector Coors;
-    int16 Index = WEAPONTYPE_LAST_WEAPONTYPE; // into aWeaponDisplay: a weapon type, or one of the slots past the weapons for the other pickups
+    int16 Index = WEAPONTYPE_LAST_WEAPONTYPE;            // into aWeaponDisplay: a weapon type, or one of the slots past the weapons for the other pickups
     float a, ca, sa;
     float Distance;
     bool bShine = false;
@@ -849,7 +848,7 @@ void CPickups::DoPickUpEffects(CEntity* pEntity)
     if (mi == MODEL_BODYARMOUR)
         Index = WEAPONTYPE_ARMOUR;
     else if (mi == MODEL_BIGDOLLAR)
-        Index = 53; // aWeaponDisplay's last slot
+        Index = 53;            // aWeaponDisplay's last slot
     else if (mi != MODEL_ADRENALINE && mi != MODEL_BRIBE && mi != MODEL_INFO && mi != MODEL_KILLFRENZY && mi != MODEL_HEALTH && mi != MODEL_BONUS && mi != MODEL_PROPERTY_LOCKED &&
              mi != MODEL_PROPERTY_FSALE && mi != MODEL_PICKUPSAVE && mi != MODEL_CLOTHESP)
         Index = WeaponForModel(mi);
@@ -1109,7 +1108,7 @@ void CPickups::CreateSomeMoney(CVector PickUpCoors, int32 Amount)
 
     Number = Amount / 20 + 1;
     Number = MIN(Number, 7);
-    Amount /= Number; // each pickup's share
+    Amount /= Number;
 
     for (i = 0; i < Number; i++)
     {
@@ -1249,24 +1248,9 @@ bool CPickups::GivePlayerGoodiesWithPickUpMI(uint16 MI, int32 Player)
     return false;
 }
 
-void CPickup::GiveUsAPickUpObject(CObject** ppObject, int32 ForcedObjectIndex)
+void CPickup::GiveUsAPickUpObject(CObject** ppObject)
 {
-    *ppObject = NULL;
-
-    if (CModelInfo::GetModelInfo(MI)->GetModelType() == MI_TYPE_WEAPON)
-    {
-    }
-
-    if (ForcedObjectIndex >= 0)
-    {
-        CPools::MakeSureSlotInObjectPoolIsEmpty(ForcedObjectIndex);
-        if (*ppObject == NULL)
-            *ppObject = new (ForcedObjectIndex << 8) CObject(MI, false);
-    }
-    else
-    {
-        *ppObject = CObject::Create(MI, false);
-    }
+    *ppObject = CObject::Create(MI, false);
 
     if (*ppObject)
     {

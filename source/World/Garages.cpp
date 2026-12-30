@@ -5,6 +5,7 @@
 #include "../Audio/GameAudioEvents.h"
 #include "../Audio/Radio/AERadioTrackManager.h"
 #include "../Collision/ColModel.h"
+#include "../Core/FileMgr.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
@@ -16,6 +17,7 @@
 #include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "../Network/NetGame.h"
 #include "../Peds/Input/Pad.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
@@ -24,9 +26,6 @@
 #include "../Peds/Tasks/TaskTypes.h"
 #include "../Renderer/Font.h"
 #include "../Renderer/ScreenScale.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Bmx.h"
@@ -43,6 +42,9 @@
 #include "Objects/DummyObject.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/Effects/Fx.h"
+#include "Scene/Effects/FxSystem.h"
+#include "Scene/Effects/FxUtils.h"
 #include "Streaming/Streaming.h"
 #include "World.h"
 
@@ -116,7 +118,8 @@ void CGarages::Update()
         }
     }
 
-    if ((CTimer::m_FrameCounter & GARAGE_TIDY_FRAME_MASK) == GARAGE_TIDY_FRAME)
+    // online the wrecks and the cars on their roof are the server's to take away, the vehicle pool still has them
+    if (!pNetGame && (CTimer::m_FrameCounter & GARAGE_TIDY_FRAME_MASK) == GARAGE_TIDY_FRAME)
     {
         if (++GarageToBeTidied >= MAX_NUM_GARAGES)
             GarageToBeTidied = 0;
@@ -138,6 +141,12 @@ void CGarages::Update()
 int16 CGarages::AddOne(float BaseX, float BaseY, float BaseZ, float Point1X, float Point1Y, float Point2X, float Point2Y, float CeilingZ, uint8 Type,
                        uint32 ModelIndexToBeCollected, char* pName, uint32 FlagsFromMax)
 {
+    if (NumGarages >= MAX_NUM_GARAGES)
+    {
+        CFileMgr::LogError("the map has more than %d garages, the rest is left out", MAX_NUM_GARAGES);
+        return -1;
+    }
+
     aGarages[NumGarages].MinX = MIN(MIN(MIN(BaseX, Point1X), Point2X), Point1X + Point2X - BaseX);
     aGarages[NumGarages].MaxX = MAX(MAX(MAX(BaseX, Point1X), Point2X), Point1X + Point2X - BaseX);
     aGarages[NumGarages].MinY = MIN(MIN(MIN(BaseY, Point1Y), Point2Y), Point1Y + Point2Y - BaseY);
@@ -382,7 +391,6 @@ void CGarage::Update(int32 MyIndex)
 
                         if (IsStaticPlayerCarEntirelyInside())
                         {
-                            // every vehicle is sprayable
                             if (CWorld::Players[CWorld::PlayerInFocus].Score >= RESPRAY_COST || CGarages::RespraysAreFree || !IsPlayerDrivingCar())
                             {
                                 SetState(GSTATE_CLOSING);
@@ -453,7 +461,6 @@ void CGarage::Update(int32 MyIndex)
                                         FindPlayerVehicle()->Fix();
                                     }
 
-                                    // upside down: turn it the right way up (the up and right vectors negated)
                                     if (FindPlayerVehicle()->GetMatrix().zz < 0.0f)
                                     {
                                         FindPlayerVehicle()->GetMatrix().xz = -FindPlayerVehicle()->GetMatrix().xz;
@@ -640,14 +647,13 @@ void CGarage::Update(int32 MyIndex)
                             if (FindPlayerVehicle() &&
                                 (FindPlayerVehicle()->GetBaseVehicleType() == VEHICLE_TYPE_CAR || FindPlayerVehicle()->GetBaseVehicleType() == VEHICLE_TYPE_BIKE))
                             {
-                                // bomb shops 1..3 fit bombs 1..3: timed, on ignition, remote
+                                // bomb 1 is timed, 2 goes off on ignition, 3 is remote
                                 FindPlayerVehicle()->BombOnBoard = Type - 1;
                                 FindPlayerVehicle()->pBombOwner = FindPlayerPed();
 
                                 if (Type == GARAGE_BOMBSHOP3)
                                     CGarages::GivePlayerDetonator();
                             }
-                            // no help box (removed from chud), nor the explosives stat
                         }
                         else
                         {
@@ -766,7 +772,6 @@ void CGarage::Update(int32 MyIndex)
         case GARAGE_POLICE_IMPOUND_LA:
         case GARAGE_POLICE_IMPOUND_SF:
         case GARAGE_POLICE_IMPOUND_LV:
-            // only the state: no cars are stored, restored or lined up
             switch (State)
             {
                 case GSTATE_OPEN:
@@ -1601,6 +1606,10 @@ int32 CGarages::FindGarageForObject(CObject* pObject)
 
 void CObject::ProcessGarageDoorBehaviour()
 {
+    // a server's object with a garage door's model has no dummy, and isn't a garage's door
+    if (m_pRelatedDummy == NULL)
+        return;
+
     if (m_Garage < 0)
     {
         m_Garage = CGarages::FindGarageForObject(this);
@@ -1656,7 +1665,7 @@ bool CGarages::IsModelIndexADoor(int32 MI)
 
 void CGarages::AllRespraysCloseOrOpen(bool bOpen)
 {
-    for (int32 Garage = 0; Garage < NumGarages; Garage++)
+    for (int32 Garage = 0; (uint32)Garage < NumGarages; Garage++)
     {
         if (aGarages[Garage].Type == CGarage::GARAGE_RESPRAY)
         {

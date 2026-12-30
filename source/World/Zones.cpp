@@ -1,14 +1,14 @@
 #include "Zones.h"
 
+#include "../Core/FileMgr.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Maths/Vector.h"
 #include "../Core/Timer.h"
+#include "../FrontEnd/Text.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../Peds/Player.h"
-#include "Game.h"
-// for MIN_HORIZONTAL_ACCEL
-#include "../FrontEnd/Text.h"
 #include "Camera/Camera.h"
+#include "Game.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -258,6 +258,12 @@ void CTheZones::CreateZone(char* pNewInfoLabel, eZoneType NewZoneType, float New
     {
         case ZONE_NAVIGATION:
         case ZONE_LOCAL_NAVIGATION:
+            if (TotalNumberOfNavigationZones >= MAX_NAVIGATION_ZONES)
+            {
+                CFileMgr::LogError("the map has more than %d zones, the rest is left out", MAX_NAVIGATION_ZONES);
+                break;
+            }
+
             StrCopy((char*)&NavigationZoneArray[TotalNumberOfNavigationZones].InfoLabel, sizeof(NavigationZoneArray[TotalNumberOfNavigationZones].InfoLabel), InfoLabel);
             StrCopy((char*)&NavigationZoneArray[TotalNumberOfNavigationZones].TextLabel, sizeof(NavigationZoneArray[TotalNumberOfNavigationZones].TextLabel), TextLabel);
 
@@ -278,6 +284,12 @@ void CTheZones::CreateZone(char* pNewInfoLabel, eZoneType NewZoneType, float New
             TotalNumberOfNavigationZones++;
             break;
         case ZONE_MAP:
+            if (TotalNumberOfMapZones >= MAX_MAP_ZONES)
+            {
+                CFileMgr::LogError("the map has more than %d map zones, the rest is left out", MAX_MAP_ZONES);
+                break;
+            }
+
             StrCopy((char*)&MapZoneArray[TotalNumberOfMapZones].InfoLabel, sizeof(MapZoneArray[TotalNumberOfMapZones].InfoLabel), InfoLabel);
             StrCopy((char*)&MapZoneArray[TotalNumberOfMapZones].TextLabel, sizeof(MapZoneArray[TotalNumberOfMapZones].TextLabel), TextLabel);
 

@@ -5,18 +5,12 @@
 class CEntity;
 class CVehicle;
 
-// CTrafficLights's tuning
-// FindTrafficLightTypeFromOrientation: the headings (in degrees) of the north-south lights
+// the headings of the north-south lights, in degrees
 #define TRAFFIC_LIGHT_NS_MIN_ANGLE1 60.0f
 #define TRAFFIC_LIGHT_NS_MAX_ANGLE1 150.0f
 #define TRAFFIC_LIGHT_NS_MIN_ANGLE2 240.0f
 #define TRAFFIC_LIGHT_NS_MAX_ANGLE2 330.0f
-// DisplayActualLight: the least up z of a pole that is lit, the 2D effects' colours that tell red and yellow lights,
-// the coronas' brightness, size and range, the point light's least weather brightness, range and least colour, the
-// ground shadow's least brightness, size, intensity, colour divisor and depth, and the walk sign's flash bit (of the
-// time in ms) and range. The coronas' pull and fade speed and the shadow's range are Coronas.h's and Shadows.h's
-// usual ones
-#define TRAFFIC_LIGHT_MIN_UP_Z 0.96f
+#define TRAFFIC_LIGHT_MIN_UP_Z 0.96f            // the least up z of a pole that is lit
 #define TRAFFIC_LIGHT_RED_MIN_RED 200
 #define TRAFFIC_LIGHT_YELLOW_MIN_GREEN 100
 #define TRAFFIC_LIGHT_CORONA_BRIGHTNESS 0.7f

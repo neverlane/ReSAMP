@@ -14,8 +14,7 @@
 #include "../World/Camera/Camera.h"
 #include "HandlingMgr.h"
 
-float CMonsterTruck::DUMPER_COL_ANGLEMULT = 0.0002f;
-float fWheelExtensionRate = 0.1f;
+static const float fWheelExtensionRate = 0.1f;
 
 CMonsterTruck::CMonsterTruck(int nModelIndex, uint8 CreatedBy) : CAutomobile(nModelIndex, CreatedBy, false)
 {
@@ -273,7 +272,7 @@ void CMonsterTruck::ProcessSuspension()
             static const float MONSTER_TRUCK_WHEEL_FORCE_MULT = -0.05f;
             static const float MONSTER_TRUCK_WHEEL_DAMAGE_MULT = 0.05f;
 
-            if (m_aWheelRatios[i] < 0.5f)
+            if (m_aWheelRatios[i] < 0.5f && CTimer::GetTicks30())
             {
                 float fDamage = (1.0f - m_aWheelRatios[i]) * m_fMass * MONSTER_TRUCK_WHEEL_DAMAGE_MULT;
                 ((CVehicle*)m_aGroundPhysicalPtrs[i])
@@ -287,7 +286,8 @@ void CMonsterTruck::ProcessSuspension()
                 vecForce.x *= 0.25f;
                 vecForce.y *= 0.25f;
 
-                m_aGroundPhysicalPtrs[i]->ApplyForce(vecForce * MONSTER_TRUCK_WHEEL_FORCE_MULT * (1.0f - m_aWheelRatios[i]) * m_aGroundPhysicalPtrs[i]->m_fMass,
+                m_aGroundPhysicalPtrs[i]->ApplyForce(vecForce * CTimer::GetTimeStepRatio30() * MONSTER_TRUCK_WHEEL_FORCE_MULT * (1.0f - m_aWheelRatios[i]) *
+                                                         m_aGroundPhysicalPtrs[i]->m_fMass,
                                                      m_aWheelColPoints[i].GetPosition() - m_aGroundPhysicalPtrs[i]->GetPosition(), true);
             }
         }
@@ -298,7 +298,7 @@ void CMonsterTruck::ProcessSuspension()
 
 int32 CMonsterTruck::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
 {
-    if (CNetVehiclePool::BlockVehicleCollision(this, pEntity)) // sa-mp: /DisableVehicleCollisions
+    if (CNetVehiclePool::BlockVehicleCollision(this, pEntity))            // sa-mp: /DisableVehicleCollisions
         return 0;
 
     m_nVehicleFlags.bVehicleColProcessed = true;
@@ -306,7 +306,7 @@ int32 CMonsterTruck::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoi
     {
         int32 i;
         CColModel& colModel = GetColModel();
-        CCollisionData* pColData = colModel.GetCollisionData();
+        CColModelView view(colModel);
         int32 nNoOfCollisions = 0;
         int32 nNoOfWheelCollisions = 0;
         float aTempWheelRatios[MAX_WHEELS];
@@ -316,16 +316,12 @@ int32 CMonsterTruck::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoi
 
         if (m_nPhysicalFlags.bSkipLineCol || m_nPhysicalFlags.bHalfSpeedCollision || pEntity->GetIsTypePed())
         {
-            pColData->m_nNoOfDisks = 0;
+            view.m_nNoOfLines = 0;
         }
 
-        nNoOfCollisions = CCollision::ProcessColModels(GetMatrix(), colModel, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, m_aWheelColPoints, aTempWheelRatios, false);
+        nNoOfCollisions = CCollision::ProcessColModels(GetMatrix(), view, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, m_aWheelColPoints, aTempWheelRatios, false);
 
-        if (pColData->m_nNoOfDisks == 0)
-        {
-            pColData->m_nNoOfDisks = MAX_WHEELS;
-        }
-        else
+        if (view.m_nNoOfLines != 0)
         {
             for (i = 0; i < MAX_WHEELS; i++)
             {

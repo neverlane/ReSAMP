@@ -25,7 +25,7 @@ add_resamp_plugin(moonloader
 target_link_libraries(moonloader PRIVATE luajit moonloader_libraries CURL::libcurl)
 
 if(WIN32)
-	target_compile_definitions(moonloader PRIVATE _WINSOCKAPI_ CURL_STATICLIB)
+	target_compile_definitions(moonloader PRIVATE _WINSOCKAPI_=)
 	target_link_libraries(moonloader PRIVATE iconv winmm ws2_32 crypt32 secur32 bcrypt iphlpapi imm32 shell32)
 else()
 	find_package(Threads REQUIRED)

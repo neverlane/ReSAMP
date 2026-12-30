@@ -8,6 +8,8 @@
 #include <string.h>
 
 int32 g2dEffectPluginOffset;
+// the lights' textures are there
+static int32 s_nParticleTxd = -1;
 
 // the plugin's RenderWare ID: Rockstar's vendor ID (0x253F2) and plugin 0xF8
 #define rwID_2DEFFECTPLUGIN 0x253F2F8
@@ -108,21 +110,23 @@ static void* RpGeometry2dEffectCopy(void* pGeometry, void* pOtherGeometry, int32
     return pGeometry;
 }
 
+void C2dEffect::FindParticleTxd()
+{
+    if (s_nParticleTxd == -1)
+        s_nParticleTxd = CTxdStore::FindTxdSlot("particle");
+}
+
 static rw::Stream* RpGeometry2dEffectStreamRead(rw::Stream* pStream, int32 len, void* pData, int32 offset, int32 size)
 {
     uint32 num;
     uint32 effectFileSize;
     uint32 type;
-    static int32 particleTxdSlot = -1;
 
-    if (particleTxdSlot == -1)
-        particleTxdSlot = CTxdStore::FindTxdSlot("particle");
-
+    C2dEffect::FindParticleTxd();
     pStream->read8(&num, sizeof(num));
 
     if (num > 0)
     {
-        // the geometry's effects: their count, then the effects themselves (RpGeometryGet2dEffect)
         void* pBuffer = CMemoryMgr::Malloc(num * sizeof(C2dEffect) + sizeof(uint32), 0);
         C2dEffect* pEffects = (C2dEffect*)((uint8*)pBuffer + sizeof(uint32));
 
@@ -159,7 +163,7 @@ static rw::Stream* RpGeometry2dEffectStreamRead(rw::Stream* pStream, int32 len, 
                     pEffects[i].attr.l.m_lightDirZ = light.m_lightDirZ;
 
                     CTxdStore::PushCurrentTxd();
-                    CTxdStore::SetCurrentTxd(particleTxdSlot);
+                    CTxdStore::SetCurrentTxd(s_nParticleTxd);
                     pEffects[i].attr.l.m_pCoronaTex = rw::Texture::read(light.m_coronaTex, NULL);
                     pEffects[i].attr.l.m_pShadowTex = rw::Texture::read(light.m_shadowTex, NULL);
                     CTxdStore::PopCurrentTxd();
@@ -184,7 +188,7 @@ static rw::Stream* RpGeometry2dEffectStreamRead(rw::Stream* pStream, int32 len, 
                     pEffects[i].attr.l.m_lightDirZ = EFFECT_LIGHT_DEFAULT_DIR_Z;
 
                     CTxdStore::PushCurrentTxd();
-                    CTxdStore::SetCurrentTxd(particleTxdSlot);
+                    CTxdStore::SetCurrentTxd(s_nParticleTxd);
                     pEffects[i].attr.l.m_pCoronaTex = rw::Texture::read(light.m_coronaTex, NULL);
                     pEffects[i].attr.l.m_pShadowTex = rw::Texture::read(light.m_shadowTex, NULL);
                     CTxdStore::PopCurrentTxd();

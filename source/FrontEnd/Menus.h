@@ -1,9 +1,7 @@
-// the menu screens' table (aScreens)
 #pragma once
 
 #include "../Core/_types.h"
 
-// the menu screens, aScreens's indices
 enum
 {
     SCR_AUDIO,
@@ -18,7 +16,7 @@ enum
     SCR_OPTIONS,
     SCR_QUIT,
     SCR_CONTROLLER_CONFIG_PC,
-    SCR_REDEFINE_CHOICE, // on foot or in a car
+    SCR_REDEFINE_CHOICE,            // on foot or in a car
     SCR_CONTROLLER_REDEFINE,
     SCR_CONTROLLER_MOUSESETTINGS,
     SCR_CONTROLLER_JOYPADSETTINGS,
@@ -31,11 +29,10 @@ enum
     SCR_ML_MOD,
 };
 
-// a menu screen's entries and the length of a screen's title and entry GXT key
 #define NUM_MENU_ENTRIES 12
 #define MENU_TEXT_KEY_LENGTH 8
 
-// an entry's alignment (sMenuEntry's m_Unknown10[0]): DrawStandardMenus draws it left-aligned, right-aligned or, for
+// m_nAlign's values: DrawStandardMenus draws it left-aligned, right-aligned or, for
 // anything else, centred (the table's centred entries have 3)
 #define MENU_ALIGN_LEFT 1
 #define MENU_ALIGN_RIGHT 2
@@ -43,14 +40,13 @@ enum
 
 struct sMenuEntry
 {
-    uint8 m_nAction;                     // what selecting it does
-    char m_szName[MENU_TEXT_KEY_LENGTH]; // GXT key of its text
-    int8 m_nTextType;                    // signed on PC: ProcessUserInput's slot test is a signed compare
-    int8 m_nTargetMenu;                  // the screen it leads to
-    uint8 m_Unknown11;
+    uint8 m_nAction;                                // what selecting it does
+    char m_szName[MENU_TEXT_KEY_LENGTH];            // GXT key of its text
+    int8 m_nTextType;                               // signed on PC: ProcessUserInput's slot test is a signed compare
+    int8 m_nTargetMenu;                             // the screen it leads to
     int16 m_nX;
     int16 m_nY;
-    int8 m_Unknown10[2];
+    int8 m_nAlign;
 };
 
 typedef struct
@@ -61,7 +57,6 @@ typedef struct
     sMenuEntry m_aEntries[NUM_MENU_ENTRIES];
 } sMenuScreen;
 
-// what a menu entry does (sMenuEntry's m_nAction, ProcessPCMenuOptions)
 enum
 {
     MENUOPT_NONE,
@@ -133,7 +128,6 @@ enum
     MENUOPT_ML_MOD_PRIORITY,
 };
 
-// what a menu entry shows (sMenuEntry's m_nTextType)
 enum
 {
     TI_STRING,

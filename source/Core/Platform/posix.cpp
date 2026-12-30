@@ -1,4 +1,3 @@
-// what linux and macos share
 #include "../Charset.h"
 #include "../_crt_extensions.h"
 #include "platform.h"
@@ -129,7 +128,6 @@ bool GetWorkingDirectory(char* buffer, size_t size)
 bool MakeDirectory(const char* path)
 {
     char resolved[MAX_RESOLVED_PATH];
-    // sdl's makes the parents as well
     return SDL_CreateDirectory(ResolveGamePath(path, resolved, sizeof(resolved)));
 }
 
@@ -139,23 +137,35 @@ bool SetWorkingDirectory(const char* path)
     return chdir(ResolveGamePath(path, resolved, sizeof(resolved))) == 0;
 }
 
-bool AcquireSingleInstance(const char* name)
+// a file to lock in the runtime folder, kept open: the system lets the lock go as the process ends
+static int OpenLockFile(const char* name)
 {
-    // a lock on a file in the runtime folder, kept open: the system lets it go as the process ends
     const char* folder = getenv("XDG_RUNTIME_DIR");
     if (!folder || folder[0] != '/')
         folder = "/tmp";
     char path[GAME_MAX_PATH];
     snprintf(path, sizeof(path), "%s/%s.lock", folder, name);
-    int file = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    return open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+}
+
+bool AcquireSingleInstance(const char* name)
+{
+    int file = OpenLockFile(name);
     if (file < 0)
         return true;
-    if (flock(file, LOCK_EX | LOCK_NB) != 0)
-    {
-        close(file);
-        return false;
-    }
-    return true;
+    // every copy keeps a shared one, the exclusive one is only to be had while there are none
+    bool bFirst = flock(file, LOCK_EX | LOCK_NB) == 0;
+    flock(file, LOCK_SH | LOCK_NB);
+    return bFirst;
+}
+
+bool AcquireName(const char* name)
+{
+    int file = OpenLockFile(name);
+    if (file < 0 || flock(file, LOCK_EX | LOCK_NB) == 0)
+        return true;
+    close(file);
+    return false;
 }
 
 bool GetUserDataDirectory(char* buffer, size_t size)
@@ -261,7 +271,7 @@ static std::string ResolveCase(const std::string& path)
             std::string absoluteDir = absolute ? dir : base + "/" + dir;
             std::string found = FindEntry(dir, absoluteDir, part);
             if (found.empty())
-                matching = false; // the rest is made, or isn't there: as written
+                matching = false;            // the rest is made, or isn't there: as written
             else
                 part = found;
         }
@@ -339,7 +349,6 @@ void GetLanguageIds(uint16_t* system, uint16_t* user, uint16_t* keyboard)
     *system = *user = *keyboard = LocaleLanguageId();
 }
 
-// a file's last write in nanoseconds
 static uint64_t GetWriteTime(const struct stat& info)
 {
 #if defined(PLATFORM_MACOS)
@@ -443,8 +452,6 @@ bool ReserveAddressSpace(uintptr_t address, size_t size)
     return false;
 }
 
-// the crash report
-
 static char s_crashPath[GAME_MAX_PATH];
 static CrashReportProc s_crashProc;
 // a stack overflow leaves none for the handler
@@ -457,7 +464,7 @@ static const struct
 } s_crashSignals[] = {
     {SIGSEGV, "SIGSEGV"}, {SIGBUS, "SIGBUS"}, {SIGILL, "SIGILL"}, {SIGFPE, "SIGFPE"}, {SIGABRT, "SIGABRT"},
 #if defined(PLATFORM_MACOS)
-    {SIGTRAP, "SIGTRAP"}, // clang's trap on arm64
+    {SIGTRAP, "SIGTRAP"},            // clang's trap on arm64
 #endif
 };
 
@@ -543,6 +550,11 @@ static void CrashHandler(int signal, siginfo_t* info, void* userContext)
         raise(signal);
 }
 
+bool ShowCrashReport(const char*, const char*)
+{
+    return false;
+}
+
 void InstallCrashHandler(const char* path, CrashReportProc proc)
 {
     if (!path || s_crashPath[0])
@@ -572,6 +584,11 @@ void InstallCrashHandler(const char* path, CrashReportProc proc)
 void RaiseFatalError()
 {
     abort();
+}
+
+void SetPathVariable(const char* name, const char* path)
+{
+    setenv(name, path, 0);
 }
 
 void SetDebugOutputHandler(DebugOutputProc proc) {}

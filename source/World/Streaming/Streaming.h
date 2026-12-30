@@ -2,20 +2,21 @@
 
 #include "../../Core/Templates/LinkList.h"
 #include "../../Core/_types.h"
+#include "../../ModelInfo/ModelInfo.h"
+#include "../../Renderer/RwStuff/TxdStore.h"
 
+struct SDL_IOStream;
 class CDirectory;
 class CEntity;
 class CPtrList;
-// .img files streamed from; was 8, too few for sa-mp's extra images plus player.img
-#define STREAMING_MAX_IMAGES 16
+#define STREAMING_MAX_IMAGES 16            // .img files streamed from; was 8, too few for sa-mp's extra images plus player.img
 // entities with an rw object at once, past it the least recently drawn loses its own
-#define MAX_RW_OBJECT_INSTANCES 15000 // silentpatch: 12000 -> 15000, the world flickered looking down with a high draw distance
+#define MAX_RW_OBJECT_INSTANCES 15000            // silentpatch: 12000 -> 15000, the world flickered looking down with a high draw distance
 
 struct CStreamingFile;
 class CStreamingInfo;
 class CVector;
 
-// the loaded vehicle models, in the order they were loaded (was CPopulation's)
 #define MAX_LOADED_CAR_GROUP_MEMBERS 23
 class CLoadedCarGroup
 {
@@ -28,7 +29,6 @@ public:
     int32 CountMembers();
 };
 
-// CStreamingInfo's flags
 enum
 {
     STRFLAG_ONHARDDRIVE = 0x1,
@@ -41,35 +41,33 @@ enum
     STRFLAG_CPU_TEXTURE = 0x80,
 };
 
-#define RESOURCE_ID_TXD 20000
-#define RESOURCE_ID_COL 25000
-#define RESOURCE_ID_IPL 25255
-#define RESOURCE_ID_DAT 25511
-#define RESOURCE_ID_IFP 25575
-#define RESOURCE_ID_RRR 25755
-#define RESOURCE_ID_SCM 26230
-#define RESOURCE_ID_LISTS 26312
-#define NUM_RESOURCE_IDS 26316
+// the models come first
+#define RESOURCE_ID_TXD NUM_MODEL_INFOS
+#define RESOURCE_ID_COL (RESOURCE_ID_TXD + TXDSTORE_SIZE)
+#define RESOURCE_ID_IPL (RESOURCE_ID_COL + 255)
+#define RESOURCE_ID_DAT (RESOURCE_ID_IPL + 256)
+#define RESOURCE_ID_IFP (RESOURCE_ID_DAT + 64)
+#define RESOURCE_ID_RRR (RESOURCE_ID_IFP + 180)
+#define RESOURCE_ID_SCM (RESOURCE_ID_RRR + 475)
+#define RESOURCE_ID_LISTS (RESOURCE_ID_SCM + 82)
+#define NUM_RESOURCE_IDS (RESOURCE_ID_LISTS + 4)
 
-// the streaming channels (CdStream's first two) and the models one channel's read can hold
 #define NUM_STREAMING_CHANNELS 2
 #define NUM_STREAMING_CHANNEL_MODELS 16
 
-// CStreamingInfo::m_status
 enum
 {
     STRINFO_NOTLOADED,
     STRINFO_LOADED,
     STRINFO_LOADREQUESTED,
     STRINFO_LOADING,
-    STRINFO_LOADING_LARGEFILE,
 };
 
 class CStreamingInfo
 {
-    int16 m_nextIndex;
-    int16 m_prevIndex;
-    int16 m_nextModelOnCd;
+    int32 m_nextIndex;
+    int32 m_prevIndex;
+    int32 m_nextModelOnCd;
     uint8 m_flags;
     uint8 m_image;
     uint32 m_cdPosn;
@@ -77,7 +75,6 @@ class CStreamingInfo
     uint8 m_status;
     static CStreamingInfo* ms_pArrayBase;
     friend class CStreaming;
-    // mod loader: the mods' image sets and gives back entries
     friend class CModStreaming;
 
 public:
@@ -119,11 +116,11 @@ public:
     uint32 GetCdSize();
     bool GetCdPosnAndSize(uint32& posn, uint32& size);
     void SetCdPosnAndSize(uint32 posn, uint32 size);
-    int16 GetNextModelOnCd()
+    int32 GetNextModelOnCd()
     {
         return m_nextModelOnCd;
     }
-    void SetNextModelOnCd(int16 next)
+    void SetNextModelOnCd(int32 next)
     {
         m_nextModelOnCd = next;
     }
@@ -147,7 +144,6 @@ struct CStreamingFile
 class CStreaming
 {
     friend class CStreamingInfo;
-    // mod loader: the mods' image goes in with the images' directories
     friend class CModStreaming;
 
 public:
@@ -159,7 +155,7 @@ public:
     {
         STATUS_IDLE,
         STATUS_LOADING,
-        STATUS_LOADING_LARGEFILE,
+        STATUS_CONVERTING,            // off the disk, its files are being read and put in
         STATUS_ERROR,
     };
     struct StreamChannel
@@ -168,8 +164,16 @@ public:
         int32 bufferOffset[NUM_STREAMING_CHANNEL_MODELS];
         CStreaming::Status status;
         int32 loadTime;
-        int32 loadStart;
-        int32 loadSize;
+        // the pieces its files are read in, straight on from each other in an image: a cd stream channel for each
+        struct
+        {
+            uint32 posn;
+            uint32 size;
+            uint32 bufferOffset;
+        } reads[NUM_STREAMING_CHANNEL_MODELS];
+        int32 numReads;
+        uint64 readSinceNs;
+        bool bSlow;            // they took longer than a frame should
         int32 attempts;
         int32 error;
     };
@@ -202,6 +206,12 @@ public:
     {
         return ms_aInfoForModel[index].GetStatus() == STRINFO_LOADED;
     }
+    static bool IsModelComing(int32 index);            // asked for and not in yet. one whose file or txd couldn't be read is asked for again and again, it isn't coming
+    // goes up whenever something came off the disk or was put in
+    static uint32 GetNumReads()
+    {
+        return ms_numReads;
+    }
     static uint32 GetModelFlags(int32 index)
     {
         return ms_aInfoForModel[index].GetFlags();
@@ -217,6 +227,10 @@ public:
     }
     static void ClearFlagForAll(uint32 flag);
     static bool IsVeryBusy();
+    static bool IsReading()
+    {
+        return ms_channel[0].status != STATUS_IDLE || ms_channel[1].status != STATUS_IDLE;
+    }
     static void DeleteAllRwObjects();
     static void AddModelsToRequestList(const CVector& posn, uint32 reqFlag);
     static void AddLodsToRequestList(const CVector& posn, uint32 reqFlag);
@@ -225,8 +239,23 @@ public:
     static void RemoveModel(int32 index);
     static void RemoveAllUnusedModels();
     static void LoadAllRequestedModels(bool bPriorityRequestsOnly);
-    static void LoadRequestedModels();
+    // a frame's time for what's been read and for the server's calls that wait for it, the rest is the next frame's
+    static const uint64 FRAME_LOAD_NS = 2000000;
+    static bool HasFrameTime(uint64 nMoreNs = 0);
+    static void AddFrameTime(uint64 nNs);
+    // one channel's turn until the frame's time is up, one file at least. true if it had something read
+    static bool LoadRequestedModels(uint64 nMostNs = FRAME_LOAD_NS);
+    // the collision or the buildings where our player is haven't come yet: what would fall there has to be held.
+    // sa-mp stood still till they had
+    static bool IsPlayerWaiting()
+    {
+        return ms_bPlayerWaits;
+    }
     static void FlushChannels();
+    static int32 AddImageStream(const char* pName, SDL_IOStream* pStream);            // an image that isn't a file, its slot or -1
+    // room for a file of that many sectors, false if what's being read now can't be finished
+    static bool GrowBuffers(uint32 sectors);
+    static void SetFile(int32 index, int32 image, uint32 sector, uint32 sectors);            // of one that isn't loaded, none with no sectors
     static void FlushRequestList();
     static void LoadScene(const CVector& posn);
     static void LoadSceneCollision(const CVector& posn);
@@ -249,12 +278,11 @@ public:
     static void RemoveCarModel(int32 modelId);
     static void SetLoadVehiclesInLoadScene(bool bLoad);
     static void LoadInitialWeapons();
-    // the txd pair
-    static void RequestTxd(int32 index, int32 flags); // named as the groups below
+    static void RequestTxd(int32 index, int32 flags);
     static void RemoveTxd(int32 index)
     {
         RemoveModel(index + RESOURCE_ID_TXD);
-    } // as RequestTxd
+    }
     static void RequestCollisionModels(int32 index, int32 flags)
     {
         RequestModel(index + RESOURCE_ID_COL, flags);
@@ -308,6 +336,7 @@ public:
     static CLink<CEntity*>* AddEntity(CEntity* pEntity);
     static void RenderEntity(CLink<CEntity*>* pLink);
     static void StartRenderEntities();
+    static void RenderEntitiesOfParts();            // what a worker drew is marked here, the list is the main thread's
     static void RemoveEntity(CLink<CEntity*>* pLink);
     static bool DeleteLeastUsedEntityRwObject(bool bVisibleOnly, uint32 ignoreFlags);
     // since the start, for the debug overlay's rates
@@ -335,19 +364,31 @@ public:
     static bool DeleteRwObjectsNotInFrustumInSectorList(CPtrList& list, int32 memory);
     static bool AreAnimsUsedByRequestedModels(int32 index);
     static bool IsTxdUsedByRequestedModels(int32 txd);
-    // removes loaded txds from the least used until memory is free
     static bool RemoveLeastUsedTxds(int32 memory);
     static int32 GetNextFileOnCd(int32 cdPosn, bool bUsePriority);
+    static int32 GetNextNeededFile(int32 cdPosn);            // as GetNextFileOnCd, drops the requested txds and anims no requested model needs now
     static bool HandleMissingFile(int32 index);
-    static bool ProcessLoadingChannel(int32 ch);
-    static bool ConvertBufferToObject(char* pBuffer, int32 index, int32 ch);
-    static bool FinishLoadingLargeFile(char* pBuffer, int32 index);
+    static void ReadChannel(int32 ch);
+    static void SyncChannel(int32 ch);
+    static void WaitForChannel(int32 ch, uint64 nMostNs);            // for its reads to end, or for a file of its to be read, until the frame's time is up
+    static int32 GetChannelStatus(int32 ch);
+    static const uint64 TILL_DONE = ~0ULL;            // no time to stop at: what's off the disk is all put in, however long the streaming's thread takes with it
+    // past nUntilNs it leaves the files that are left for the next call, the channel stays STATUS_CONVERTING.
+    // true if something came off the disk or was put in
+    static bool ProcessLoadingChannel(int32 ch, uint64 nUntilNs = TILL_DONE);
+    static bool ConvertChannel(int32 ch, uint64 nUntilNs);
+    static bool GiveFile(int32 ch, int32 i);            // to the streaming's thread. false if there's nothing to give it or what the file needs isn't in yet
+    static void PutInFile(int32 ch, int32 i);
+    static bool ConvertBufferToObject(char* pBuffer, int32 index);            // the paths', the animations' and the buildings', the game reads them itself
+    static void FinishLoading(int32 index);
+    static void RequestAgain(int32 index);
     static void RetryLoadFile(int32 ch);
     static void StreamVehiclesAndPeds();
     static bool AddToLoadedVehiclesList(int32 MI);
 
 private:
     static bool ms_disableStreaming;
+    static bool ms_bPlayerWaits;
 
 public:
     static CStreamingInfo ms_aInfoForModel[NUM_RESOURCE_IDS];
@@ -358,6 +399,8 @@ private:
     static CStreamingInfo* ms_pStartRequestedList;
     static CStreamingInfo* ms_pEndRequestedList;
     static int32 ms_numModelsRequested;
+    static uint32 ms_numReads;
+    static bool ms_abUnreadable[NUM_RESOURCE_IDS];            // the model or txd its last read gave couldn't be made of it
     static int32 ms_memoryUsed;
     static bool ms_bEnableRequestListPurge;
     static int32 desiredNumVehiclesLoaded;

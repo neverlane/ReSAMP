@@ -11,8 +11,6 @@ static const int JSON_MAX_DEPTH = 1000;
 static const int JSON_SPARSE_SAFE = 10;
 static const int JSON_SPARSE_RATIO = 2;
 
-// encoding
-
 // the array's length, 0 for an empty table, -1 if it's an object
 static int JsonArrayLength(lua_State* L, int index)
 {
@@ -200,8 +198,6 @@ static int lua_encodeJson(lua_State* L)
     return 1;
 }
 
-// decoding
-
 struct JsonParser
 {
     lua_State* L;
@@ -323,7 +319,6 @@ static void JsonParseString(JsonParser& parser)
                 unsigned int code;
                 if (!JsonReadHex4(parser, &code))
                     JsonError(parser, "string (invalid unicode escape code)");
-                // a surrogate pair is one code point
                 if (code >= 0xd800 && code < 0xdc00)
                 {
                     unsigned int low;
@@ -451,7 +446,6 @@ static void JsonParseValue(JsonParser& parser, int depth)
         lua_pushlightuserdata(L, NULL);
     else
     {
-        // json's number grammar, then strtod over it
         const char* begin = parser.p;
         const char* q = parser.p;
         if (q < parser.end && *q == '-')
@@ -493,7 +487,6 @@ void RegisterJsonNatives(lua_State* L)
 {
     lua_register(L, "encodeJson", lua_encodeJson);
     lua_register(L, "decodeJson", lua_decodeJson);
-    // json's null, cjson.null
     lua_pushlightuserdata(L, NULL);
     lua_setglobal(L, "null");
 }

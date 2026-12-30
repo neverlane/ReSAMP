@@ -18,8 +18,7 @@ public:
     bool m_bVisible;
 
     CSvrNetStats();
-    // asks the server on open
-    void SetVisible(bool bVisible);
+    void SetVisible(bool bVisible);            // asks the server on open
     void Draw();
 
 private:

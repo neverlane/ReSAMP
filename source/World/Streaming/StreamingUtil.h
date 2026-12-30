@@ -1,9 +1,6 @@
 #pragma once
 
-// InitGame's per-model vehicle counts (400..611)
-void SetRequiredVehicleModels(const uint8 byteCounts[212]);
-// whether the model is in that kept set (/dl's preloaded)
-bool IsRequiredVehicleModel(int iModel);
+void SetRequiredVehicleModels(const uint8 byteCounts[212]);            // InitGame's per-model vehicle counts (400..611)
+bool IsRequiredVehicleModel(int iModel);                               // /dl's preloaded
 
-// sa-mp scales the streaming memory budget by physical memory
 unsigned int GetStreamingBudget();

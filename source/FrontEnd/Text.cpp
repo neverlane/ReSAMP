@@ -20,7 +20,7 @@
 // the version and the character size, two uint16s
 #define GXT_HEADER_SIZE 4
 #define CUSTOM_TEXT_KEY_LENGTH 7
-#define GXT_TABL_ENTRY_SIZE 12 // a table's 8 byte name and 32-bit offset
+#define GXT_TABL_ENTRY_SIZE 12            // a table's 8 byte name and 32-bit offset
 
 struct ChunkHeader
 {
@@ -59,11 +59,11 @@ char* GxtCharToAscii(const char* pInString)
             else if (*pU >= 0xa9 && *pU <= 0xcc)
                 aStr[I] = *pU + 0x50;
             else if (*pU == 0xcd)
-                aStr[I] = (char)0xd1;
+                aStr[I] = '\xd1';
             else if (*pU == 0xce)
-                aStr[I] = (char)0xf1;
+                aStr[I] = '\xf1';
             else if (*pU == 0xcf)
-                aStr[I] = (char)0xbf;
+                aStr[I] = '\xbf';
             else
                 aStr[I] = '#';
         }
@@ -295,6 +295,13 @@ static int8 LanguageFromId(uint16_t id)
         default:
             return LANGUAGE_ENGLISH;
     }
+}
+
+int32 GetSystemLanguage()
+{
+    uint16_t systemId, userId, layoutId;
+    GetLanguageIds(&systemId, &userId, &layoutId);
+    return LanguageFromId(userId);
 }
 
 void InitialiseLanguage()

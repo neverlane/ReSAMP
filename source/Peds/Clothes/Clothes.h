@@ -55,11 +55,9 @@ enum ePlayerClothesRules
     EXCLUSIVE_ADD,
 };
 
-// the rules clothes.dat can give (CClothes::ms_clothesRules' words)
-#define MAX_CLOTHES_RULES 600
+#define MAX_CLOTHES_RULES 600            // the rules clothes.dat can give (CClothes::ms_clothesRules' words)
 
-// GetPlayerMotionGroupToLoad: the fat or muscle stat past which the player walks fat or muscular
-#define CLOTHES_MOTION_STAT_THRESHOLD 500.0f
+#define CLOTHES_MOTION_STAT_THRESHOLD 500.0f            // GetPlayerMotionGroupToLoad: the fat or muscle stat past which the player walks fat or muscular
 
 class CPedClothesDesc
 {
@@ -97,7 +95,6 @@ class CClothesBuilder;
 
 class CClothes
 {
-    // CClothesBuilder reads the rules and the image id
     friend class CClothesBuilder;
 
     static uint32 ms_clothesRules[MAX_CLOTHES_RULES];
@@ -106,8 +103,7 @@ class CClothes
 
 public:
     static void ConstructPedModel(uint32 modelId, CPedClothesDesc& clothesDesc);
-    // sa-mp's default cj, built once at startup into the player model
-    static void BuildDefaultPlayer(CPedClothesDesc& clothesDesc);
+    static void BuildDefaultPlayer(CPedClothesDesc& clothesDesc);            // sa-mp's default cj, built once at startup into the player model
     static void Init();
     static AssocGroupId GetDefaultPlayerMotionGroup();
     static AssocGroupId GetPlayerMotionGroupToLoad();

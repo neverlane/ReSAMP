@@ -1,9 +1,9 @@
 #include "Checkpoints.h"
 
 #include "../FrontEnd/Radar.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Scripts/Script.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/Shadows.h"
 #include "../World/World.h"
 
 #include <tracy/Tracy.hpp>
@@ -21,7 +21,7 @@
 struct NetCheckpoint
 {
     bool bEnabled;
-    bool bPlaced; // engine state matches the fields below
+    bool bPlaced;            // engine state matches the fields below
     CVector vecPos;
     CVector vecNext;
     float fSize;

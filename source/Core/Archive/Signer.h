@@ -7,19 +7,8 @@
 
 #pragma once
 
-#include "Hasher.h"
 #include "KeyPair.h"
 
-class CSigner
-{
-private:
-    uint8* m_pbSignature;
-    uint32 m_dwLength;
+#define SIGNER_HASH_SIZE 20
 
-public:
-    CSigner(void);
-    ~CSigner(void);
-
-    void SetSignature(uint32 dwLength, uint8* pbSignature);
-    bool VerifySignature(CHasher* pHasher, CKeyPair* pKeyPair);
-};
+bool SignerVerify(const uint8* pbSignature, uint32 dwLength, const uint8* pbHash, const CKeyPair& keyPair);

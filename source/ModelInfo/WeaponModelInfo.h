@@ -3,8 +3,7 @@
 #include "../Core/_types.h"
 #include "ClumpModelInfo.h"
 
-// SetClump's ambient light on the gun flash's material
-#define WEAPON_FLASH_AMBIENT 16.0f
+#define WEAPON_FLASH_AMBIENT 16.0f            // SetClump's ambient light on the gun flash's material
 
 class CWeaponModelInfo : public CClumpModelInfo
 {

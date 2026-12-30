@@ -3,29 +3,27 @@
 #include "../Core/Maths/Vector.h"
 #include "../Core/_types.h"
 
-// the attribute zones' flags (cull.ipl's flags column); 0x20 has no known user
+// cull.ipl's flags column; 0x20 has no known user
 #define ATTRZONE_CAMCLOSEIN 0x1
 #define ATTRZONE_STAIRS 0x2
 #define ATTRZONE_1STPERSON 0x4
 #define ATTRZONE_NORAIN 0x8
 #define ATTRZONE_NOPOLICE 0x10
 #define ATTRZONE_LOADCOLLISION 0x40
-#define ATTRZONE_TUNNELTRANSITION 0x80 // the outside is drawn too
+#define ATTRZONE_TUNNELTRANSITION 0x80            // the outside is drawn too
 #define ATTRZONE_POLICEABANDONCARS 0x100
 #define ATTRZONE_INROOMFORAUDIO 0x200
 #define ATTRZONE_FEWERPEDS 0x400
 #define ATTRZONE_TUNNEL 0x800
-#define ATTRZONE_MILITARYZONE 0x1000 // the player gets five stars
-#define ATTRZONE_INTUNNELNESS 0x2000 // CWeather::UpdateInTunnelness darkens the camera's view
+#define ATTRZONE_MILITARYZONE 0x1000            // the player gets five stars
+#define ATTRZONE_INTUNNELNESS 0x2000            // CWeather::UpdateInTunnelness darkens the camera's view
 #define ATTRZONE_EXTRAAIRRESISTANCE 0x4000
 #define ATTRZONE_FEWERCARS 0x8000
 
-// CCullZones' zone arrays
 #define NUM_ATTRIBUTE_ZONES 1300
 #define NUM_TUNNEL_ATTRIBUTE_ZONES 40
 #define NUM_MIRROR_ATTRIBUTE_ZONES 72
-// CMirrorAttributeZone::MirrorNormalX/Y/Z: the normal's components in hundredths, in an int8 each
-#define MIRROR_NORMAL_SCALE 100.0f
+#define MIRROR_NORMAL_SCALE 100.0f            // in hundredths, in an int8 each
 
 class CZoneDef
 {
@@ -51,7 +49,6 @@ public:
     int16 Flags;
 };
 
-// CMirrorAttributeZone::Flags' and CMirrors::MirrorFlags' bits
 enum
 {
     MIRROR_FLAGS_NONE,

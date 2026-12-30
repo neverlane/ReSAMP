@@ -20,7 +20,6 @@ protected:
         memset(m_aSlotStates, 0, sizeof(m_aSlotStates));
         m_nLastId = -1;
     }
-    // an unused id's slot, in use from here on
     T* TakeSlot(int32 id)
     {
         memset((void*)&m_aSlots[id], 0, sizeof(T));
@@ -42,12 +41,10 @@ public:
     {
         return (uint32)id < (uint32)SIZE && m_aSlotStates[id];
     }
-    // NULL when the id isn't in use
     T* GetSlot(int32 id)
     {
         return GetSlotState(id) ? &m_aSlots[id] : NULL;
     }
-    // the highest id in use, -1 when there's none
     int32 GetLastId() const
     {
         return m_nLastId;

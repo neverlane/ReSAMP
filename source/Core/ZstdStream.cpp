@@ -4,6 +4,7 @@
 #include "_types.h"
 
 #include <SDL3/SDL.h>
+#include <mutex>
 #include <zstd.h>
 
 #include <algorithm>
@@ -19,10 +20,11 @@ static constexpr uint32 SEEK_TABLE_FOOTER_SIZE = 9;
 static constexpr uint8 SEEK_TABLE_HAS_CHECKSUMS = 0x80;
 // an image's largest file: its size is 16 bits of sectors
 static constexpr uint32 MAX_FRAME_SIZE = 0x10000 * 2048;
+static constexpr char STREAM_PROPERTY[] = "resamp.zstd";
 
 struct ZstdFrame
 {
-    uint64 posn; // in the unpacked data
+    uint64 posn;            // in the unpacked data
     uint64 packedPosn;
     uint32 size;
     uint32 packedSize;
@@ -31,16 +33,30 @@ struct ZstdFrame
 struct ZstdStream
 {
     SDL_IOStream* pFile;
-    ZSTD_DCtx* pContext;
+    std::mutex fileLock;
     std::string path;
     std::vector<ZstdFrame> frames;
-    std::vector<uint8> packed;
     // the last frame that was read in part: a large file is read in two halves
     std::vector<uint8> unpacked;
     const ZstdFrame* pUnpacked;
     Sint64 size;
     Sint64 posn;
 };
+
+struct ZstdUnpacker
+{
+    ZSTD_DCtx* pContext;
+    std::vector<uint8> packed;
+    std::vector<uint8> unpacked;
+
+    ZstdUnpacker() : pContext(ZSTD_createDCtx()) {}
+    ~ZstdUnpacker()
+    {
+        ZSTD_freeDCtx(pContext);
+    }
+};
+
+static thread_local ZstdUnpacker s_unpacker;
 
 static uint32 ReadLE32(const uint8* p)
 {
@@ -88,16 +104,82 @@ static bool ReadSeekTable(ZstdStream* pStream)
     return packedPosn == fileSize - tableSize;
 }
 
-static bool Unpack(ZstdStream* pStream, const ZstdFrame& frame, void* pDest)
+static size_t FindFrame(const ZstdStream* pStream, uint64 posn)
 {
-    if (pStream->packed.size() < frame.packedSize)
-        pStream->packed.resize(frame.packedSize);
+    auto it = std::upper_bound(pStream->frames.begin(), pStream->frames.end(), posn, [](uint64 posn, const ZstdFrame& frame) { return posn < frame.posn; });
+    return it == pStream->frames.begin() ? 0 : it - pStream->frames.begin() - 1;
+}
+
+// the frames from first to last, packed, into the thread's buffer: in one read, they follow each other
+static bool ReadPacked(ZstdStream* pStream, const ZstdFrame& first, const ZstdFrame& last)
+{
+    size_t size = (size_t)(last.packedPosn + last.packedSize - first.packedPosn);
+    if (s_unpacker.packed.size() < size)
+        s_unpacker.packed.resize(size);
+
+    bool bRead;
+    {
+        std::lock_guard<std::mutex> lock(pStream->fileLock);
+        bRead = ReadAt(pStream->pFile, first.packedPosn, s_unpacker.packed.data(), size);
+    }
+    if (!bRead)
+        CFileMgr::LogError("compressed image couldn't be read at %llu: %s", (unsigned long long)first.packedPosn, pStream->path.c_str());
+    return bRead;
+}
+
+static bool Unpack(ZstdStream* pStream, const ZstdFrame& frame, const uint8* pPacked, void* pDest)
+{
     // the frame's checksum is checked too
-    if (ReadAt(pStream->pFile, frame.packedPosn, pStream->packed.data(), frame.packedSize) &&
-        ZSTD_decompressDCtx(pStream->pContext, pDest, frame.size, pStream->packed.data(), frame.packedSize) == frame.size)
+    if (ZSTD_decompressDCtx(s_unpacker.pContext, pDest, frame.size, pPacked, frame.packedSize) == frame.size)
         return true;
     CFileMgr::LogError("compressed image is broken at %llu: %s", (unsigned long long)frame.posn, pStream->path.c_str());
     return false;
+}
+
+static bool ReadFrame(ZstdStream* pStream, const ZstdFrame& frame, void* pDest)
+{
+    return ReadPacked(pStream, frame, frame) && Unpack(pStream, frame, s_unpacker.packed.data(), pDest);
+}
+
+uint64 ZstdGetFrameEnd(const ZstdStream* pStream, uint64 posn)
+{
+    if (posn >= (uint64)pStream->size)
+        return (uint64)pStream->size;
+    const ZstdFrame& frame = pStream->frames[FindFrame(pStream, posn)];
+    return frame.posn + frame.size;
+}
+
+bool ZstdReadAt(ZstdStream* pStream, uint64 posn, void* pDest, size_t size)
+{
+    uint64 end = posn + size;
+    if (end > (uint64)pStream->size)
+        return false;
+    if (size == 0)
+        return true;
+
+    size_t first = FindFrame(pStream, posn), last = FindFrame(pStream, end - 1);
+    if (!ReadPacked(pStream, pStream->frames[first], pStream->frames[last]))
+        return false;
+
+    for (size_t i = first; i <= last; i++)
+    {
+        const ZstdFrame& frame = pStream->frames[i];
+        const uint8* pPacked = &s_unpacker.packed[(size_t)(frame.packedPosn - pStream->frames[first].packedPosn)];
+        uint64 from = std::max(frame.posn, posn), to = std::min(frame.posn + frame.size, end);
+        uint8* pOut = (uint8*)pDest + (from - posn);
+        if (to - from == frame.size)
+        {
+            if (!Unpack(pStream, frame, pPacked, pOut))
+                return false;
+            continue;
+        }
+        if (s_unpacker.unpacked.size() < frame.size)
+            s_unpacker.unpacked.resize(frame.size);
+        if (!Unpack(pStream, frame, pPacked, s_unpacker.unpacked.data()))
+            return false;
+        memcpy(pOut, &s_unpacker.unpacked[(size_t)(from - frame.posn)], (size_t)(to - from));
+    }
+    return true;
 }
 
 static Sint64 SDLCALL StreamSize(void* userdata)
@@ -124,18 +206,15 @@ static size_t SDLCALL StreamRead(void* userdata, void* ptr, size_t size, SDL_IOS
     uint8* pDest = (uint8*)ptr;
     size_t done = 0;
 
-    auto it = std::upper_bound(pStream->frames.begin(), pStream->frames.end(), (uint64)pStream->posn, [](uint64 posn, const ZstdFrame& frame) { return posn < frame.posn; });
-    if (it != pStream->frames.begin())
-        --it;
-    for (; done < size && pStream->posn < pStream->size; ++it)
+    for (size_t i = FindFrame(pStream, (uint64)pStream->posn); done < size && pStream->posn < pStream->size; i++)
     {
-        const ZstdFrame& frame = *it;
+        const ZstdFrame& frame = pStream->frames[i];
         size_t from = (size_t)(pStream->posn - frame.posn);
         size_t bytes = std::min(size - done, frame.size - from);
 
         if (pStream->pUnpacked != &frame && bytes == frame.size)
         {
-            if (!Unpack(pStream, frame, &pDest[done]))
+            if (!ReadFrame(pStream, frame, &pDest[done]))
             {
                 *status = SDL_IO_STATUS_ERROR;
                 break;
@@ -148,7 +227,7 @@ static size_t SDLCALL StreamRead(void* userdata, void* ptr, size_t size, SDL_IOS
                 pStream->pUnpacked = NULL;
                 if (pStream->unpacked.size() < frame.size)
                     pStream->unpacked.resize(frame.size);
-                if (!Unpack(pStream, frame, pStream->unpacked.data()))
+                if (!ReadFrame(pStream, frame, pStream->unpacked.data()))
                 {
                     *status = SDL_IO_STATUS_ERROR;
                     break;
@@ -169,7 +248,6 @@ static size_t SDLCALL StreamRead(void* userdata, void* ptr, size_t size, SDL_IOS
 static bool SDLCALL StreamClose(void* userdata)
 {
     ZstdStream* pStream = (ZstdStream*)userdata;
-    ZSTD_freeDCtx(pStream->pContext);
     SDL_CloseIO(pStream->pFile);
     delete pStream;
     return true;
@@ -183,7 +261,6 @@ SDL_IOStream* ZstdIOFromFile(const char* path)
 
     ZstdStream* pStream = new ZstdStream();
     pStream->pFile = pFile;
-    pStream->pContext = ZSTD_createDCtx();
     pStream->path = path;
     if (!ReadSeekTable(pStream))
     {
@@ -201,5 +278,12 @@ SDL_IOStream* ZstdIOFromFile(const char* path)
     SDL_IOStream* pResult = SDL_OpenIO(&iface, pStream);
     if (!pResult)
         StreamClose(pStream);
+    else
+        SDL_SetPointerProperty(SDL_GetIOProperties(pResult), STREAM_PROPERTY, pStream);
     return pResult;
+}
+
+ZstdStream* ZstdFromIO(SDL_IOStream* pStream)
+{
+    return (ZstdStream*)SDL_GetPointerProperty(SDL_GetIOProperties(pStream), STREAM_PROPERTY, NULL);
 }

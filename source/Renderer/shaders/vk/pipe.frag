@@ -9,6 +9,10 @@
 // vulkan version of gl/pipe.frag
 #include "pipe.glsl"
 #include "header.frag"
+#ifdef PIXEL_LIGHT
+#include "lights.glsl"
+#include "pipelight.glsl"
+#endif
 #ifdef STOCHASTIC
 #include "../stochastic.glsl"
 #endif
@@ -26,6 +30,9 @@ layout(location = 3) in vec3 v_spec;
 layout(location = 4) in float v_fog;
 layout(location = 5) in vec3 v_worldPos;
 layout(location = 6) in vec3 v_worldNormal;
+#ifdef PIXEL_LIGHT
+layout(location = 7) in vec4 v_prelight;
+#endif
 
 // the screen space reflections (env mode 4, SSR): tex1 is the last frame's scene at half its size, tex2's levels the
 // nearest and farthest depth along that camera's view (r, g) under each texel, the first at the copy's size
@@ -192,11 +199,20 @@ SsrReflect(vec3 P, vec3 N, vec3 R, vec3 miss, int maxSteps)
 void
 main(void)
 {
+	vec4 light = v_color;
+	vec3 spec = v_spec;
+#ifdef PIXEL_LIGHT
+	// the curved triangles fade out to the vertices' light with their curve
+	vec3 pixelLight = v_prelight.rgb;
+	vec3 pixelSpec = PipeLight(pixelLight, v_worldPos, v_worldNormal);
+	light.rgb = mix(light.rgb, clamp(pixelLight, 0.0, 1.0) * u_matColor.rgb, u_tessParams.z);
+	spec = mix(spec, pixelSpec, u_tessParams.z);
+#endif
 #ifdef STOCHASTIC
 	// skygfx extended samples it 1.2 times as dense
-	vec4 color = v_color * StochasticTexture(tex0, v_tex0 * 1.2);
+	vec4 color = light * StochasticTexture(tex0, v_tex0 * 1.2);
 #else
-	vec4 color = v_color * texture(tex0, TEXCOORD(v_tex0));
+	vec4 color = light * texture(tex0, TEXCOORD(v_tex0));
 #endif
 	float alpha = color.a;
 	int mode = int(u_pipeEnv.x);
@@ -253,7 +269,7 @@ main(void)
 		// the env map further away
 		if(near < 1.0 && u_pipeRtFade.z > 0.5){
 			vec4 env = texture(tex1, TEXCOORD(v_tex1.xy));
-			color.rgb = clamp(color.rgb + env.rgb * (u_pipeEnv.y > 0.5 ? v_color.rgb : u_pipeEnvFactor.rgb) * (1.0 - near), 0.0, 1.0);
+			color.rgb = clamp(color.rgb + env.rgb * (u_pipeEnv.y > 0.5 ? light.rgb : u_pipeEnvFactor.rgb) * (1.0 - near), 0.0, 1.0);
 		}
 		float f0 = u_pipeEnv.w;
 		float fresnel = f0 + (1.0 - f0) * pow(1.0 - clamp(-dot(V, N), 0.0, 1.0), 5.0);
@@ -278,9 +294,9 @@ main(void)
 		if(mode == 3)
 			color.rgb = mix(color.rgb, env.rgb, u_pipeEnvFactor.a);
 		else
-			color.rgb = clamp(color.rgb + env.rgb * (u_pipeEnv.y > 0.5 ? v_color.rgb : u_pipeEnvFactor.rgb), 0.0, 1.0);
+			color.rgb = clamp(color.rgb + env.rgb * (u_pipeEnv.y > 0.5 ? light.rgb : u_pipeEnvFactor.rgb), 0.0, 1.0);
 	}
-	color.rgb = clamp(color.rgb + v_spec, 0.0, 1.0);
+	color.rgb = clamp(color.rgb + spec, 0.0, 1.0);
 	color.rgb = mix(u_fogColor.rgb, color.rgb, v_fog);
 	// the alpha test is the texture's, not the reflection's
 	DoAlphaTest(alpha);

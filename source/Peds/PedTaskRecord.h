@@ -46,9 +46,11 @@ public:
     CPedScriptedTaskRecord();
     enum
     {
-        MAX_NUM_SCRIPTED_TASKS = 128
+        // more than two for every ped there can be: a server's looping animations keep theirs
+        MAX_NUM_SCRIPTED_TASKS = 512
     };
     static CPedScriptedTaskRecordData ms_scriptedTasks[MAX_NUM_SCRIPTED_TASKS];
+    // -1 when every place is taken: the task runs all the same, only its status can't be asked for
     static int GetVacantSlot();
     static void Process();
     static int GetStatus(const CPed* pPed, const int iCommandType);

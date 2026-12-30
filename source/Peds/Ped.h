@@ -25,6 +25,7 @@ struct AnimBlendFrameData;
 class CVehicle;
 class CControllerState;
 struct ShotData;
+struct SPlayerAim;
 
 enum ePedState
 {
@@ -95,8 +96,7 @@ enum ePedState
     PED_NUM_STATES,
 };
 
-// a ped's weapon slots, WEAPONSLOT_TYPE_UNARMED to WEAPONSLOP_TYPE_DETONATOR (m_WeaponSlots)
-#define NUM_WEAPON_SLOTS 13
+#define NUM_WEAPON_SLOTS 13            // a ped's weapon slots, WEAPONSLOT_TYPE_UNARMED to WEAPONSLOP_TYPE_DETONATOR (m_WeaponSlots)
 
 enum eMoveState
 {
@@ -110,7 +110,6 @@ enum eMoveState
     PEDMOVE_SPRINT,
 };
 
-// CharCreatedBy values
 enum
 {
     UNUSED_CHAR,
@@ -234,10 +233,8 @@ public:
     unsigned int bJustGotOffTrain : 1;
     unsigned int bDeathPickupsPersist : 1;
     unsigned int bTestForShotInVehicle : 1;
-    unsigned int bUnknown117 : 1; // ~CPlayerPed keeps the group when it's set
 };
 
-// CantBeKnockedOffBike values
 enum
 {
     KNOCKOFFBIKE_DEFAULT,
@@ -246,8 +243,7 @@ enum
     KNOCKOFFBIKE_EASY,
 };
 
-// m_fHitHeadHeight when nothing is above the ped's head
-#define PED_NO_HIT_HEAD_HEIGHT 99999.99f
+#define PED_NO_HIT_HEAD_HEIGHT 99999.99f            // m_fHitHeadHeight when nothing is above the ped's head
 
 class CPedIntelligence;
 
@@ -298,14 +294,14 @@ public:
     int16 m_nGunFlashBlendOutRate;
     int16 m_nGunFlashBlendAmount2;
     int16 m_nGunFlashBlendOutRate2;
-    static uint16 m_sGunFlashBlendStart;
+    static constexpr uint16 m_sGunFlashBlendStart = 10000;
     CPedIK m_ik;
 
 private:
     friend class CTaskSimpleCarSetPedOut;
     friend class CTaskSimpleCarSetPedSlowDraggedOut;
     friend class CTaskSimpleCarSlowDragPedOut;
-    friend class CEventHandler; // ComputeReviveResponse stores m_nPedState
+    friend class CEventHandler;            // ComputeReviveResponse stores m_nPedState
     ePedState m_nPedState;
 
 public:
@@ -492,7 +488,11 @@ public:
     bool CanBeDeletedEvenInVehicle();
     bool CanSeeEntity(CEntity* pEntity, float viewAngle);
     bool IsPlayer() const;
+    bool IsLocalPlayer() const;
     bool IsRemotePlayer() const;
+    SPlayerAim GetAim() const;                     // a remote player's own, everybody else's is the camera's
+    void SetWeaponCamMode(int16 nMode);            // the camera the ped's weapon asks for, a remote player's isn't ours
+    void ClearWeaponCamMode();
     void SetPedPositionInCar();
     void SetStayInSamePlaceFlag(bool bValue)
     {
@@ -524,7 +524,7 @@ public:
     {
         return m_pPlayerData;
     }
-    CWanted* GetPlayerWanted() const; // defined after the class: needs CPlayerPedData
+    CWanted* GetPlayerWanted() const;
     bool IsAlive() const;
     void SetDesiredHeading(const float fDesiredHeading)
     {
@@ -573,39 +573,28 @@ public:
     void SetSkin(int iSkin);
     void RemoveFromVehicle();
     void PutIntoVehicle(CVehicle* pVehicle, int iSeat);
-    // sa-mp's CPed::ExitVehicle (animated leave task)
     void ExitVehicle();
-    // sa-mp's CPed::EnterVehicle (animated enter task)
     void EnterVehicle(CVehicle* pVehicle, bool bPassenger);
     bool HasLeaveCarTask();
-    // sa-mp's CPed::ExtinguishPedAndVehicleFire
     void ExtinguishPedAndVehicleFire();
-    // sa-mp's SetArmedWeapon(weapon, 0) and GiveWeapon
     void SetArmedWeapon(int iWeapon);
     bool GiveAndArmWeapon(int iWeapon, int iAmmo);
     // ApplyAnimation for players and actors; false when refused
     bool ApplyScriptAnimation(const char* szLib, const char* szName, float fDelta, bool bLoop, bool bLockX, bool bLockY, bool bFreeze, int iTime);
-    // sa-mp's CPed::IsPassenger: not the driver, or in a train carriage
-    bool IsPassenger();
-    // in a vehicle with m_pMyVehicle set
-    bool IsInVehicle();
-    // sa-mp's CPed::GetFloor
+    bool IsPassenger();            // sa-mp's CPed::IsPassenger: not the driver, or in a train carriage
+    bool IsInVehicle();            // in a vehicle with m_pMyVehicle set
     CEntity* GetFloor();
     class CTask* GetTaskAtPriority(int iPriority);
     bool IsInCarTransitionOrGettingUp();
     bool IsDoingJumpTask();
-    // surfing on a moving vehicle or object
     void RideOnEntity(CPhysical* pEntity, const CVector& vecOffset);
     CVector GetOffsetFromEntity(CPhysical* pEntity);
 
-    // sa-mp's special actions (PedSpecialActions.cpp)
-    // true while a scripted (named) anim runs on the ped
-    bool HasNamedAnim();
+    bool HasNamedAnim();            // true while a scripted (named) anim runs on the ped
     int GetStuff();
     void GiveStuff(int iType);
     void DropStuff();
-    // disarms; for the local ped plays the drink/smoke anim on fire, true when it did
-    bool ApplyStuff(bool bLocal, bool bFire);
+    bool ApplyStuff(bool bLocal, bool bFire);            // disarms; for the local ped plays the drink/smoke anim on fire, true when it did
     bool IsUrinating();
     void StartUrinating(bool bLocal);
     void StopUrinating();
@@ -613,16 +602,13 @@ public:
     int GetDanceStyle();
     void StartDancing(int iStyle, bool bLocal);
     void StopDancing();
-    // local only: dance moves from the stick, sprint picks the alternate set
-    void ProcessDancing(const CControllerState& pad);
+    void ProcessDancing(const CControllerState& pad);            // local only: dance moves from the stick, sprint picks the alternate set
     bool IsCuffed();
     void SetCuffed(bool bOn);
     bool IsCarrying();
     void SetCarrying(bool bOn);
-    // cuffed blocks sprint, carry blocks jump/sprint/crouch (sa-mp clears those pad buttons)
-    void BlockInput(CControllerState& pad);
-    // remote parachute canopy object
-    void ProcessParachuteEvent(const char* szName);
+    void BlockInput(CControllerState& pad);                    // cuffed blocks sprint, carry blocks jump/sprint/crouch (sa-mp clears those pad buttons)
+    void ProcessParachuteEvent(const char* szName);            // remote parachute canopy object
     void CheckParachuteWeapon();
     void DestroyParachute();
     bool HasJetpack();
@@ -631,25 +617,18 @@ public:
     void SetCellphone(bool bOn);
     bool HasHandsUp();
     void SetHandsUp(bool bOn);
-    // passenger drive-by as sa-mp's COMMAND_TASK_DRIVE_BY ped -1 -1 0 0 0 300 8 1 20
-    bool HasDriveBy();
+    bool HasDriveBy();            // passenger drive-by as sa-mp's COMMAND_TASK_DRIVE_BY ped -1 -1 0 0 0 300 8 1 20
     bool StartDriveBy();
     void StopDriveBy();
     // sa-mp's ProcessHead: refresh the look direction from the aim front each second, re-issue the
     // "FollowPedSA" look-at every 200ms (iTime is how long each look lasts)
     void ProcessHead(const CVector& vecAimFront, int iTime);
-    // as COMMAND_GIVE_MELEE_ATTACK_TO_CHAR ped style 6
-    void SetFightingStyle(int iStyle);
-    // weapon skill stats 0..10 (pistol .. sniper), as SetPlayerSkillLevel
-    void SetWeaponSkillLevel(int iSkill, uint16 wValue);
-    // drops everything above, for respawn / ped destruction
-    void ResetSpecialState();
+    void SetFightingStyle(int iStyle);                              // as COMMAND_GIVE_MELEE_ATTACK_TO_CHAR ped style 6
+    void SetWeaponSkillLevel(int iSkill, uint16 wValue);            // weapon skill stats 0..10 (pistol .. sniper), as SetPlayerSkillLevel
+    void ResetSpecialState();                                       // drops everything above, for respawn / ped destruction
 
-    // sa-mp's packed animations (Animation/PedAnims.cpp)
-    // low word anim id, bits 16-23 blend delta, bits 24-31 loop/lockx/locky/freeze/time direction
-    uint32 GetPackedAnimation();
+    uint32 GetPackedAnimation();            // low word anim id, bits 16-23 blend delta, bits 24-31 loop/lockx/locky/freeze/time direction
     void ApplyPackedAnimation(uint32 dwPacked);
-    // as sa-mp's CPed::ApplyAnimation (COMMAND_TASK_PLAY_ANIM)
     void ApplyAnimation(const char* szLibrary, const char* szName, float fDelta, bool bLoop, bool bLockX, bool bLockY, bool bFreeze, int iTime);
     void CancelPendingAnimation();
     static void ProcessPendingAnimations();
@@ -658,17 +637,12 @@ public:
     // twin weapons' shots from it
     void FireWeapon(const ShotData* pData, bool bLHand);
 
-    // sa-mp's CActor (PedActors.cpp)
     static CPed* CreateScriptActor(int iSkin, const CVector& vecPos, float fRotation);
     static void DestroyScriptActor(CPed* pPed);
     void SetActorProofs(bool bInvulnerable);
-    // CActor::SetHealth, kills through COMMAND_EXPLODE_CHAR_HEAD at <= 0
-    void SetActorHealth(float fHealth);
-    // sa-mp's CPed::Kill: jetpack and fire cleared, then COMMAND_EXPLODE_CHAR_HEAD
-    void NetKill();
-    // as sa-mp's CActor::SetRotation: only the desired heading, the ped turns to it; outside 0..360 is 0
-    void SetActorRotation(float fAngle);
-    // COMMAND_CLEAR_CHAR_TASKS_IMMEDIATELY
+    void SetActorHealth(float fHealth);             // CActor::SetHealth, kills through COMMAND_EXPLODE_CHAR_HEAD at <= 0
+    void NetKill();                                 // sa-mp's CPed::Kill: jetpack and fire cleared, then COMMAND_EXPLODE_CHAR_HEAD
+    void SetActorRotation(float fAngle);            // as sa-mp's CActor::SetRotation: only the desired heading, the ped turns to it; outside 0..360 is 0
     void ClearTasksImmediately();
 };
 

@@ -1,29 +1,23 @@
 #pragma once
 
-// for gtaTranslateShiftKey's RsKeyCodes
 #include "Skeleton.h"
 
 bool isForegroundWindow();
 
-// the app's globals that other units read
-extern uint32 gGameState; // GS_*, below
+extern uint32 gGameState;
 
-// the app's functions that other units call
-// it only jumps to RwEngineGetNumVideoModes
 int32 j__RwEngineGetNumVideoModes();
 extern "C" char** GetVideoModeStringArray_();
 extern "C" void CSettings__SetCurrentVideoMode(int32 Mode);
+void SetWantedVideoMode(int32 mode);
+void RequestVideoModeReset();            // the mode again with the menu's antialiasing, out of the frame
 uint8 isCurrentModeFullscreen();
 bool IsForeground();
-// sa-mp: windowed mode (alt+enter)
 rw::bool32 IsWindowedMode();
-// the refresh rate of the display the window is on, 0 if unknown
-float GetDisplayRefreshRate();
+float GetDisplayRefreshRate();            // the refresh rate of the display the window is on, 0 if unknown
 void ToggleWindowedMode();
 rw::bool32 IsMouseOutsideGameWindow();
-// audio keeps playing: focused, or windowed in the background
-bool IsAudioForeground();
-// pumps the window's messages
+bool IsAudioForeground();            // audio keeps playing: focused, or windowed in the background
 void MessageLoop();
 // the mouse and pads are sdl's underneath, the names are the original's
 // directinput's DIMOUSESTATE2 layout: movement since the last read, the wheel in WHEEL_DELTA units, buttons' bytes
@@ -53,19 +47,14 @@ struct JoyState
     int32_t lFX, lFY, lFZ, lFRx, lFRy, lFRz;
     int32_t rglFSlider[2];
 };
-// the high bit of rgbButtons
 #define PAD_DI_BUTTON_DOWN 0x80
-long DInput_InitMouseDevice(bool exclusive); // 0 on success
-// false without a pad in the slot
+long DInput_InitMouseDevice(bool exclusive);            // 0 on success
 bool ReadPad(unsigned int padID, JoyState* state);
-long DInput8_GetMouseState(MouseState* state); // 0 on success
+long DInput8_GetMouseState(MouseState* state);            // 0 on success
 void DIReleaseMouse();
-// the pads' button count, ReadPadState's layout as directinput's capabilities gave it
-constexpr int PAD_BUTTON_COUNT = 14;
+constexpr int PAD_BUTTON_COUNT = 14;            // the pads' button count, ReadPadState's layout as directinput's capabilities gave it
 extern struct SDL_Window* gWindow;
-// the cursor to a point of the client area (the game's SetCursorPos)
 void WarpMouse(float x, float y);
-// lets go of the held cursor (ClipCursor(NULL))
 void ReleaseMouse();
 extern "C" void gtaTranslateShiftKey(RsKeyCodes* ck, int down);
 
@@ -78,21 +67,19 @@ enum
     GS_PLAYING_GAME = 9,
 };
 
-// RsGlobal.ps
 typedef struct
 {
-    void* m_field0; // the window (HWND)
-    void* m_field4;
+    void* window;            // HWND
+    void* instance;
     rw::bool32 fullScreen;
     rw::V2d lastMousePos;
-    void* m_field1c; // non-null while the mouse is open
-    void* m_field20; // the first pad's SDL_Gamepad
-    void* m_field24; // the second pad's SDL_Gamepad
+    void* mouse;            // non-null while the mouse is open
+    void* joy1;             // the first pad's SDL_Gamepad
+    void* joy2;             // the second pad's SDL_Gamepad
 } psGlobalType;
 
 #define PSGLOBAL(var) (((psGlobalType*)(RsGlobal.ps))->var)
 
-// RsInitialize points RsGlobal.ps at it
 extern psGlobalType PsGlobal;
 
 struct JoyStruct

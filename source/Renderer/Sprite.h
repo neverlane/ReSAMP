@@ -9,10 +9,8 @@ class CMatrix;
 // the shared immediate-mode buffers' sizes
 #define TEMPBUFFERVERTSIZE 2048
 #define TEMPBUFFERINDEXSIZE 4096
-// the 2D half is 1536 vertices; CSprite2d's buffer is full at 1532
-#define TEMPBUFFER2DVERTSIZE 1536
-// CSprite's buffered quads: CheckSpriteBufferLoad flushes at this many (a quad is 4 vertices and 6 indices)
-#define MAX_SPRITES_IN_BUFFER 384
+#define TEMPBUFFER2DVERTSIZE 1536            // the 2D half is 1536 vertices; CSprite2d's buffer is full at 1532
+#define MAX_SPRITES_IN_BUFFER 384            // CSprite's buffered quads: CheckSpriteBufferLoad flushes at this many (a quad is 4 vertices and 6 indices)
 
 typedef struct
 {

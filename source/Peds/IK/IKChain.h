@@ -62,7 +62,6 @@ private:
     void MoveBonesToTarget();
     BoneNode_c* GetBoneNodeFromTag(int32 boneTag);
 
-    // IKChainManager_c reads m_slotId
     friend class IKChainManager_c;
 };
 
@@ -89,13 +88,11 @@ public:
     bool IsLooking(CPed* pPed);
     CEntity* GetLookAtEntity(CPed* pPed);
     void GetLookAtOffset(CPed* pPed, CVector* pOffset);
-    // The default blend time is from the calls that leave it out (CanAcceptLookAt, LookAt)
-    void AbortLookAt(CPed* pPed, int32 blendTime = 250);
+    void AbortLookAt(CPed* pPed, int32 blendTime = 250);            // The default blend time is from the calls that leave it out (CanAcceptLookAt, LookAt)
     void PointArm(const char* idString, int32 armId, CPed* pPed, CEntity* pEntity, int32 offsetBoneTag, rw::V3d* pOffsetPos, float speed, int32 blendTime, float cullDist);
     bool IsArmPointing(int32 armId, CPed* pPed);
     void AbortPointArm(int32 armId, CPed* pPed, int32 blendTime);
     bool IsFacingTarget(CPed* pPed, int32 slotId);
 };
 
-// Defined in IKChain.cpp.
 extern IKChainManager_c g_ikChainMan;

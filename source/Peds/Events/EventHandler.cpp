@@ -10,13 +10,13 @@
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../ModelInfo/PedModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
-#include "../../Renderer/World/Effects/Fx.h"
 #include "../../Vehicles/Bike.h"
 #include "../../Vehicles/HandlingMgr.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../Weapons/Weapon.h"
 #include "../../World/Buildings/Building.h"
 #include "../../World/Camera/Camera.h"
+#include "../../World/Scene/Effects/Fx.h"
 #include "../../World/World.h"
 #include "../IK/IKChain.h"
 #include "../Ped.h"
@@ -725,11 +725,11 @@ void CEventHandler::ComputeKnockOffBikeResponse(CEvent* pEvent, CTask* pTaskActi
     if (pEvent->GetEventType() == CEventTypes::EVENT_KNOCK_OFF_BIKE)
     {
         pEventKnockOffBike = (CEventKnockOffBike*)pEvent;
-        CEventDamage event((CEntity*)pEventKnockOffBike->GetVehicle(), CTimer::GetTimeInMilliseconds(), WEAPONTYPE_FALL, PED_SPHERE_CHEST, 2, true, false);
-        if (event.AffectsPed(m_pPed))
+        CEventDamage damageEvent((CEntity*)pEventKnockOffBike->GetVehicle(), CTimer::GetTimeInMilliseconds(), WEAPONTYPE_FALL, PED_SPHERE_CHEST, 2, true, false);
+        if (damageEvent.AffectsPed(m_pPed))
         {
             CPedDamageResponseCalculator damageResponseCalculator(pEventKnockOffBike->GetVehicle(), pEventKnockOffBike->m_fPedDamage, WEAPONTYPE_FALL, PED_SPHERE_CHEST, true);
-            damageResponseCalculator.ComputeDamageResponse(m_pPed, event.GetDamageResponseData(), true);
+            damageResponseCalculator.ComputeDamageResponse(m_pPed, damageEvent.GetDamageResponseData(), true);
         }
     }
     else if (pEvent->GetEventType() == CEventTypes::EVENT_DAMAGE)
@@ -960,7 +960,7 @@ void CEventHandler::ComputeWaterCannonResponse(CEvent* pEvent, CTask* pTaskActiv
     const int iPedHitDir = CPedGeometryAnalyser::ComputePedHitSide(*m_pPed, vVel);
     m_pTaskEventResponse = new CTaskComplexFallAndGetUp(iPedHitDir, 0);
 
-    m_pPed->ApplyMoveForce(CVector(0.0f, 0.0f, 2.0f * CTimer::GetTimeStep()));
+    m_pPed->ApplyMoveForce(CVector(0.0f, 0.0f, 2.0f * TIMER_STEP_AT_30FPS));
 
     m_pPed->m_vecMoveSpeed.x = (m_pPed->m_vecMoveSpeed.x + (vVel.x * 0.6f)) * 0.5f;
     m_pPed->m_vecMoveSpeed.y = (m_pPed->m_vecMoveSpeed.y + (vVel.y * 0.6f)) * 0.5f;

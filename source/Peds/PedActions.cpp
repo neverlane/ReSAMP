@@ -27,7 +27,6 @@
 
 #include <string.h>
 
-// as COMMAND_SET_CHAR_HEADING
 void CPed::SetHeadingDeg(float fDegrees)
 {
     if (fDegrees < 0.0f)
@@ -43,7 +42,6 @@ void CPed::SetHeadingDeg(float fDegrees)
     }
 }
 
-// as COMMAND_WARP_CHAR_FROM_CAR_TO_COORD (also fine on foot)
 void CPed::TeleportTo(const CVector& vecPos)
 {
     CVector vecPlace = vecPos;
@@ -67,7 +65,6 @@ void CPed::WarpFromVehicle(CVector vecPos)
     Teleport(vecPos, false);
 }
 
-// as COMMAND_SET_PLAYER_MODEL
 void CPed::SetSkin(int iSkin)
 {
     if (!LoadModel(iSkin) || !IsValidPedModel(iSkin))
@@ -115,7 +112,6 @@ void CPed::SetSkin(int iSkin)
     m_PedSpeechAudioEntity.Initialise(this);
 }
 
-// as COMMAND_REMOVE_CHAR_FROM_CAR_MAINTAIN_POSITION
 void CPed::RemoveFromVehicle()
 {
     CVehicle* pVehicle = m_pMyVehicle;
@@ -151,7 +147,7 @@ void CPed::EnterVehicle(CVehicle* pVehicle, bool bPassenger)
         SetArmedWeapon(WEAPONTYPE_UNARMED);
     CTask* pTask;
     if (bPassenger)
-        pTask = new CTaskComplexEnterCarAsPassengerTimed(pVehicle, 0, 3000, false); // the opcode's seat -1 is the task's 0, any seat
+        pTask = new CTaskComplexEnterCarAsPassengerTimed(pVehicle, 0, 3000, false);            // the opcode's seat -1 is the task's 0, any seat
     else
         pTask = new CTaskComplexEnterCarAsDriverTimed(pVehicle, 3000);
     GetPedIntelligence()->AddTaskPrimary(pTask, false);
@@ -206,6 +202,8 @@ bool CPed::GiveAndArmWeapon(int iWeapon, int iAmmo)
 // COMMAND_TASK_PLAY_ANIM_NON_INTERRUPTABLE (opcode 0x812)
 bool CPed::ApplyScriptAnimation(const char* szLib, const char* szName, float fDelta, bool bLoop, bool bLockX, bool bLockY, bool bFreeze, int iTime)
 {
+    // one that rests out of sight gets to it at once
+    m_tick.fUnseen = 0.0f;
     if (!szLib || !szName)
         return false;
     // only anims in sa-mp's table, never the SEX library
@@ -242,7 +240,8 @@ bool CPed::ApplyScriptAnimation(const char* szLib, const char* szName, float fDe
     if (pEvent)
     {
         const int iVacantSlot = CPedScriptedTaskRecord::GetVacantSlot();
-        CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(this, COMMAND_TASK_PLAY_ANIM_NON_INTERRUPTABLE, (const CEventScriptCommand*)pEvent);
+        if (iVacantSlot >= 0)
+            CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(this, COMMAND_TASK_PLAY_ANIM_NON_INTERRUPTABLE, (const CEventScriptCommand*)pEvent);
     }
     return true;
 }
@@ -264,7 +263,6 @@ void CPed::PutIntoVehicle(CVehicle* pVehicle, int iSeat)
     {
         if (pVehicle->pDriver && pVehicle->pDriver->m_nPedFlags.bInVehicle)
             return;
-        // COMMAND_WARP_CHAR_INTO_CAR
         GetPedIntelligence()->FlushImmediately(false);
         CTaskSimpleCarSetPedInAsDriver task(pVehicle, NULL);
         task.SetIsWarpingPedIntoCar();
@@ -272,7 +270,6 @@ void CPed::PutIntoVehicle(CVehicle* pVehicle, int iSeat)
     }
     else
     {
-        // COMMAND_WARP_CHAR_INTO_CAR_AS_PASSENGER
         GetPedIntelligence()->FlushImmediately(false);
         int iDoor = CCarEnterExit::ComputeTargetDoorToEnterAsPassenger(*pVehicle, iSeat - 1);
         CTaskSimpleCarSetPedInAsPassenger task(pVehicle, iDoor, NULL);
@@ -286,7 +283,6 @@ void CPed::PutIntoVehicle(CVehicle* pVehicle, int iSeat)
         TheCamera.TakeControl(pVehicle, CCam::MODE_BEHINDCAR, CCamera::TRANS_JUMP_CUT, SCRIPT_CAM_CONTROL);
 }
 
-// sa-mp's CPed::IsPassenger: not the driver, or in a train carriage
 bool CPed::IsPassenger()
 {
     CVehicle* pVehicle = m_pMyVehicle;
@@ -316,7 +312,6 @@ CTask* CPed::GetTaskAtPriority(int iPriority)
     return GetPedIntelligence()->GetTaskManager().GetTask(iPriority);
 }
 
-// falling and getting up, leaving a car or a car transition in progress
 bool CPed::IsInCarTransitionOrGettingUp()
 {
     CTask* pTemp = GetTaskAtPriority(TASK_PRIORITY_EVENT_RESPONSE_TEMP);
@@ -342,7 +337,6 @@ void CPed::RideOnEntity(CPhysical* pEntity, const CVector& vecOffset)
     m_vecTurnSpeed.z = pEntity->m_vecTurnSpeed.z;
 }
 
-// the ped's position in the entity's space
 CVector CPed::GetOffsetFromEntity(CPhysical* pEntity)
 {
     CMatrix matInv = Invert(pEntity->GetMatrix());

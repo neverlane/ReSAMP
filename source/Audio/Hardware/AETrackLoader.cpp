@@ -1,4 +1,3 @@
-// stream track loader
 #include "AETrackLoader.h"
 
 #include "../../Core/Exceptions.h"
@@ -13,7 +12,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// GetFileSize's for a file just opened
 static uint32 GetConfigFileSize(FILE* file)
 {
     fseek(file, 0, SEEK_END);

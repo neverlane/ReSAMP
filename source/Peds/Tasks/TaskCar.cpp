@@ -336,8 +336,8 @@ CTask* CTaskComplexEnterCar::CreateSubTask(const int iSubTaskType, CPed* pPed)
             else
                 pSubTask = new CTaskComplexFallAndGetUp(ANIM_STD_HIGHIMPACT_LEFT, ANIM_STD_PED, ENTER_CAR_KNOCKED_DOWN_TIME);
 
-            if (FindPlayerPed() == pPed)
-                CWorld::Players[CWorld::PlayerInFocus].SetLastTargetVehicle(m_pTargetVehicle);
+            if (pPed && pPed->IsPlayer())
+                ((CPlayerPed*)pPed)->GetPlayerInfoForThisPlayerPed()->SetLastTargetVehicle(m_pTargetVehicle);
 
             if (pPed && !pPed->m_nPedFlags.bInVehicle)
                 pPed->SetUsesCollision(true);
@@ -591,7 +591,8 @@ CTask* CTaskComplexEnterCar::CreateNextSubTask(CPed* pPed)
                     m_pTargetVehicle->GetVehicleType() != VEHICLE_TYPE_HELI)
                 {
                     // pedal to the floor: leave the door swinging rather than close it
-                    if (Pads[0].GetAccelerate() >= ENTER_CAR_FULL_PEDAL || Pads[0].GetBrake() >= ENTER_CAR_FULL_PEDAL)
+                    CPad* pPad = pPed->IsPlayer() ? ((CPlayerPed*)pPed)->GetPadFromPlayer() : NULL;
+                    if (pPad && (pPad->GetAccelerate() >= ENTER_CAR_FULL_PEDAL || pPad->GetBrake() >= ENTER_CAR_FULL_PEDAL))
                     {
                         if (((CAutomobile*)m_pTargetVehicle)->Damage.GetDoorStatus(m_iTargetDoor) == DT_DOOR_INTACT ||
                             ((CAutomobile*)m_pTargetVehicle)->Damage.GetDoorStatus(m_iTargetDoor) == DT_DOOR_BASHED)
@@ -668,8 +669,8 @@ CTask* CTaskComplexEnterCar::CreateNextSubTask(CPed* pPed)
                 pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_CAR_SET_PED_IN_AS_DRIVER, pPed);
                 break;
             case CTaskTypes::TASK_COMPLEX_FALL_AND_GET_UP:
-                if (FindPlayerPed() == pPed)
-                    CWorld::Players[CWorld::PlayerInFocus].SetLastTargetVehicle(NULL);
+                if (pPed->IsPlayer())
+                    ((CPlayerPed*)pPed)->GetPlayerInfoForThisPlayerPed()->SetLastTargetVehicle(NULL);
                 if (m_bCarryOnAfterFallingOff)
                 {
                     CreateSubTask(CTaskTypes::TASK_FINISHED, pPed);
@@ -1729,7 +1730,6 @@ bool CTaskSimpleCarDrive::ProcessPed(CPed* pPed)
     else
         m_nUpsideDownCounter = 0;
 
-    // 531: the tractor
     if (m_pTargetVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE || m_pTargetVehicle->GetVehicleType() == VEHICLE_TYPE_QUADBIKE ||
         m_pTargetVehicle->GetModelIndex() == MODEL_TRACTOR)
     {
@@ -1740,7 +1740,6 @@ bool CTaskSimpleCarDrive::ProcessPed(CPed* pPed)
     {
         CPad* pPad = ((CPlayerPed*)pPed)->GetPadFromPlayer();
 
-        // 570: the Streak's carriage
         if (pPed->m_pMyVehicle->GetModelIndex() != MODEL_STREAKC && pPed->m_pMyVehicle->GetBaseVehicleType() == VEHICLE_TYPE_TRAIN &&
             !((CTrain*)pPed->m_pMyVehicle)->Door[FRONT_LEFT_DOOR].IsClosed())
         {
@@ -1759,7 +1758,7 @@ bool CTaskSimpleCarDrive::ProcessPed(CPed* pPed)
                 {
                     if (!pPad || (pPad->GetAccelerate() == 0.0f && pPad->GetSteeringLeftRight() == 0.0f && pPad->GetBrake() == 0.0f))
                     {
-                        pPed->m_pMyVehicle->SetGettingOutFlags(1); // 1: CAR_DOOR_LF's bit
+                        pPed->m_pMyVehicle->SetGettingOutFlags(1);            // 1: CAR_DOOR_LF's bit
                         m_bSetGettingInFlag = true;
                         StartAnimDoorCloseRolling(pPed);
                         return false;
@@ -1881,13 +1880,6 @@ bool CTaskSimpleCarDrive::IsBopping()
 void CTaskSimpleCarDrive::StopBopping()
 {
     m_bopStartTime = -1;
-}
-
-// the toggle roll's chance per 30 fps frame, so bopping starts and stops as at 30 fps
-static bool RollHeadBopToggle30()
-{
-    const float fChance30 = (999 - CAR_DRIVE_BOP_TOGGLE_ROLL) / 1000.0f;
-    return CGeneral::GetRandomNumberInRange(0.0f, 1.0f) < 1.0f - CMaths::Pow(1.0f - fChance30, CTimer::GetTimeStepRatio30());
 }
 
 CTask* CTaskComplexLeaveAnyCar::CreateNextSubTask(CPed* pPed)

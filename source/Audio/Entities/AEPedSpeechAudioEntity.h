@@ -19,7 +19,6 @@ enum
 
 class CAEPedSpeechAudioEntity;
 
-// the speech ped types (CAEPedSpeechAudioEntity::m_PedType, indexing aAudioPedTypeNames)
 enum
 {
     PED_TYPE_GEN,
@@ -31,8 +30,7 @@ enum
     PED_TYPE_END,
 };
 
-// CONTEXT_GLOBAL_PAIN_COUGH to the last before CONTEXT_GLOBAL_PAIN_END
-#define NUM_PAIN_CONTEXTS 19
+#define NUM_PAIN_CONTEXTS 19            // CONTEXT_GLOBAL_PAIN_COUGH to the last before CONTEXT_GLOBAL_PAIN_END
 
 class CAEPedSpeechSlot
 {

@@ -1,4 +1,3 @@
-// moonloader's own natives: the directives, print, the scripts, the threads, the events, import, the files
 #include "LuaNatives.h"
 #include "LuaScript.h"
 #include "MoonLoader.h"
@@ -21,7 +20,6 @@ static const char IMPORTS_KEY[] = ".moonloader.imports";
 
 static void PushExports(lua_State* L, CLuaScript* pScript);
 
-// the copy's limit of nested tables
 #define MAX_COPY_DEPTH 100
 
 static CLuaScript* GetScript(lua_State* L)
@@ -31,8 +29,6 @@ static CLuaScript* GetScript(lua_State* L)
         luaL_error(L, "no script for this state");
     return pScript;
 }
-
-// ---- directives ----
 
 static int script_name(lua_State* L)
 {
@@ -118,8 +114,6 @@ static int script_moonloader(lua_State* L)
     return 0;
 }
 
-// ---- print ----
-
 static bool ms_bInScriptMessage;
 
 struct SScriptMessage
@@ -168,8 +162,6 @@ static int print(lua_State* L)
     }
     return 0;
 }
-
-// ---- LuaScript ----
 
 void PushLuaScript(lua_State* L, CLuaScript* pScript)
 {
@@ -359,8 +351,6 @@ static int script_get(lua_State* L)
     PushLuaScript(L, pScript && pScript->IsAlive() ? pScript : nullptr);
     return 1;
 }
-
-// ---- exports: values copied between scripts' states, functions called through ----
 
 // a function of another script's state, called on that state with the args and results copied over
 static int ExportedFunctionProxy(lua_State* L)
@@ -568,8 +558,6 @@ static int import(lua_State* L)
     return 1;
 }
 
-// ---- lua_thread ----
-
 struct SLuaThreadHandle
 {
     std::shared_ptr<CLuaThread> thread;
@@ -592,7 +580,6 @@ static int lua_thread_create(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TFUNCTION);
     CLuaScript* pScript = GetScript(L);
-    // the handle's pushed before the thread runs: the args stay on top
     std::shared_ptr<CLuaThread> thread = pScript->CreateThread(L, 1, 0, true);
     PushThread(L, thread);
     lua_insert(L, 2);
@@ -692,8 +679,6 @@ static int LuaThread_eq(lua_State* L)
     return 1;
 }
 
-// ---- events ----
-
 static int addEventHandler(lua_State* L)
 {
     const char* name = luaL_checkstring(L, 1);
@@ -704,8 +689,6 @@ static int addEventHandler(lua_State* L)
     GetScript(L)->AddEventHandler(L, name, 2);
     return 0;
 }
-
-// ---- the loader, the game ----
 
 static int getMoonloaderVersion(lua_State* L)
 {
@@ -750,14 +733,12 @@ static int isSampLoaded(lua_State* L)
     return 1;
 }
 
-// sampfuncs' natives are the plugin's opcodes, built in
 static int isSampfuncsLoaded(lua_State* L)
 {
     lua_pushboolean(L, true);
     return 1;
 }
 
-// cleo's opcodes are built in too
 static int isCleoLoaded(lua_State* L)
 {
     lua_pushboolean(L, true);
@@ -788,8 +769,6 @@ static int representIntAsFloat(lua_State* L)
     return 1;
 }
 
-// ---- files ----
-
 static int getWorkingDirectory(lua_State* L)
 {
     lua_pushstring(L, CMoonLoader::GetDirectory());
@@ -814,7 +793,6 @@ static int doesDirectoryExist(lua_State* L)
     return 1;
 }
 
-// every folder of the path made, like SHCreateDirectoryEx
 static int createDirectory(lua_State* L)
 {
     std::string path = luaL_checkstring(L, 1);
@@ -923,8 +901,6 @@ static int findClose(lua_State* L)
     CloseSearch((SFileSearch*)luaL_checkudata(L, 1, FILE_SEARCH_META));
     return 0;
 }
-
-// ---- registration ----
 
 void RegisterCoreNatives(lua_State* L)
 {

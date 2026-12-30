@@ -9,7 +9,7 @@
 
 // a channel of the mixer (AEAudioMixer.h), in place of the original's DirectSound buffer
 
-int g_numSoundChannelsUsed;
+std::atomic<int> g_numSoundChannelsUsed;
 
 CAEAudioChannel::CAEAudioChannel(uint16 channelID, uint32 frequency, uint16 bitsPerSample)
 {

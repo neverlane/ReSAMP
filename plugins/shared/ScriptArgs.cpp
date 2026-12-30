@@ -172,7 +172,6 @@ const char* ReadStringArg(CScript* pScript, char* pBuffer, size_t size)
         return NULL;
     if (IsNumberType(type))
     {
-        // the string's address
         ReadMemoryString((uint32)ReadInt(pScript), pBuffer, size);
         return pBuffer;
     }
@@ -219,7 +218,6 @@ void WriteStringArg(CScript* pScript, const char* pString)
 
 char* GetStringDestination(CScript* pScript, size_t* pSize)
 {
-    // a number (or a number variable) is the string's address
     if (IsNumberType(GetArgType(pScript)))
         return (char*)GetMemory((uint32)ReadInt(pScript), 1, pSize, true);
     return GetVariable(pScript, pSize);
@@ -253,7 +251,6 @@ static int Format(CScript* pScript, char* pOut, size_t size, const char* pFormat
             continue;
         }
 
-        // flags and width
         char* pSpec = spec;
         char* pSpecEnd = spec + sizeof(spec) - 16;
         *pSpec++ = *iter++;
@@ -271,7 +268,6 @@ static int Format(CScript* pScript, char* pOut, size_t size, const char* pFormat
                 *pSpec++ = *iter;
             iter++;
         }
-        // precision
         if (*iter == '.')
         {
             *pSpec++ = *iter++;

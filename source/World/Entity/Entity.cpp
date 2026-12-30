@@ -1,3 +1,4 @@
+#include "../../Core/Threading/JobManager.h"
 #include "../../Renderer/Pipes/CustomBuildingDNPipeline.h"
 
 #include <tracy/Tracy.hpp>
@@ -28,13 +29,6 @@ inline void UpdateClumpDNColours(rw::Clump* pClump, rw::bool32 bForce)
 #include "../../Renderer/CustomRoadsignMgr.h"
 #include "../../Renderer/Pipes/CustomBuildingRenderer.h"
 #include "../../Renderer/RwStuff/Handy.h"
-#include "../../Renderer/World/Coronas.h"
-#include "../../Renderer/World/Effects/Fx.h"
-#include "../../Renderer/World/Effects/SpecialFX.h"
-#include "../../Renderer/World/GpuScene.h"
-#include "../../Renderer/World/PointLights.h"
-#include "../../Renderer/World/RtShadows.h"
-#include "../../Renderer/World/Shadows.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../2dEffect.h"
 #include "../Buildings/Building.h"
@@ -45,6 +39,14 @@ inline void UpdateClumpDNColours(rw::Clump* pClump, rw::bool32 bForce)
 #include "../Objects/Dummy.h"
 #include "../Objects/Object.h"
 #include "../Pickups.h"
+#include "../Scene/Coronas.h"
+#include "../Scene/Effects/Fx.h"
+#include "../Scene/Effects/FxManager.h"
+#include "../Scene/Effects/SpecialFX.h"
+#include "../Scene/GpuScene.h"
+#include "../Scene/PointLights.h"
+#include "../Scene/RtShadows.h"
+#include "../Scene/Shadows.h"
 #include "../Streaming/Streaming.h"
 #include "../TrafficLights.h"
 #include "../Water/WaterLevel.h"
@@ -58,8 +60,6 @@ inline void UpdateClumpDNColours(rw::Clump* pClump, rw::bool32 bForce)
 #include "Placeable.h"
 
 #include <float.h>
-
-// RenderWare's UV animation and MatFX plugins
 
 uint32 CEntity::ms_nBoundsGeneration = 1;
 
@@ -136,7 +136,7 @@ void CEntity::SetModelIndexNoCreate(uint32 index)
 
     m_nModelIndex = index;
     if (GetIsTypeObject())
-        CCollisionGrid::ObjectsChanged();
+        CCollisionGrid::ObjectChanged((CPhysical*)this);
 
     m_nFlags.bHasPreRenderEffects = HasPreRenderEffects();
 
@@ -179,6 +179,11 @@ void CEntity::CreateEffects()
             case ET_ROADSIGN:
             {
                 m_nFlags.bHasRoadsignText = true;
+
+                // fix: the text is the model's, one for all its entities, and goes with it (C2dEffect::Shutdown). Each entity
+                // made another, and the first to go took the one that was drawn
+                if (pEffect->attr.rs.m_rsAtomic)
+                    break;
 
                 char* textTabPtr = pEffect->attr.rs.textTabPtr;
 
@@ -273,15 +278,6 @@ void CEntity::DestroyEffects()
         {
             g_fx.DestroyEntityFx(this);
         }
-        else if (pEffect->m_type == ET_ROADSIGN)
-        {
-            rw::Atomic* pAtomic = pEffect->attr.rs.m_rsAtomic;
-            if (pAtomic)
-            {
-                DESTROYATOMIC(pAtomic);
-                pEffect->attr.rs.m_rsAtomic = NULL;
-            }
-        }
         else if (pEffect->m_type == ET_ENTRYEXIT)
         {
             CVector posn;
@@ -301,6 +297,7 @@ void CEntity::DestroyEffects()
 
 void CEntity::CreateRwObject()
 {
+    ASSERT_NOT_IN_JOB();
     if (!m_nFlags.bIsVisible)
         return;
 
@@ -433,8 +430,13 @@ void CEntity::DetachFromRwObject()
 
 void CEntity::DeleteRwObject()
 {
+    ASSERT_NOT_IN_JOB();
     if (m_pRwObject)
     {
+        // a shot's smoke or an explosion on it outlives it
+        if (!GetIsTypeBuilding() && !GetIsTypeDummy())
+            g_fxMan.DetachFxSystems(GetRwMatrix());
+
         if (m_pRwObject->type == rw::Atomic::ID)
         {
             rw::Atomic* pAtomic = (rw::Atomic*)m_pRwObject;
@@ -663,7 +665,7 @@ void CEntity::PreRender()
                     UpdateRwFrame();
                 }
             }
-            else if (m_nModelIndex == MODEL_MISSILE) // the missile
+            else if (m_nModelIndex == MODEL_MISSILE)
             {
                 CVector TempCoors = GetPosition();
                 float I = GetFlicker(this);
@@ -708,7 +710,7 @@ void CEntity::PreRender()
             }
             else
             {
-                if (m_nModelIndex == MODEL_GRENADE) // the grenade
+                if (m_nModelIndex == MODEL_GRENADE)
                 {
                     CVector PointLeft, PointRight;
                     PointLeft = GetPosition() - TheCamera.GetMatrix().GetRight() * 0.07f;
@@ -716,7 +718,7 @@ void CEntity::PreRender()
                     if (((CPhysical*)this)->m_vecMoveSpeed.Magnitude2D() > 0.03f)
                         CMotionBlurStreaks::RegisterStreak((intptr_t)this, 100, 100, 100, 255, PointLeft, PointRight);
                 }
-                else if (m_nModelIndex == MODEL_MOLOTOV) // the molotov
+                else if (m_nModelIndex == MODEL_MOLOTOV)
                 {
                     CVector PointLeft, PointRight;
                     PointLeft = GetPosition() - TheCamera.GetMatrix().GetRight() * 0.07f;
@@ -857,7 +859,7 @@ void CEntity::RenderEffects()
             for (int32 i = 0; i < numEffects; i++)
             {
                 C2dEffect* pEffect = pBaseModel->Get2dEffect(i);
-                if (pEffect->m_type == ET_ROADSIGN)
+                if (pEffect->m_type == ET_ROADSIGN && pEffect->attr.rs.m_rsAtomic)
                     CCustomRoadsignMgr::RenderRoadsignAtomic(pEffect->attr.rs.m_rsAtomic, TheCamera.GetPosition());
             }
         }
@@ -909,8 +911,9 @@ bool CEntity::GetIsTouching(CEntity* pEntity) const
 
 void CEntity::UpdateBoundCache() const
 {
-    if (m_nBoundCacheGen == ms_nBoundsGeneration && m_nBoundCacheModel == m_nModelIndex)
+    if (IsBoundCached())
         return;
+    ASSERT_NOT_IN_JOB();
 
     m_nBoundCacheGen = ms_nBoundsGeneration;
     m_nBoundCacheModel = m_nModelIndex;
@@ -1004,6 +1007,8 @@ void CEntity::Add()
 void CEntity::Add(const CRect& unclippedRect)
 {
     m_nBoundCacheGen = 0;
+    if (GetIsTypeBuilding())
+        CCollisionGrid::BuildingsChanged();
     CRect clippedRect = unclippedRect;
 
     if (clippedRect.left < -WORLD_HALF_SIZE)
@@ -1076,6 +1081,8 @@ void CEntity::Add(const CRect& unclippedRect)
 void CEntity::Remove()
 {
     m_nBoundCacheGen = 0;
+    if (GetIsTypeBuilding())
+        CCollisionGrid::BuildingsChanged();
     CRect unclippedRect = GetBoundRect();
     CRect clippedRect = unclippedRect;
 

@@ -10,7 +10,7 @@
 
 enum
 {
-    VEHICLE_MODINFO_FLAGS_STREAM_OUT_QUICKLY, // streamed out again soon after a car of it is created
+    VEHICLE_MODINFO_FLAGS_STREAM_OUT_QUICKLY,            // streamed out again soon after a car of it is created
 };
 
 enum VehicleType
@@ -37,7 +37,6 @@ struct UpgradePosnDesc
     int32 parentCompId;
 };
 
-// the atomic ids of a vehicle's parts
 enum VehicleAtomicType
 {
     VEHICLE_ATOMIC_NONE,
@@ -60,7 +59,6 @@ enum VehicleAtomicType
     VEHICLE_ATOMIC_TOP = 32768,
 };
 
-// the positions of a vehicle's upgrades
 enum VehicleUpgradePosn
 {
     VEH_UPGRADE_BONNET,
@@ -115,6 +113,8 @@ enum VehiclePartPosn
 #define PLANE_AILERON_POSN 9
 #define PLANE_ELEVATOR_POSN 10
 #define PLANE_RUDDER_POSN 11
+// how far inside its wheel the inner one of double rear wheels (MF_DOUBLE_REAR_WHEELS) is, in the wheel's frame
+#define DOUBLE_WHEEL_OFFSET (0.25f * 1.15f)
 #define PLANE_WINGTIP_POSN 12
 #define FAKE_PLANE_TAILLIGHT_POSN 0
 #define FAKE_PLANE_LEFTLIGHT_POSN 1
@@ -124,40 +124,36 @@ enum VehiclePartPosn
 #define BIKE_MISC_A_POSN 11
 #define BIKE_MISC_B_POSN 12
 
-#define NUM_VEHICLE_STRUCTURES 127 // CVehicleStructure's pool size (50 in the original, 127 for multiplayer)
+#define NUM_VEHICLE_STRUCTURES 212            // CVehicleStructure's pool size, one for each vehicle model (50 in the original, 127 in sa-mp, more at once crashed it)
 
 // CVehicleModelInfo::m_compRules: two rules, one per 16 bits, each with up to three extras' numbers in its low nibbles (15: none) and its kind in the top nibble (0: no rule)
-#define COMPRULE_ONE_OF 1         // one of the listed extras
-#define COMPRULE_ONE_OF_IF_RAIN 2 // the same, only while it rains (IsValidCompRule)
-#define COMPRULE_ONE_OF_OR_NONE 3 // one of the listed extras or none
-#define COMPRULE_ANY 4            // any of the first five extras
-// the rules' layout
-#define COMPRULE_MAX_COMPS 3 // the extras a rule lists
-#define COMPRULE_COMP_BITS 4 // one extra's number
+#define COMPRULE_ONE_OF 1                    // one of the listed extras
+#define COMPRULE_ONE_OF_IF_RAIN 2            // the same, only while it rains (IsValidCompRule)
+#define COMPRULE_ONE_OF_OR_NONE 3            // one of the listed extras or none
+#define COMPRULE_ANY 4                       // any of the first five extras
+#define COMPRULE_MAX_COMPS 3                 // the extras a rule lists
+#define COMPRULE_COMP_BITS 4                 // one extra's number
 #define COMPRULE_COMP_MASK 0xf
-#define COMPRULE_NO_COMP 15       // an empty slot in a rule
-#define COMPRULE_COMPS_MASK 0xfff // a rule's three extras
-#define COMPRULE_KIND_SHIFT 12    // a rule's kind, above its extras
-#define COMPRULE_SECOND_SHIFT 16  // the second rule
-#define COMPRULE_ANY_NUM_EXTRAS 6 // COMPRULE_ANY's choice, silentpatch: 5 -> 6, extra6 was never picked
+#define COMPRULE_NO_COMP 15                  // an empty slot in a rule
+#define COMPRULE_COMPS_MASK 0xfff            // a rule's three extras
+#define COMPRULE_KIND_SHIFT 12               // a rule's kind, above its extras
+#define COMPRULE_SECOND_SHIFT 16             // the second rule
+#define COMPRULE_ANY_NUM_EXTRAS 6            // COMPRULE_ANY's choice, silentpatch: 5 -> 6, extra6 was never picked
 
-// a vehicle's tables
-#define NUM_VEHICLE_EXTRAS 6           // CVehicleStructure::m_pXtraAtomic, extra1 to extra6
-#define NUM_VEHICLE_COLOURS 256        // carcols.dat's colours (ms_vehicleColourTable), sa-mp: 128 -> 256
-#define NUM_VEHICLE_COLOUR_SLOTS 4     // a vehicle's primary to fourth colour
-#define MAX_POSSIBLE_VEHICLE_COLOURS 8 // carcols.dat's colour sets per vehicle
-#define NUM_VEHICLE_REMAPS 4           // m_remaps
-#define NUM_WHEEL_UPGRADE_CLASSES 4    // ms_numWheelUpgrades and ms_upgradeWheels' rows
-#define MAX_WHEEL_UPGRADES 15          // ms_upgradeWheels' columns
-#define MAX_LINKED_UPGRADES 30         // CLinkedUpgradeList's pairs
-#define VEHICLE_GAME_NAME_LENGTH 8     // m_gameName, the GXT key of the vehicle's name
-// tabCustomPlateText's characters plus a NUL (CustomCarPlateMgr.h's CARPLATE_NUM_CHARS)
-#define CARPLATE_TEXT_LENGTH 8
-#define VEHICLE_COLOUR_NONE 255             // m_lastCol before a colour is chosen
-#define VEHICLE_STEER_ANGLE_NOT_SET 999.99f // Init's m_steerAngle, not set yet
+#define NUM_VEHICLE_EXTRAS 6                           // CVehicleStructure::m_pXtraAtomic, extra1 to extra6
+#define NUM_VEHICLE_COLOURS 256                        // carcols.dat's colours (ms_vehicleColourTable), sa-mp: 128 -> 256
+#define NUM_VEHICLE_COLOUR_SLOTS 4                     // a vehicle's primary to fourth colour
+#define MAX_POSSIBLE_VEHICLE_COLOURS 8                 // carcols.dat's colour sets per vehicle
+#define NUM_VEHICLE_REMAPS 4                           // m_remaps
+#define NUM_WHEEL_UPGRADE_CLASSES 4                    // ms_numWheelUpgrades and ms_upgradeWheels' rows
+#define MAX_WHEEL_UPGRADES 15                          // ms_upgradeWheels' columns
+#define MAX_LINKED_UPGRADES 30                         // CLinkedUpgradeList's pairs
+#define VEHICLE_GAME_NAME_LENGTH 8                     // m_gameName, the GXT key of the vehicle's name
+#define CARPLATE_TEXT_LENGTH 8                         // tabCustomPlateText's characters plus a NUL (CustomCarPlateMgr.h's CARPLATE_NUM_CHARS)
+#define VEHICLE_STEER_ANGLE_NOT_SET 999.99f            // Init's m_steerAngle, not set yet
 
 // the material colours that mark a vehicle's paint and its lights in its model
-#define VEHICLE_MATCOL_MASK 0xffffff // the colour's RGB
+#define VEHICLE_MATCOL_MASK 0xffffff            // the colour's RGB
 #define VEHICLE_MATCOL_PRIMARY 0x00ff3c
 #define VEHICLE_MATCOL_SECONDARY 0xaf00ff
 #define VEHICLE_MATCOL_TERTIARY 0xffff00
@@ -171,18 +167,14 @@ enum VehiclePartPosn
 #define ENVMAP_COEFF_SCALE 1000.0f
 #define ENVMAP_DISABLED 0xffff
 
-// AddVehicleRemapTxd's model search: the vehicles' ids, from the first (MODEL_LANDSTAL) to past the last
-#define VEHICLE_REMAP_SEARCH_LAST_MODEL 630
+#define VEHICLE_REMAP_SEARCH_LAST_MODEL 630            // AddVehicleRemapTxd's model search: the vehicles' ids, from the first (MODEL_LANDSTAL) to past the last
 
 class CVehicle;
 
-// a txd named after a vehicle with digits is one of its remaps
-void AddVehicleRemapTxd(const char* pName, int32 txdIndex);
-// the common vehicle textures (VehicleModelInfo.cpp)
+void AddVehicleRemapTxd(const char* pName, int32 txdIndex);            // a txd named after a vehicle with digits is one of its remaps
 extern rw::TexDictionary* vehicleTxd;
 
-// nCarplateDesign: the current map region's
-#define CARPLATE_DESIGN_DEFAULT 255
+#define CARPLATE_DESIGN_DEFAULT 255            // nCarplateDesign: the current map region's
 
 class CVehicleModelInfo : public CClumpModelInfo
 {
@@ -239,19 +231,16 @@ public:
 
 private:
     CVehicleStructure* m_pStructure;
-    // the vehiclegrunge256 materials CCarFXRenderer::RemapDirt swaps the dirt level's texture on
-    std::vector<rw::Material*> m_dirtMaterials;
-    // the carpback materials, each vehicle's plate design swapped onto them at render
+    std::vector<rw::Material*> m_dirtMaterials;            // the vehiclegrunge256 materials, drawn with the dirt level's texture
+    // the carplate and carpback materials, drawn with each vehicle's plate and its design
+    std::vector<rw::Material*> m_plateMaterials;
     std::vector<rw::Material*> m_platebackMaterials;
     uint8 m_possibleColours[NUM_VEHICLE_COLOUR_SLOTS][MAX_POSSIBLE_VEHICLE_COLOURS];
     uint8 m_numPossibleColours;
     uint8 m_lastColUsed;
-    uint8 m_lastCol[NUM_VEHICLE_COLOUR_SLOTS];
     int16 m_upgradeModels[VEH_UPGRADE_MAX];
-    // texture dictionary slots
-    int16 m_remaps[NUM_VEHICLE_REMAPS];
-    // the name of the animation file, until ConvertAnimFileIndex swaps it for the animation block's index, as in CClumpModelInfo
-    char* m_animFileIndex;
+    int16 m_remaps[NUM_VEHICLE_REMAPS];            // texture dictionary slots
+    char* m_animFileIndex;                         // the name of the animation file, until ConvertAnimFileIndex swaps it for the animation block's index, as in CClumpModelInfo
 
     static rw::RGBA ms_vehicleColourTable[NUM_VEHICLE_COLOURS];
     static VehicleDesc ms_vehicleDescs[];
@@ -259,8 +248,13 @@ private:
     static rw::Texture* ms_pLightsOnTexture;
     static int16 ms_numWheelUpgrades[NUM_WHEEL_UPGRADE_CLASSES];
     static int16 ms_upgradeWheels[NUM_WHEEL_UPGRADE_CLASSES][MAX_WHEEL_UPGRADES];
-    static uint8 ms_currentCol[NUM_VEHICLE_COLOUR_SLOTS];
-    static rw::Texture* ms_pRemapTexture;
+    // what the thread's vehicle is drawn with (SwapMaterialCB), a worker draws some
+    static thread_local uint8 ms_currentCol[NUM_VEHICLE_COLOUR_SLOTS];
+    static thread_local rw::Texture* ms_pRemapTexture;
+    static thread_local rw::Texture* ms_pDirtTexture;
+    static thread_local rw::Texture* ms_pPlateTexture;
+    static thread_local rw::Texture* ms_pPlatebackTexture;
+    static thread_local const CVehicleModelInfo* ms_pDrawnModel;
     static int8 ms_compsUsed[2];
     static int8 ms_compsToUse[2];
 
@@ -275,7 +269,7 @@ public:
     };
 
 private:
-    static bool ms_lightsOn[4];
+    static thread_local bool ms_lightsOn[4];
 
 public:
     class CLinkedUpgradeList
@@ -315,8 +309,7 @@ public:
     virtual rw::Object* CreateInstance();
     static void LoadVehicleColours();
     static void LoadVehicleUpgrades();
-    // mod loader: every vehicle's upgrades and the links between them go, so carmods.dat can be read again
-    static void ClearVehicleUpgrades();
+    static void ClearVehicleUpgrades();            // mod loader: every vehicle's upgrades and the links between them go, so carmods.dat can be read again
     using CClumpModelInfo::CreateInstance;
     virtual void SetAnimFile(const char* pName);
     virtual void ConvertAnimFileIndex();
@@ -382,10 +375,6 @@ public:
     }
     void ChooseVehicleColour(uint8& col1, uint8& col2, uint8& col3, uint8& col4, int32 inc);
     void SetEnvMapCoeff(float coeff);
-    const std::vector<rw::Material*>& GetDirtMaterials() const
-    {
-        return m_dirtMaterials;
-    }
     int32 GetNumRemaps();
     void AddRemap(int16 txdIndex);
     int32 GetRemapTxdIndex(int16 index)
@@ -395,6 +384,15 @@ public:
     static void SetRemapTexture(rw::Texture* pRemap)
     {
         ms_pRemapTexture = pRemap;
+    }
+    static void SetDirtTexture(rw::Texture* pDirt)
+    {
+        ms_pDirtTexture = pDirt;
+    }
+    static void SetPlateTextures(rw::Texture* pPlate, rw::Texture* pPlateback)
+    {
+        ms_pPlateTexture = pPlate;
+        ms_pPlatebackTexture = pPlateback;
     }
     static void LoadEnvironmentMaps();
     void SetRenderPipelines();
@@ -442,7 +440,6 @@ public:
     {
         nCarplateDesign = carplateDesign;
     }
-    // the current map region's cars' plates
     static uint8 GetMapRegionPlateDesign();
     uint8 GetUsedCarPlateDesign() const
     {
@@ -453,9 +450,10 @@ public:
         return nCarplateDesign;
     }
     static rw::Material* HasAlphaMaterialCB(rw::Material* pMaterial, void* pData);
-    static void SetEditableMaterials(rw::Clump* pClump);
-    static void SetEditableMaterials(rw::Atomic* pAtomic);
-    static rw::Atomic* SetEditableMaterialsCB(rw::Atomic* pAtomic, void* pData);
+    // the thread's atomics are drawn with the colours, lights, remap, dirt and plate set instead of the model's own,
+    // until ResetEditableMaterials. the materials themselves stay as they are, another thread may be drawing them
+    void SetEditableMaterials();
+    static void ResetEditableMaterials();
     void SetAtomicRenderCallbacks();
     void SetVehicleComponentFlags(rw::Frame* pFrame, uint32 flags);
     // declared but never defined
@@ -528,12 +526,7 @@ public:
     {
         return pCustomPlateMaterial;
     }
-    const std::vector<rw::Material*>& GetPlatebackMaterials() const
-    {
-        return m_platebackMaterials;
-    }
     void PreprocessHierarchy();
-    static void ResetEditableMaterials(rw::Clump* pClump);
     static rw::Frame* CollapseFramesCB(rw::Frame* pFrame, void* pData);
     static rw::Object* MoveObjectsCB(rw::Object* pObj, void* pData);
     static rw::Atomic* SetAtomicRendererCB(rw::Atomic* pAtomic, void* pData);
@@ -542,7 +535,7 @@ public:
     static rw::Atomic* SetAtomicRendererCB_Train(rw::Atomic* pAtomic, void* pData);
     static rw::Atomic* SetAtomicRendererCB_BigVehicle(rw::Atomic* pAtomic, void* pData);
     static rw::Atomic* HideDamagedAtomicCB(rw::Atomic* pAtomic, void* pData);
-    static rw::Material* SetEditableMaterialsCB(rw::Material* pMat, void* pData);
+    static void SwapMaterialCB(rw::Atomic* pAtomic, rw::vk::MaterialSwap* pSwap);
     static rw::Material* SetEnvironmentMapCB(rw::Material* pMaterial, void* pData);
     static rw::Atomic* SetEnvironmentMapAtomicCB(rw::Atomic* pAtomic, void* pData);
     static rw::Atomic* SetEnvMapCoeffAtomicCB(rw::Atomic* pAtomic, void* pData);

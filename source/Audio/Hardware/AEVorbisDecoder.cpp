@@ -1,4 +1,3 @@
-// the Ogg Vorbis decoder, for the radio's streams and the user's tracks, through vorbisfile
 #include "AEVorbisDecoder.h"
 
 #include "AEDataStream.h"

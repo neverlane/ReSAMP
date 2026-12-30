@@ -9,8 +9,7 @@ typedef struct
     float fChangeDownVelocity;
 } tGearRatio;
 
-// cTransmission::m_GearRatio's size: reverse (gear 0) and up to five forward gears
-#define NUM_GEAR_RATIOS 6
+#define NUM_GEAR_RATIOS 6            // reverse (gear 0) and up to five forward gears
 
 class cTransmission
 {

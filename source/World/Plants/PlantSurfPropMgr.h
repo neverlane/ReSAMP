@@ -2,12 +2,9 @@
 
 #include "../../Core/_types.h"
 
-// the surface types that can have plant properties: 178, one short of NUM_SURFACE_TYPES, so the last surface
-// (SURFACE_TYPE_RAILTRACK) never has any; and the properties there's room for
-#define PLANTSURFPROP_NUM_SURFACE_TYPES 178
+#define PLANTSURFPROP_NUM_SURFACE_TYPES 178            // one short of NUM_SURFACE_TYPES, so the last surface (SURFACE_TYPE_RAILTRACK) never has any
 #define PLANTSURFPROP_MAX_PROPS 57
 
-// the plants a surface property describes (CPlantSurfProp's m_PlantData)
 #define PLANTSURFPROP_NUM_PLANTS 3
 
 struct CPlantSurfPropPlantData

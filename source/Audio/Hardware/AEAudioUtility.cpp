@@ -4,7 +4,6 @@
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Platform/platform.h"
 
-// timer state for CAEAudioUtility::GetCurrentTimeInMilliseconds
 static uint64 StartTimeInMilliseconds;
 static uint64 Frequency;
 

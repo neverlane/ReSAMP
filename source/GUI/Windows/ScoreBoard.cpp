@@ -1,6 +1,7 @@
 #include "ScoreBoard.h"
 
 #include "../../Core/Charset.h"
+#include "../../Core/MemoryMgr.h"
 #include "../../Core/Platform/platform.h"
 #include "../../Network/LocalPlayer.h"
 #include "../../Network/NetGame.h"
@@ -139,7 +140,7 @@ void CScoreBoard::UpdateList()
     m_pList->RemoveAllItems();
 
     // the local player first, then every connected human like samp's GetCount(FALSE)
-    ScoreboardRow* rows = (ScoreboardRow*)calloc(MAX_PLAYERS + 1, sizeof(ScoreboardRow));
+    ScoreboardRow* rows = (ScoreboardRow*)CMemoryMgr::Calloc(MAX_PLAYERS + 1, sizeof(ScoreboardRow), 0);
     if (!rows)
         return;
     uint16 localId = players->GetLocalPlayerID();
@@ -192,7 +193,7 @@ void CScoreBoard::UpdateList()
         }
     }
     m_pList->SelectItem(selected >= 0 ? selected : -1);
-    free(rows);
+    CMemoryMgr::Free(rows);
     scroll->SetTrackPos(position);
 }
 
@@ -241,7 +242,6 @@ void CScoreBoard::Draw()
     RECT total = {(LONG)((m_fWidth - size.cx) + m_fX), host.top, (LONG)(m_fX + m_fWidth), host.bottom};
     pDefaultFont->DrawLittleText(counter, total, DT_NOCLIP | DT_SINGLELINE, 0xffbebebe, true);
 
-    // column titles above the list
     LONG left = (LONG)(m_fScale * 10.0f + m_fX);
     LONG right = (LONG)(m_fScale * 56.0f + m_fX);
     LONG header = (LONG)m_fHeaderHeight;

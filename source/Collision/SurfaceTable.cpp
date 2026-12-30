@@ -2,7 +2,7 @@
 
 #include "../Core/FileMgr.h"
 #include "../ModLoader/DataMerge.h"
-#include "../Renderer/World/Effects/Skidmarks.h"
+#include "../World/Scene/Effects/Skidmarks.h"
 #include "../World/Weather/Weather.h"
 #include "ColPoint.h"
 

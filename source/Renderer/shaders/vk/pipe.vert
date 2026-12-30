@@ -3,6 +3,7 @@
 // vulkan version of gl/pipe.vert
 #include "pipe.glsl"
 #include "header.vert"
+#include "pipelight.glsl"
 
 layout(location = ATTRIB_POS) in vec3 in_pos;
 
@@ -14,6 +15,8 @@ layout(location = 4) out float v_fog;
 // for the screen space reflections
 layout(location = 5) out vec3 v_worldPos;
 layout(location = 6) out vec3 v_worldNormal;
+// the colour before the lighting, for the curved triangles'
+layout(location = 7) out vec4 v_prelight;
 
 #ifdef WIND
 // the noise repeats every WIND_PERIOD units, so the cpu keeps its offsets small (CustomPipeRender)
@@ -73,20 +76,8 @@ main(void)
 	v_worldNormal = Normal;
 	v_tex0 = in_tex0;
 	v_color = color;
-	v_color.rgb += u_ambLight.rgb * surfAmbient;
-	v_color.rgb += DoDynamicLight(Vertex.xyz, Normal) * surfDiffuse;
-	v_spec = vec3(0.0);
-	if(u_pipeSpec.x > 0.0){
-		// the original's specular light: diffuse 0.25, ambient 0.75, specular 0.65, non-local viewer
-		vec3 N = normalize(Normal);
-		vec3 L = -u_pipeSpecDir.xyz;
-		vec3 E = -vec3(u_pipeCamNormal[0][2], u_pipeCamNormal[1][2], u_pipeCamNormal[2][2]);
-		v_color.rgb += 0.25 * max(dot(N, L), 0.0) * surfDiffuse;
-		v_color.rgb += 0.75 * u_ambLight.rgb * surfAmbient;
-		float s = max(dot(N, normalize(L + E)), 0.0);
-		if(dot(N, L) > 0.0)
-			v_spec = vec3(0.65 * u_pipeSpec.x * pow(s, max(u_pipeSpec.y, 1.0)));
-	}
+	v_prelight = color;
+	v_spec = PipeLight(v_color.rgb, Vertex.xyz, Normal);
 	v_color = clamp(v_color, 0.0, 1.0);
 	v_color *= u_matColor;
 	int mode = int(u_pipeEnv.x);

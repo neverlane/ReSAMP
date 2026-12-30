@@ -45,11 +45,30 @@ void CBaseModelInfo::Shutdown()
     m_txdIndex = -1;
 }
 
+void CBaseModelInfo::InitCopy(const char* pName)
+{
+    m_numRefs = 0;
+    m_txdIndex = -1;
+    m_n2dEffects = -1;
+    m_num2dEffects = 0;
+    m_pRwObject = NULL;
+    m_nBoundsGen = 0;
+    SetOwnsColModel(false);
+    if (CTimeInfo* pTimeInfo = GetTimeInfo())
+        pTimeInfo->SetOtherTimeModel(-1);
+    SetModelName(pName);
+}
+
 void CBaseModelInfo::SetTexDictionary(const char* pName)
 {
     m_txdIndex = CTxdStore::FindTxdSlot(pName);
     if (m_txdIndex == -1)
         m_txdIndex = CTxdStore::AddTxdSlot(pName);
+}
+
+void CBaseModelInfo::SetTexDictionary(int32 index)
+{
+    m_txdIndex = index;
 }
 
 void CBaseModelInfo::ClearTexDictionary()

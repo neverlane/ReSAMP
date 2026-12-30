@@ -4,8 +4,6 @@
 #include "../Audio/AudioStream.h"
 #include "../Audio/Entities/AEPoliceScannerAudioEntity.h"
 #include "../Collision/ColStore.h"
-#include "../Core/Charset.h"
-#include "../Core/Platform/platform.h"
 #include "../FrontEnd/Messages.h"
 #include "../GUI/Gui.h"
 #include "../ModelInfo/ModelUtil.h"
@@ -45,125 +43,77 @@
 #include "Pools/TextDrawPool.h"
 #include "Pools/VehiclePool.h"
 #include "RemotePlayer.h"
-
-#include <StringCompressor.h>
+#include "RpcQueue.h"
+#include "Transport/NetMessages.h"
 
 #include <string.h>
-
-#define SCRIPT_BS RakNet::BitStream bsData(rpcParams->input, (rpcParams->numberOfBitsOfData / 8) + 1, false)
 
 static CLocalPlayer* LocalPlayer()
 {
     return pNetGame->GetPlayerPool()->GetLocalPlayer();
 }
 
-// reads a byte-length prefixed string into buf (max-1 chars)
-static bool ReadString8(RakNet::BitStream& bs, char* buf, int max)
+// the local one's or a remote's, null without one
+static CPlayerPed* GetPlayerPed(uint16 nPlayer)
 {
-    uint8 len = 0;
-    bs.Read(len);
-    if (len >= max)
-        return false;
-    bs.Read(buf, len);
-    buf[len] = 0;
-    return true;
+    CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
+    if (nPlayer == pPlayerPool->GetLocalPlayerID())
+        return GetLocalPed();
+    CRemotePlayer* pRemote = pPlayerPool->GetAt(nPlayer);
+    return pRemote ? pRemote->GetPlayerPed() : nullptr;
 }
 
-// bCreate: CreateObject's material list, which also turns models above 20000 into none
-static void ReadObjectMaterial(RakNet::BitStream& bs, uint16 wObjectID, bool bCreate)
+// bCreate: CreateObject's, where models above 20000 are none too
+static void SetMaterials(uint16 nObject, const std::vector<SObjectMaterial>& materials, bool bCreate)
 {
-    uint8 byteType = 0;
-    bs.Read(byteType);
-    if (byteType == 1)
+    CNetObjectPool* pObjectPool = pNetGame->GetObjectPool();
+    for (const SObjectMaterial& material : materials)
     {
-        uint8 byteIndex, len = 0;
-        uint16 wModel;
-        uint32 dwColor = 0;
-        char szTxd[257] = {0}, szTex[257] = {0};
-        bs.Read(byteIndex);
-        bs.Read(wModel);
-        bs.Read(len);
-        bs.Read(szTxd, len);
-        szTxd[len] = 0;
-        bs.Read(len);
-        bs.Read(szTex, len);
-        szTex[len] = 0;
-        bs.Read(dwColor);
-        int iModel = (wModel == 0xFFFF || (bCreate && wModel > 20000)) ? -1 : wModel;
-        if (strlen(szTxd) < 32 && strlen(szTex) < 32)
-            pNetGame->GetObjectPool()->SetMaterial(wObjectID, byteIndex, iModel, szTxd, szTex, dwColor);
-    }
-    else if (byteType == 2)
-    {
-        uint8 byteIndex, byteSize, len = 0, byteFontSize, byteBold, byteAlign;
-        uint32 dwFontColor, dwBgColor;
-        char szFont[257] = {0}, szText[2049] = {0};
-        bs.Read(byteIndex);
-        bs.Read(byteSize);
-        bs.Read(len);
-        bs.Read(szFont, len);
-        szFont[len] = 0;
-        bs.Read(byteFontSize);
-        bs.Read(byteBold);
-        bs.Read(dwFontColor);
-        bs.Read(dwBgColor);
-        bs.Read(byteAlign);
-        StringCompressor::Instance()->DecodeString(szText, 2048, &bs);
-        // the text stays in the server's bytes, cfont draws it (ObjectMaterial.cpp)
-        // sa-mp drops an empty text
-        if (strlen(szFont) < 32 && strlen(szText))
-            pNetGame->GetObjectPool()->SetMaterialText(wObjectID, byteIndex, byteSize, szFont, byteFontSize, byteBold, dwFontColor, dwBgColor, byteAlign, szText);
+        if (material.bText)
+        {
+            pObjectPool->SetMaterialText(nObject, material.nIndex, material.nSize, material.font.c_str(), material.nFontSize, material.bBold, material.nColor, material.nBackColor,
+                                         material.nAlign, material.text.c_str());
+            continue;
+        }
+        const int nModel = (material.nModel == 0xFFFF || (bCreate && material.nModel > 20000)) ? -1 : material.nModel;
+        pObjectPool->SetMaterial(nObject, material.nIndex, nModel, material.txd.c_str(), material.texture.c_str(), material.nColor);
     }
 }
 
-// ---- player ----
-
-static void ScrSetPlayerName(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerName& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint8 byteStatus;
-    char szName[MAX_PLAYER_NAME + 1];
-    bsData.Read(wPlayerID);
-    if (!ReadString8(bsData, szName, MAX_PLAYER_NAME + 1))
-        return;
-    bsData.Read(byteStatus);
-    char szNameUtf8[MAX_PLAYER_NAME * UTF8_MAX_CHAR + 1];
-    ServerToUtf8(szName, szNameUtf8, sizeof(szNameUtf8));
     // sa-mp renames a remote only on status 1 but always takes the local name
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (byteStatus == 1)
-        pPlayerPool->SetPlayerName(wPlayerID, szNameUtf8);
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPlayerPool->SetLocalPlayerName(szNameUtf8);
+    if (call.nStatus == 1)
+        pPlayerPool->SetPlayerName(call.nPlayer, call.name.c_str());
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
+        pPlayerPool->SetLocalPlayerName(call.name.c_str());
 }
 
-static void ScrSetPlayerPosition(RPCParameters* rpcParams)
+// the world goes on for a while around the map, but far off (an unset coordinate's 2147483647) there's nothing to stand
+// on and the coordinates are too coarse to move by
+static bool IsPlaceable(const CVector& vecPos)
 {
-    SCRIPT_BS;
-    CVector vecPos;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
+    return fabsf(vecPos.x) <= 20000.0f && fabsf(vecPos.y) <= 20000.0f && fabsf(vecPos.z) <= 1000000.0f;
+}
+
+static void Apply(const SSetPlayerPosition& call)
+{
+    if (!IsPlaceable(call.vecPos))
         return;
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
         return;
     LocalPlayer()->ClearSurfing();
-    pPed->TeleportTo(vecPos);
+    pPed->TeleportTo(call.vecPos);
 }
 
-static void ScrSetPlayerPositionFindZ(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerPositionFindZ& call)
 {
-    SCRIPT_BS;
-    CVector vecPos;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
+    if (!IsPlaceable(call.vecPos))
         return;
     // 02ce GET_GROUND_Z_FOR_3D_COORD: the ground below the given point
+    CVector vecPos = call.vecPos;
     vecPos.z = CWorld::FindGroundZFor3DCoord(vecPos.x, vecPos.y, vecPos.z, nullptr, nullptr) + 1.5f;
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
@@ -172,277 +122,170 @@ static void ScrSetPlayerPositionFindZ(RPCParameters* rpcParams)
     pPed->TeleportTo(vecPos);
 }
 
-static void ScrSetPlayerHealth(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerHealth& call)
 {
-    SCRIPT_BS;
-    float fHealth;
-    bsData.Read(fHealth);
-    if (!IsFinite(fHealth))
-        return;
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
-        pPed->m_nHealth = fHealth;
+    if (CPlayerPed* pPed = GetLocalPed())
+        pPed->m_nHealth = call.fHealth;
 }
 
-static void ScrSetPlayerArmor(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerArmor& call)
 {
-    SCRIPT_BS;
-    float fArmour;
-    bsData.Read(fArmour);
-    if (!IsFinite(fArmour))
-        return;
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
-        pPed->m_nArmour = fArmour;
+    if (CPlayerPed* pPed = GetLocalPed())
+        pPed->m_nArmour = call.fArmour;
 }
 
-static void ScrTogglePlayerControllable(RPCParameters* rpcParams)
+static void Apply(const STogglePlayerControllable& call)
 {
-    SCRIPT_BS;
-    uint8 byteControllable;
-    bsData.Read(byteControllable);
-    SetLocalControllable(byteControllable != 0);
+    pNetGame->SetPlayerControllable(call.bControllable != 0);
 }
 
-static void ScrPlaySound(RPCParameters* rpcParams)
+static void Apply(const SPlaySound& call)
 {
-    SCRIPT_BS;
-    int iSound;
-    CVector vecPos;
-    bsData.Read(iSound);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
-        return;
-    NetPlaySound(iSound, vecPos);
+    NetPlaySound(call.nSound, call.vecPos);
 }
 
-static void ScrSetPlayerWorldBounds(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerWorldBounds& call)
 {
-    SCRIPT_BS;
-    float fBounds[4];
-    for (float& f : fBounds)
-        bsData.Read(f);
-    if (!IsFinite(fBounds[0], fBounds[1], fBounds[2], fBounds[3]))
-        return;
-    memcpy(pNetGame->GetSettings()->fWorldBoundaries, fBounds, sizeof(fBounds));
+    memcpy(pNetGame->GetSettings()->fWorldBoundaries, call.aBounds, sizeof(call.aBounds));
 }
 
-static void ScrGivePlayerMoney(RPCParameters* rpcParams)
+static void Apply(const SGivePlayerMoney& call)
 {
-    SCRIPT_BS;
-    int iAmount;
-    bsData.Read(iAmount);
-    // as COMMAND_ADD_SCORE
-    CWorld::Players[0].Score += iAmount;
+    CWorld::Players[0].Score += call.nAmount;
 }
 
-static void ScrResetPlayerMoney(RPCParameters* rpcParams)
+static void Apply(const SResetPlayerMoney&)
 {
     // sa-mp's CGame::ResetMoney is ADD_SCORE(-money): the hud counter rolls down
     CWorld::Players[0].Score = 0;
 }
 
-static void ScrSetPlayerFacingAngle(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerFacingAngle& call)
 {
-    SCRIPT_BS;
-    float fAngle;
-    bsData.Read(fAngle);
-    if (!IsFinite(fAngle))
-        return;
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
-        pPed->SetHeadingDeg(fAngle);
+    if (CPlayerPed* pPed = GetLocalPed())
+        pPed->SetHeadingDeg(call.fAngle);
 }
 
-static void ScrResetPlayerWeapons(RPCParameters* rpcParams)
+static void Apply(const SResetPlayerWeapons&)
 {
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
+    if (CPlayerPed* pPed = GetLocalPed())
         pPed->ClearWeapons();
 }
 
-static void ScrGivePlayerWeapon(RPCParameters* rpcParams)
+static void Apply(const SGivePlayerWeapon& call)
 {
-    SCRIPT_BS;
-    int iWeapon, iAmmo;
-    bsData.Read(iWeapon);
-    bsData.Read(iAmmo);
     // sa-mp's CPed::GiveWeapon: unknown ids refused, so no weapon info lookup past the table
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
-        pPed->GiveAndArmWeapon(iWeapon, iAmmo);
+    if (CPlayerPed* pPed = GetLocalPed())
+        pPed->GiveAndArmWeapon(call.nWeapon, call.nAmmo);
 }
 
-static void ScrSetPlayerArmedWeapon(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerArmedWeapon& call)
 {
-    SCRIPT_BS;
-    int iWeapon;
-    bsData.Read(iWeapon);
     CPlayerPed* pPed = GetLocalPed();
-    if (iWeapon >= 0 && iWeapon < 47 && pPed)
-        pPed->SetArmedWeapon(iWeapon);
+    if (call.nWeapon >= 0 && call.nWeapon < 47 && pPed)
+        pPed->SetArmedWeapon(call.nWeapon);
 }
 
-static void ScrSetPlayerAmmo(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerAmmo& call)
 {
-    SCRIPT_BS;
-    uint8 byteWeapon;
-    uint16 wAmmo;
-    bsData.Read(byteWeapon);
-    bsData.Read(wAmmo);
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
         return;
     // sa-mp's CPed::SetWeaponAmmo: only the first slot holding that weapon, total ammo only
     for (int i = 0; i < NUM_WEAPON_SLOTS; i++)
     {
-        if (pPed->m_WeaponSlots[i].m_eWeaponType == byteWeapon)
+        if (pPed->m_WeaponSlots[i].m_eWeaponType == call.nWeapon)
         {
-            pPed->m_WeaponSlots[i].m_nAmmoTotal = wAmmo;
+            pPed->m_WeaponSlots[i].m_nAmmoTotal = call.nAmmo;
             break;
         }
     }
 }
 
-static void ScrSetPlayerDrunkLevel(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerDrunkLevel& call)
 {
-    SCRIPT_BS;
-    uint32 dwLevel;
-    bsData.Read(dwLevel);
     // the local player's drunk level drives visuals and steering (ProcessDrunk)
-    SetDrunkLevel(dwLevel);
+    SetDrunkLevel(call.nLevel);
 }
 
-static void ScrSetPlayerDrunkVisuals(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerDrunkVisuals& call)
 {
-    SCRIPT_BS;
-    uint32 dwVisuals;
-    bsData.Read(dwVisuals);
-    // as COMMAND_SET_PLAYER_DRUNKENNESS
-    CWorld::Players[0].PlayerPedData.m_nDrunkenness = (uint8)dwVisuals;
+    CWorld::Players[0].PlayerPedData.m_nDrunkenness = (uint8)call.nVisuals;
     CWorld::Players[0].PlayerPedData.m_bFadeDrunkenness = false;
-    if (dwVisuals == 0)
+    if (call.nVisuals == 0)
         CMBlur::ClearDrunkBlur();
 }
 
-static void ScrSetPlayerDrunkHandling(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerDrunkHandling& call)
 {
-    SCRIPT_BS;
-    uint32 dwHandling;
-    bsData.Read(dwHandling);
     // as COMMAND_SET_DRUNK_INPUT_DELAY on pad 0, clamped to the steering buffer
-    CPad::GetPad(0)->SetDrunkInputDelay(dwHandling < PAD_DRUNK_BUFFER_SIZE ? (int32)dwHandling : PAD_DRUNK_BUFFER_SIZE - 1);
+    CPad::GetPad(0)->SetDrunkInputDelay(call.nHandling < PAD_DRUNK_BUFFER_SIZE ? (int32)call.nHandling : PAD_DRUNK_BUFFER_SIZE - 1);
 }
 
-static void ScrSetPlayerFightingStyle(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerFightingStyle& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint8 byteStyle;
-    bsData.Read(wPlayerID);
-    bsData.Read(byteStyle);
-    CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    CPed* pPed = nullptr;
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPed = GetLocalPed();
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-        pPed = pRemote->GetPlayerPed();
+    CPed* pPed = GetPlayerPed(call.nPlayer);
     // as COMMAND_GIVE_MELEE_ATTACK_TO_CHAR(style, 6); sa-mp styles are the melee combo ids
     // 4 normal .. 7 kneehead, 15 grabkick, 16 elbow; anything else would index past the combo table
-    bool bValid = (byteStyle >= 4 && byteStyle <= 7) || byteStyle == 15 || byteStyle == 16;
+    const bool bValid = (call.nStyle >= 4 && call.nStyle <= 7) || call.nStyle == 15 || call.nStyle == 16;
     if (pPed && bValid)
     {
-        pPed->m_nExtraMeleeCombo = byteStyle;
+        pPed->m_nExtraMeleeCombo = call.nStyle;
         pPed->m_nExtraMeleeComboFlags = 6;
     }
 }
 
-static void ScrSetPlayerTeam(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerTeam& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint8 byteTeam;
-    bsData.Read(wPlayerID);
-    bsData.Read(byteTeam);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPlayerPool->GetLocalPlayer()->SetTeam(byteTeam);
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-        pRemote->SetTeam(byteTeam);
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
+        pPlayerPool->GetLocalPlayer()->SetTeam(call.nTeam);
+    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer))
+        pRemote->SetTeam(call.nTeam);
 }
 
-static void ScrSetPlayerSkin(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerSkin& call)
 {
-    SCRIPT_BS;
-    uint32 dwPlayerID;
-    int iModel;
-    bsData.Read(dwPlayerID);
-    bsData.Read(iModel);
-    if (!IsValidPedModel(iModel))
+    const int iModel = LoadSkinModel(call.nModel, call.nCustomSkin);
+    if (iModel < 0)
     {
         if (pChatWindow)
-            pChatWindow->AddInfoMessage("Warning: SetPlayerSkin %d isn't a valid ped model.", iModel);
+            pChatWindow->AddInfoMessage("Warning: SetPlayerSkin %d isn't a valid ped model.", call.nModel);
         return;
     }
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
     CPed* pPed = nullptr;
     // sa-mp compares the whole dword with the local id
-    if (dwPlayerID == pPlayerPool->GetLocalPlayerID())
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
         pPed = GetLocalPed();
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt((uint16)dwPlayerID))
+    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt((uint16)call.nPlayer))
         pPed = pRemote->GetPlayerPed();
     if (pPed)
         pPed->SetSkin(iModel);
 }
 
-static void ScrSetSpawnInfo(RPCParameters* rpcParams)
+static void Apply(const SSetSpawnInfo& call)
 {
-    SCRIPT_BS;
-    // zeroed like sa-mp's, a short packet leaves no stack garbage
-    PLAYER_SPAWN_INFO SpawnInfo;
-    memset(&SpawnInfo, 0, sizeof(SpawnInfo));
-    bsData.Read((char*)&SpawnInfo, sizeof(PLAYER_SPAWN_INFO));
-    if (!IsFinite(SpawnInfo.vecPos, SpawnInfo.fRotation))
-        return;
-    LocalPlayer()->SetSpawnInfo(&SpawnInfo);
+    LocalPlayer()->SetSpawnInfo(&call.spawn, call.nCustomSkin);
 }
 
-static void ScrSetPlayerColor(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerColor& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint32 dwColor;
-    bsData.Read(wPlayerID);
-    bsData.Read(dwColor);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPlayerPool->GetLocalPlayer()->SetPlayerColor(dwColor);
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-        pRemote->SetPlayerColor(dwColor);
+    if (call.nPlayer == pPlayerPool->GetLocalPlayerID())
+        pPlayerPool->GetLocalPlayer()->SetPlayerColor(call.nColor);
+    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(call.nPlayer))
+        pRemote->SetPlayerColor(call.nColor);
 }
 
-static void ScrShowPlayerNametagForPlayer(RPCParameters* rpcParams)
+static void Apply(const SShowPlayerNametag& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint8 byteShow;
-    bsData.Read(wPlayerID);
-    bsData.Read(byteShow);
-    if (CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(wPlayerID))
-        pRemote->ShowNameTag(byteShow != 0);
+    if (CRemotePlayer* pRemote = pNetGame->GetPlayerPool()->GetAt(call.nPlayer))
+        pRemote->ShowNameTag(call.bShow != 0);
 }
 
-static void ScrSetPlayerVelocity(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerVelocity& call)
 {
-    SCRIPT_BS;
-    CVector vecSpeed;
-    bsData.Read(vecSpeed.x);
-    bsData.Read(vecSpeed.y);
-    bsData.Read(vecSpeed.z);
-    if (!IsFinite(vecSpeed))
-        return;
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
         return;
@@ -452,318 +295,174 @@ static void ScrSetPlayerVelocity(RPCParameters* rpcParams)
         pPed->m_nPedFlags.bIsStanding = !pPed->m_nPedFlags.bIsStanding;
         pPed->m_nPedFlags.bWasStanding = !pPed->m_nPedFlags.bWasStanding;
     }
-    pPed->SetMoveSpeed(vecSpeed);
+    pPed->SetMoveSpeed(call.vecSpeed);
 }
 
-static void ScrSetPlayerInterior(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerInterior& call)
 {
-    SCRIPT_BS;
-    uint8 byteInterior;
-    bsData.Read(byteInterior);
     // as COMMAND_SET_AREA_VISIBLE + COMMAND_SET_CHAR_AREA_VISIBLE
-    CGame::currArea = byteInterior;
-    CStreaming::RemoveBuildingsNotInArea(byteInterior);
+    CGame::currArea = call.nInterior;
+    CStreaming::RemoveBuildingsNotInArea(call.nInterior);
     if (CPlayerPed* pPed = GetLocalPed())
     {
-        pPed->SetAreaCode(byteInterior);
+        pPed->SetAreaCode(call.nInterior);
+        if (call.nInterior == AREA_MAIN_MAP)
+            CEntryExitManager::PlayerPutOutside(pPed);
         // 04e4 REQUEST_COLLISION at the ped
         CColStore::RequestCollision(CVector(pPed->GetPosition().x, pPed->GetPosition().y, 0.0f), CGame::currArea);
     }
 }
 
-static void ScrSetPlayerWantedLevel(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerWantedLevel& call)
 {
-    SCRIPT_BS;
-    uint8 byteLevel;
-    bsData.Read(byteLevel);
     // only the hud stars are left of the wanted system
     if (CWanted* pWanted = FindPlayerWanted())
-        pWanted->SetWantedLevel(byteLevel);
+        pWanted->SetWantedLevel(call.nLevel);
 }
 
-static void ScrSetPlayerSpecialAction(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerSpecialAction& call)
 {
-    SCRIPT_BS;
-    uint8 byteAction;
-    bsData.Read(byteAction);
-    LocalPlayer()->ApplySpecialAction(byteAction);
+    LocalPlayer()->ApplySpecialAction(call.nAction);
 }
 
-static void ScrForceClassSelection(RPCParameters* rpcParams)
+static void Apply(const SForceClassSelection&)
 {
     LocalPlayer()->ReturnToClassSelection();
 }
 
-static void ScrEnableStuntBonusForPlayer(RPCParameters* rpcParams)
+static void Apply(const SEnableStuntBonus& call)
 {
-    SCRIPT_BS;
-    bool bEnable;
-    bsData.Read(bEnable);
-    CScriptWorld::SetStuntBonusEnabled(bEnable);
+    CScriptWorld::SetStuntBonusEnabled(call.bEnable);
 }
 
-static void ScrSetPlayerWidescreen(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerWidescreen& call)
 {
-    SCRIPT_BS;
-    uint8 byteOn;
-    bsData.Read(byteOn);
     if (pChatWindow)
-        pChatWindow->AddDebugMessage("Widescreen = %i", (int)byteOn);
-    // as COMMAND_SWITCH_WIDESCREEN
-    if (byteOn)
+        pChatWindow->AddDebugMessage("Widescreen = %i", (int)call.bOn);
+    if (call.bOn)
         TheCamera.SetWideScreenOn();
     else
         TheCamera.SetWideScreenOff();
 }
 
-// sa-mp's GameIsAnimationNameValid
-static bool IsAnimationNameValid(const char* szLib, const char* szName)
+static void Apply(const SSetPlayerShopName& call)
 {
-    size_t nLib = strlen(szLib), nName = strlen(szName);
-    return nLib >= 1 && nLib <= 15 && nName >= 1 && nName <= 23;
-}
-
-static void ScrSetPlayerShopName(RPCParameters* rpcParams)
-{
-    SCRIPT_BS;
-    char szShop[33];
-    bsData.Read(szShop, 32);
-    szShop[32] = 0;
     // sa-mp loads the shop section, an empty name empties the shop (names over 8 chars are skipped like sa-mp does)
-    if (strlen(szShop) <= 8)
-        CShopping::LoadShop(szShop);
+    if (strlen(call.aName) <= 8)
+        CShopping::LoadShop(call.aName);
     // sa-mp points the ped's last entry exit at the name so the shop code (ammunation etc) reads it as the title;
     // here a zeroed entry exit (area 0, no link) carries the name instead of a raw string
     static CEntryExit s_ShopEntryExit;
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
         return;
-    if (szShop[0])
+    if (call.aName[0])
     {
         memset(&s_ShopEntryExit, 0, sizeof(s_ShopEntryExit));
-        strncpy(s_ShopEntryExit.cTitle, szShop, ENTRYEXIT_TITLE_LENGTH);
+        strncpy(s_ShopEntryExit.cTitle, call.aName, ENTRYEXIT_TITLE_LENGTH);
         pPed->m_pLastEntryExit = &s_ShopEntryExit;
     }
     else if (pPed->m_pLastEntryExit == &s_ShopEntryExit)
         pPed->m_pLastEntryExit = nullptr;
 }
 
-static void ScrSetPlayerAttachedObject(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerAttachedObject& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    int iIndex;
-    bool bCreate;
-    NET_ATTACHED_OBJECT info;
-    bsData.Read(wPlayerID);
-    bsData.Read(iIndex);
-    bsData.Read(bCreate);
-    if (bCreate)
-    {
-        if (!bsData.Read((char*)&info, sizeof(info)) || !IsFinite(info.vecOffset, info.vecRot, info.vecScale))
-            return;
-        PlayerAttachObject(wPlayerID, iIndex, &info);
-    }
+    if (call.bCreate)
+        PlayerAttachObject(call.nPlayer, call.nIndex, &call.object);
     else
-        PlayerRemoveAttachedObject(wPlayerID, iIndex);
+        PlayerRemoveAttachedObject(call.nPlayer, call.nIndex);
 }
 
-static void ScrRemoveBuildingForPlayer(RPCParameters* rpcParams)
+static void Apply(const SRemoveBuildingForPlayer& call)
 {
-    SCRIPT_BS;
-    int iModel;
-    CVector vecPos;
-    float fRadius;
-    bsData.Read(iModel);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(fRadius);
-    if (!IsFinite(vecPos, fRadius))
-        return;
-    RemoveBuilding(iModel, vecPos, fRadius);
+    RemoveBuilding(call.nModel, call.vecPos, call.fRadius);
 }
 
-static void ScrPlayCrimeReport(RPCParameters* rpcParams)
+static void Apply(const SPlayCrimeReport& call)
 {
-    SCRIPT_BS;
-    uint16 wSuspect;
-    uint32 bInVehicle; // read as 4 bytes
-    int iVehicleModel;
-    uint32 dwVehicleColor, dwCrime;
-    CVector vecPos;
-    bsData.Read(wSuspect);
-    bsData.Read(bInVehicle);
-    bsData.Read(iVehicleModel);
-    bsData.Read(dwVehicleColor);
-    bsData.Read(dwCrime);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
-        return;
     // sa-mp feeds the local player's scanner (AddAudioEvent with the swim/jetpack branch nopped and a temp vehicle
     // for the description), here the description is passed straight in
     static CAEPoliceScannerAudioEntity s_CrimeReportScanner;
-    s_CrimeReportScanner.ReportCrime((int)dwCrime, vecPos, bInVehicle ? (int16)iVehicleModel : -1, (int16)dwVehicleColor);
+    CVector vecPos = call.vecPos;
+    s_CrimeReportScanner.ReportCrime((int)call.nCrime, vecPos, call.bInVehicle ? (int16)call.nVehicleModel : -1, (int16)call.nVehicleColor);
 }
 
-static void ScrPlayAudioStream(RPCParameters* rpcParams)
+static void Apply(const SPlayAudioStream& call)
 {
-    SCRIPT_BS;
-    char szURL[256];
-    CVector vecPos(0.0f, 0.0f, 0.0f);
-    float fRadius = 0.0f;
-    uint8 byteUsePos = 0;
-    if (!ReadString8(bsData, szURL, sizeof(szURL)))
-        return;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(fRadius);
-    // a whole byte on the wire (sa-mp's ReadBits 8), not a bool bit
-    bsData.Read(byteUsePos);
-    if (!IsFinite(vecPos, fRadius))
-        return;
-    AudioStreamPlay(szURL, vecPos, fRadius, byteUsePos != 0);
+    AudioStreamPlay(call.url.c_str(), call.vecPos, call.fRadius, call.bUsePos != 0);
 }
 
-static void ScrStopAudioStream(RPCParameters* rpcParams)
+static void Apply(const SStopAudioStream&)
 {
     AudioStreamStop(false);
 }
 
-static void ScrApplyAnimation(RPCParameters* rpcParams)
+static void Apply(const SApplyAnimation& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    char szLib[256], szName[256];
-    float fDelta;
-    bool bLoop, bLockX, bLockY, bFreeze;
-    int iTime;
-    bsData.Read(wPlayerID);
-    if (!ReadString8(bsData, szLib, sizeof(szLib)))
-        return;
-    if (!ReadString8(bsData, szName, sizeof(szName)))
-        return;
-    bsData.Read(fDelta);
-    bsData.Read(bLoop);
-    bsData.Read(bLockX);
-    bsData.Read(bLockY);
-    bsData.Read(bFreeze);
-    bsData.Read(iTime);
-    if (!IsFinite(fDelta))
-        return;
-    // before the remote is flagged
-    if (!IsAnimationNameValid(szLib, szName))
-        return;
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    CPed* pPed = nullptr;
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPed = GetLocalPed();
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-    {
-        pPed = pRemote->GetPlayerPed();
-        // keeps the sync from replacing the anim until ClearAnimations
+    CRemotePlayer* pRemote = call.nPlayer == pPlayerPool->GetLocalPlayerID() ? nullptr : pPlayerPool->GetAt(call.nPlayer);
+    // keeps the sync from replacing the anim until ClearAnimations
+    if (pRemote)
         pRemote->SetScriptedAnimation(true);
-    }
-    if (pPed)
-        pPed->ApplyScriptAnimation(szLib, szName, fDelta, bLoop, bLockX, bLockY, bFreeze, iTime);
+    const SAnimation& anim = call.animation;
+    if (CPed* pPed = GetPlayerPed(call.nPlayer))
+        pPed->ApplyScriptAnimation(anim.library.c_str(), anim.name.c_str(), anim.fDelta, anim.bLoop, anim.bLockX, anim.bLockY, anim.bFreeze, anim.nTime);
 }
 
-static void ScrClearAnimations(RPCParameters* rpcParams)
+static void Apply(const SClearAnimations& call)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    bsData.Read(wPlayerID);
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    CPed* pPed = nullptr;
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPed = GetLocalPed();
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-    {
-        pPed = pRemote->GetPlayerPed();
+    CRemotePlayer* pRemote = call.nPlayer == pPlayerPool->GetLocalPlayerID() ? nullptr : pPlayerPool->GetAt(call.nPlayer);
+    if (pRemote)
         pRemote->SetScriptedAnimation(false);
-    }
     // teleporting to the own position drops anims and tasks
-    if (pPed)
+    if (CPed* pPed = GetPlayerPed(call.nPlayer))
         pPed->TeleportTo(pPed->GetPosition());
 }
 
-static void ScrDeathMessage(RPCParameters* rpcParams)
+// null for one who isn't there
+static const char* GetPlayerName(uint16 nPlayer, uint32& nColor)
 {
-    SCRIPT_BS;
-    uint16 wKiller, wVictim;
-    uint8 byteWeapon;
-    bsData.Read(wKiller);
-    bsData.Read(wVictim);
-    bsData.Read(byteWeapon);
-    if (!pDeathWindow || wVictim == 0xFFFF)
-        return;
     CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    uint16 wLocal = pPlayerPool->GetLocalPlayerID();
-    const char *szKiller = nullptr, *szVictim = nullptr;
-    uint32 dwKillerColor = 0, dwVictimColor = 0;
-    if (wKiller == wLocal)
+    if (nPlayer == pPlayerPool->GetLocalPlayerID())
     {
-        szKiller = pPlayerPool->GetLocalPlayerName();
-        dwKillerColor = pPlayerPool->GetLocalPlayer()->GetPlayerColorAsARGB();
+        nColor = pPlayerPool->GetLocalPlayer()->GetPlayerColorAsARGB();
+        return pPlayerPool->GetLocalPlayerName();
     }
-    else if (pPlayerPool->GetSlotState(wKiller))
-    {
-        szKiller = pPlayerPool->GetPlayerName(wKiller);
-        if (CRemotePlayer* p = pPlayerPool->GetAt(wKiller))
-            dwKillerColor = p->GetPlayerColorAsARGB();
-    }
-    if (wVictim == wLocal)
-    {
-        szVictim = pPlayerPool->GetLocalPlayerName();
-        dwVictimColor = pPlayerPool->GetLocalPlayer()->GetPlayerColorAsARGB();
-    }
-    else if (pPlayerPool->GetSlotState(wVictim))
-    {
-        szVictim = pPlayerPool->GetPlayerName(wVictim);
-        if (CRemotePlayer* p = pPlayerPool->GetAt(wVictim))
-            dwVictimColor = p->GetPlayerColorAsARGB();
-    }
-    pDeathWindow->AddMessage(szKiller, szVictim, dwKillerColor, dwVictimColor, byteWeapon);
+    if (!pPlayerPool->GetSlotState(nPlayer))
+        return nullptr;
+    if (CRemotePlayer* pRemote = pPlayerPool->GetAt(nPlayer))
+        nColor = pRemote->GetPlayerColorAsARGB();
+    return pPlayerPool->GetPlayerName(nPlayer);
 }
 
-// ---- camera ----
-
-static void ScrSetPlayerCameraPosition(RPCParameters* rpcParams)
+static void Apply(const SDeathMessage& call)
 {
-    SCRIPT_BS;
-    CVector vecPos;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
+    if (!pDeathWindow || call.nVictim == INVALID_PLAYER_ID)
         return;
+    uint32 nKillerColor = 0, nVictimColor = 0;
+    const char* szKiller = GetPlayerName(call.nKiller, nKillerColor);
+    const char* szVictim = GetPlayerName(call.nVictim, nVictimColor);
+    pDeathWindow->AddMessage(szKiller, szVictim, nKillerColor, nVictimColor, call.nWeapon);
+}
+
+static void Apply(const SSetPlayerCameraPosition& call)
+{
     // as sa-mp's CCamera::Set: stop, detach, then COMMAND_SET_FIXED_CAMERA_POSITION
     ScriptCameraStop();
-    TheCamera.SetCamPositionForFixedMode(vecPos, CVector(0.0f, 0.0f, 0.0f));
+    TheCamera.SetCamPositionForFixedMode(call.vecPos, CVector(0.0f, 0.0f, 0.0f));
 }
 
-static void ScrSetPlayerCameraLookAt(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerCameraLookAt& call)
 {
-    SCRIPT_BS;
-    CVector vecPos;
-    uint8 byteStyle;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(byteStyle);
-    if (!IsFinite(vecPos))
-        return;
-    if (byteStyle < 1 || byteStyle > 2)
-        byteStyle = 2;
+    const uint8 nStyle = call.nStyle < 1 || call.nStyle > 2 ? 2 : call.nStyle;
     // as sa-mp's CCamera::PointAt: stop, detach, then COMMAND_POINT_CAMERA_AT_POINT
     ScriptCameraStop();
-    TheCamera.TakeControlNoEntity(vecPos, byteStyle, 1);
+    TheCamera.TakeControlNoEntity(call.vecPos, nStyle, 1);
 }
 
-static void ScrSetCameraBehindPlayer(RPCParameters* rpcParams)
+static void Apply(const SSetCameraBehindPlayer&)
 {
     // as COMMAND_RESTORE_CAMERA_JUMPCUT + COMMAND_SET_CAMERA_BEHIND_PLAYER
     ScriptCameraRestore();
@@ -771,764 +470,358 @@ static void ScrSetCameraBehindPlayer(RPCParameters* rpcParams)
     TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
 }
 
-static void ScrAttachCameraToObject(RPCParameters* rpcParams)
+static void Apply(const SAttachCameraToObject& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    bsData.Read(wObjectID);
     CNetObjectPool* pObjectPool = pNetGame->GetObjectPool();
-    if (pObjectPool && pObjectPool->GetAt(wObjectID))
+    if (pObjectPool && pObjectPool->GetAt(call.nObject))
     {
         // keeps ProcessSpectating from taking the camera back
         LocalPlayer()->m_bSpectateProcessed = true;
-        ScriptCameraAttachToObject(wObjectID);
+        ScriptCameraAttachToObject(call.nObject);
     }
 }
 
-static void ScrInterpolateCamera(RPCParameters* rpcParams)
+static void Apply(const SInterpolateCamera& call)
 {
-    SCRIPT_BS;
-    bool bMove;
-    CVector vecFrom, vecTo;
-    int iTime;
-    uint8 byteMode;
-    bsData.Read(bMove);
-    bsData.Read(vecFrom.x);
-    bsData.Read(vecFrom.y);
-    bsData.Read(vecFrom.z);
-    bsData.Read(vecTo.x);
-    bsData.Read(vecTo.y);
-    bsData.Read(vecTo.z);
-    bsData.Read(iTime);
-    bsData.Read(byteMode);
-    if (!IsFinite(vecFrom, vecTo))
-        return;
-    if (byteMode < 1 || byteMode > 2)
-        byteMode = 2;
-    if (iTime <= 0)
+    const uint8 nMode = call.nMode < 1 || call.nMode > 2 ? 2 : call.nMode;
+    if (call.nTime <= 0)
         return;
     LocalPlayer()->m_bSpectateProcessed = true;
-    if (bMove)
-        ScriptCameraMoveVector(vecFrom, vecTo, iTime, byteMode);
+    if (call.bMove)
+        ScriptCameraMoveVector(call.vecFrom, call.vecTo, call.nTime, nMode);
     else
-        ScriptCameraTrackVector(vecFrom, vecTo, iTime, byteMode);
+        ScriptCameraTrackVector(call.vecFrom, call.vecTo, call.nTime, nMode);
 }
 
-// ---- objects ----
-
-static void ScrCreateObject(RPCParameters* rpcParams)
+static void Apply(const SCreateObject& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID, wVehicle, wAttachedObject;
-    int iModel;
-    CVector vecPos, vecRot, vecOffset(0.0f, 0.0f, 0.0f), vecAttachRot(0.0f, 0.0f, 0.0f);
-    float fDrawDistance;
-    uint8 byteNoCamCol, byteSyncRot = 0, byteMaterials = 0;
-    bsData.Read(wObjectID);
-    bsData.Read(iModel);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(vecRot.x);
-    bsData.Read(vecRot.y);
-    bsData.Read(vecRot.z);
-    bsData.Read(fDrawDistance);
-    bsData.Read(byteNoCamCol);
-    bsData.Read(wVehicle);
-    bsData.Read(wAttachedObject);
-    if (wVehicle != INVALID_VEHICLE_ID || wAttachedObject != INVALID_OBJECT_ID)
-    {
-        bsData.Read(vecOffset.x);
-        bsData.Read(vecOffset.y);
-        bsData.Read(vecOffset.z);
-        bsData.Read(vecAttachRot.x);
-        bsData.Read(vecAttachRot.y);
-        bsData.Read(vecAttachRot.z);
-        bsData.Read(byteSyncRot);
-    }
-    bsData.Read(byteMaterials);
-    if (!IsFinite(vecPos, vecRot, fDrawDistance, vecOffset, vecAttachRot))
-        return;
-
-    auto* pObjectPool = pNetGame->GetObjectPool();
-    pObjectPool->New(wObjectID, iModel, vecPos, vecRot, fDrawDistance);
-    if (byteNoCamCol)
-        pObjectPool->SetNoCameraCol(wObjectID);
-    if (wVehicle != INVALID_VEHICLE_ID)
-        pObjectPool->AttachToVehicle(wObjectID, wVehicle, vecOffset, vecAttachRot);
-    else if (wAttachedObject != INVALID_OBJECT_ID)
-        pObjectPool->AttachToObject(wObjectID, wAttachedObject, vecOffset, vecAttachRot, byteSyncRot != 0);
-    for (int i = 0; i < byteMaterials; i++)
-        ReadObjectMaterial(bsData, wObjectID, true);
+    CNetObjectPool* pObjectPool = pNetGame->GetObjectPool();
+    pObjectPool->New(call.nObject, call.nModel, call.vecPos, call.vecRot, call.fDrawDistance);
+    if (call.bNoCameraCol)
+        pObjectPool->SetNoCameraCol(call.nObject);
+    if (call.nAttachVehicle != INVALID_VEHICLE_ID)
+        pObjectPool->AttachToVehicle(call.nObject, call.nAttachVehicle, call.vecAttachOffset, call.vecAttachRot);
+    else if (call.nAttachObject != INVALID_OBJECT_ID)
+        pObjectPool->AttachToObject(call.nObject, call.nAttachObject, call.vecAttachOffset, call.vecAttachRot, call.bSyncRotation != 0);
+    SetMaterials(call.nObject, call.materials, true);
 }
 
-static void ScrSetObjectMaterial(RPCParameters* rpcParams)
+static void Apply(const SSetObjectMaterial& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    bsData.Read(wObjectID);
-    ReadObjectMaterial(bsData, wObjectID, false);
+    SetMaterials(call.nObject, call.materials, false);
 }
 
-static void ScrSetObjectPosition(RPCParameters* rpcParams)
+static void Apply(const SSetObjectPosition& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    CVector vecPos;
-    float fUnused;
-    bsData.Read(wObjectID);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(fUnused);
-    if (!IsFinite(vecPos))
-        return;
-    pNetGame->GetObjectPool()->SetPosition(wObjectID, vecPos);
+    pNetGame->GetObjectPool()->SetPosition(call.nObject, call.vecPos);
 }
 
-static void ScrSetObjectRotation(RPCParameters* rpcParams)
+static void Apply(const SSetObjectRotation& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    CVector vecRot;
-    bsData.Read(wObjectID);
-    bsData.Read(vecRot.x);
-    bsData.Read(vecRot.y);
-    bsData.Read(vecRot.z);
-    if (!IsFinite(vecRot))
-        return;
-    pNetGame->GetObjectPool()->SetRotation(wObjectID, vecRot);
+    pNetGame->GetObjectPool()->SetRotation(call.nObject, call.vecRot);
 }
 
-static void ScrDestroyObject(RPCParameters* rpcParams)
+static void Apply(const SDestroyObject& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    bsData.Read(wObjectID);
-    auto* pObjectPool = pNetGame->GetObjectPool();
-    if (CEntity* pObject = pObjectPool->GetAt(wObjectID))
+    CNetObjectPool* pObjectPool = pNetGame->GetObjectPool();
+    if (CEntity* pObject = pObjectPool->GetAt(call.nObject))
         LocalPlayer()->ClearSurfing(pObject);
-    pObjectPool->Delete(wObjectID);
+    pObjectPool->Delete(call.nObject);
 }
 
-static void ScrMoveObject(RPCParameters* rpcParams)
+static void Apply(const SMoveObject& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    CVector vecOrigin, vecTarget, vecRot;
-    float fSpeed;
-    bsData.Read(wObjectID);
-    bsData.Read(vecOrigin.x);
-    bsData.Read(vecOrigin.y);
-    bsData.Read(vecOrigin.z);
-    bsData.Read(vecTarget.x);
-    bsData.Read(vecTarget.y);
-    bsData.Read(vecTarget.z);
-    bsData.Read(fSpeed);
-    bsData.Read(vecRot.x);
-    bsData.Read(vecRot.y);
-    bsData.Read(vecRot.z);
-    if (!IsFinite(vecTarget, fSpeed, vecRot))
-        return;
     // sa-mp ignores the origin, and any move of the object being edited
-    if (pObjectEdit && pObjectEdit->m_bEditing && pObjectEdit->m_wObjectId == wObjectID)
+    if (pObjectEdit && pObjectEdit->m_bEditing && pObjectEdit->m_wObjectId == call.nObject)
         return;
-    pNetGame->GetObjectPool()->MoveObject(wObjectID, vecTarget, fSpeed, vecRot);
+    pNetGame->GetObjectPool()->MoveObject(call.nObject, call.vecTarget, call.fSpeed, call.vecRot);
 }
 
-static void ScrStopObject(RPCParameters* rpcParams)
+static void Apply(const SStopObject& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    bsData.Read(wObjectID);
-    pNetGame->GetObjectPool()->StopObject(wObjectID);
+    pNetGame->GetObjectPool()->StopObject(call.nObject);
 }
 
-static void ScrStopObjectCameraCollision(RPCParameters* rpcParams)
+static void Apply(const SStopObjectCameraCollision& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID;
-    bsData.Read(wObjectID);
-    pNetGame->GetObjectPool()->SetNoCameraCol(wObjectID);
+    pNetGame->GetObjectPool()->SetNoCameraCol(call.nObject);
 }
 
-static void ScrAttachObjectToPlayer(RPCParameters* rpcParams)
+static void Apply(const SAttachObjectToPlayer& call)
 {
-    SCRIPT_BS;
-    uint16 wObjectID, wPlayerID;
-    CVector vecOffset, vecRot;
-    bsData.Read(wObjectID);
-    bsData.Read(wPlayerID);
-    bsData.Read(vecOffset.x);
-    bsData.Read(vecOffset.y);
-    bsData.Read(vecOffset.z);
-    bsData.Read(vecRot.x);
-    bsData.Read(vecRot.y);
-    bsData.Read(vecRot.z);
-    if (!IsFinite(vecOffset, vecRot))
-        return;
-    CObject* pObject = pNetGame->GetObjectPool()->GetAt(wObjectID);
-    if (!pObject)
-        return;
-    CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-    CPed* pPed = nullptr;
-    if (wPlayerID == pPlayerPool->GetLocalPlayerID())
-        pPed = GetLocalPed();
-    else if (CRemotePlayer* pRemote = pPlayerPool->GetAt(wPlayerID))
-        pPed = pRemote->GetPlayerPed();
-    if (!pPed)
+    CObject* pObject = pNetGame->GetObjectPool()->GetAt(call.nObject);
+    CPed* pPed = GetPlayerPed(call.nPlayer);
+    if (!pObject || !pPed)
         return;
     // as COMMAND_ATTACH_OBJECT_TO_CHAR (0x69b), rotation in degrees
     if (pObject->m_pAttachToEntity)
         pObject->DettachEntityFromEntity(0.0f, 0.0f, 0.0f, false);
-    pObject->AttachEntityToEntity(pPed, vecOffset, CVector(DEGTORAD(vecRot.x), DEGTORAD(vecRot.y), DEGTORAD(vecRot.z)));
+    pObject->AttachEntityToEntity(pPed, call.vecOffset, CVector(DEGTORAD(call.vecRot.x), DEGTORAD(call.vecRot.y), DEGTORAD(call.vecRot.z)));
 }
 
-static void ScrSetCustomModelVirtualWorld(RPCParameters* rpcParams)
+static void Apply(const SSetActorAnimation& call)
 {
-    SCRIPT_BS;
-    uint32 dwWorld;
-    bsData.Read(dwWorld);
-#pragma todo("custom model virtual world (CCustomModels)")
+    const SAnimation& anim = call.animation;
+    pNetGame->GetActorPool()->ApplyAnimation(call.nActor, anim.library.c_str(), anim.name.c_str(), anim.fDelta, anim.bLoop, anim.bLockX, anim.bLockY, anim.bFreeze, anim.nTime);
 }
 
-// ---- actors ----
-
-static void ScrSetActorAnimation(RPCParameters* rpcParams)
+static void Apply(const SClearActorAnimations& call)
 {
-    SCRIPT_BS;
-    uint16 wActorID;
-    char szLib[256], szName[256];
-    float fDelta;
-    bool bLoop, bLockX, bLockY, bFreeze;
-    int iTime;
-    bsData.Read(wActorID);
-    if (!ReadString8(bsData, szLib, sizeof(szLib)))
-        return;
-    if (!ReadString8(bsData, szName, sizeof(szName)))
-        return;
-    bsData.Read(fDelta);
-    bsData.Read(bLoop);
-    bsData.Read(bLockX);
-    bsData.Read(bLockY);
-    bsData.Read(bFreeze);
-    bsData.Read(iTime);
-    if (!IsFinite(fDelta))
-        return;
-    if (!IsAnimationNameValid(szLib, szName))
-        return;
-    pNetGame->GetActorPool()->ApplyAnimation(wActorID, szLib, szName, fDelta, bLoop, bLockX, bLockY, bFreeze, iTime);
+    pNetGame->GetActorPool()->ClearAnimations(call.nActor);
 }
 
-static void ScrClearActorAnimations(RPCParameters* rpcParams)
+static void Apply(const SSetActorRotation& call)
 {
-    SCRIPT_BS;
-    uint16 wActorID;
-    bsData.Read(wActorID);
-    pNetGame->GetActorPool()->ClearAnimations(wActorID);
+    pNetGame->GetActorPool()->SetFacingAngle(call.nActor, call.fAngle);
 }
 
-static void ScrSetActorRotation(RPCParameters* rpcParams)
+static void Apply(const SSetActorPosition& call)
 {
-    SCRIPT_BS;
-    uint16 wActorID;
-    float fAngle;
-    bsData.Read(wActorID);
-    bsData.Read(fAngle);
-    if (!IsFinite(fAngle))
-        return;
-    pNetGame->GetActorPool()->SetFacingAngle(wActorID, fAngle);
+    pNetGame->GetActorPool()->SetPos(call.nActor, call.vecPos);
 }
 
-static void ScrSetActorPosition(RPCParameters* rpcParams)
+static void Apply(const SSetActorHealth& call)
 {
-    SCRIPT_BS;
-    uint16 wActorID;
-    CVector vecPos;
-    bsData.Read(wActorID);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
-        return;
-    pNetGame->GetActorPool()->SetPos(wActorID, vecPos);
+    pNetGame->GetActorPool()->SetHealth(call.nActor, call.fHealth);
 }
 
-static void ScrSetActorHealth(RPCParameters* rpcParams)
+static void Apply(const SSetPlayerMapIcon& call)
 {
-    SCRIPT_BS;
-    uint16 wActorID;
-    float fHealth;
-    bsData.Read(wActorID);
-    bsData.Read(fHealth);
-    if (!IsFinite(fHealth))
-        return;
-    pNetGame->GetActorPool()->SetHealth(wActorID, fHealth);
+    pNetGame->SetMapIcon(call.nIndex, call.vecPos.x, call.vecPos.y, call.vecPos.z, call.nIcon, call.nColor, call.nStyle);
 }
 
-// ---- world ----
-
-static void ScrSetPlayerMapIcon(RPCParameters* rpcParams)
+static void Apply(const SRemovePlayerMapIcon& call)
 {
-    SCRIPT_BS;
-    uint8 byteIndex, byteIcon, byteStyle;
-    CVector vecPos;
-    uint32 dwColor;
-    bsData.Read(byteIndex);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(byteIcon);
-    bsData.Read(dwColor);
-    bsData.Read(byteStyle);
-    if (!IsFinite(vecPos))
-        return;
-    pNetGame->SetMapIcon(byteIndex, vecPos.x, vecPos.y, vecPos.z, byteIcon, dwColor, byteStyle);
+    pNetGame->DisableMapIcon(call.nIndex);
 }
 
-static void ScrRemovePlayerMapIcon(RPCParameters* rpcParams)
+static void Apply(const SCreateExplosion& call)
 {
-    SCRIPT_BS;
-    uint8 byteIndex;
-    bsData.Read(byteIndex);
-    pNetGame->DisableMapIcon(byteIndex);
-}
-
-static void ScrCreateExplosion(RPCParameters* rpcParams)
-{
-    SCRIPT_BS;
-    CVector vecPos;
-    int iType;
-    float fRadius;
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    bsData.Read(iType);
-    bsData.Read(fRadius);
-    if (!IsFinite(vecPos, fRadius))
-        return;
     // COMMAND_ADD_EXPLOSION_VARIABLE_SHAKE: sa-mp passes the radius as a double where an int is read, so the shake is
     // the double's low dword (0 for most radii, no shake)
-    double dRadius = fRadius;
+    double dRadius = call.fRadius;
     uint64 qwBits;
     memcpy(&qwBits, &dRadius, sizeof(qwBits));
     uint32 dwShake = (uint32)qwBits;
     float fShake;
     memcpy(&fShake, &dwShake, sizeof(fShake));
-    CExplosion::AddExplosion(NULL, NULL, (eExplosionType)iType, vecPos, 0, true, fShake, false);
+    CExplosion::AddExplosion(NULL, NULL, (eExplosionType)call.nType, call.vecPos, 0, true, fShake, false);
 }
 
-static void ScrSetGravity(RPCParameters* rpcParams)
+static void Apply(const SSetGravity& call)
 {
-    SCRIPT_BS;
-    float fGravity;
-    bsData.Read(fGravity);
-    if (!IsFinite(fGravity))
-        return;
-    pNetGame->GetSettings()->fGravity = fGravity;
-    PHYSICAL_GRAVITY = fGravity;
+    pNetGame->GetSettings()->fGravity = call.fGravity;
+    PHYSICAL_GRAVITY = call.fGravity;
 }
 
-static void ScrDisableVehicleCollisions(RPCParameters* rpcParams)
+static void Apply(const SDisableVehicleCollisions& call)
 {
-    SCRIPT_BS;
-    bool bDisable;
-    bsData.Read(bDisable);
-    pNetGame->m_bDisableVehicleCollisions = bDisable;
+    pNetGame->m_bDisableVehicleCollisions = call.bDisable;
 }
 
-static void ScrUnknown125(RPCParameters* rpcParams) {}
+static void Apply(const SNop125&) {}
 
-static void ScrDestroyWeaponPickupEx(RPCParameters* rpcParams)
+static void Apply(const SDestroyWeaponPickupEx&) {}
+
+static void Apply(const SMoveVehicleComponent& call)
 {
-    SCRIPT_BS;
-    uint16 wUnused;
-    bsData.Read(wUnused);
-}
-
-// ---- vehicles ----
-
-static void ScrMoveVehicleComponent(RPCParameters* rpcParams)
-{
-    SCRIPT_BS;
-    uint16 wVehicleID, wComponent;
-    bsData.Read(wVehicleID);
-    bsData.Read(wComponent);
     // as COMMAND_REMOVE_VEHICLE_MOD: the component is an upgrade model id, not an upgrade slot
-    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(wVehicleID);
-    if (pVehicle && pVehicle->m_pRwObject && IsValidUpgradeModel(wComponent))
-        pVehicle->RemoveVehicleUpgrade(wComponent);
+    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(call.nVehicle);
+    if (pVehicle && pVehicle->m_pRwObject && IsValidUpgradeModel(call.nComponent))
+        pVehicle->RemoveVehicleUpgrade(call.nComponent);
 }
 
-static void ScrSetVehicleTires(RPCParameters* rpcParams)
+static void Apply(const SSetVehicleTires& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 byteTires;
-    bsData.Read(wVehicleID);
-    bsData.Read(byteTires);
     if (CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool())
-        pVehiclePool->SetTires(wVehicleID, byteTires);
+        pVehiclePool->SetTires(call.nVehicle, call.nTires);
 }
 
-static void ScrSetVehiclePosition(RPCParameters* rpcParams)
+static void Apply(const SSetVehiclePosition& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    CVector vecPos;
-    bsData.Read(wVehicleID);
-    bsData.Read(vecPos.x);
-    bsData.Read(vecPos.y);
-    bsData.Read(vecPos.z);
-    if (!IsFinite(vecPos))
+    if (!IsPlaceable(call.vecPos))
         return;
-    if (CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(wVehicleID))
+    if (CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(call.nVehicle))
     {
+        // what sleeps on it falls
+        CVehicle::WakeOnObject(pVehicle);
         // sa-mp: engines and trams are moved along their track
         if (IsTrainVehicleModel(pVehicle->GetModelIndex()))
-            CTrain::SetNewTrainPosition((CTrain*)pVehicle, vecPos);
+            CTrain::SetNewTrainPosition((CTrain*)pVehicle, call.vecPos);
         else
-            pVehicle->Teleport(vecPos, false);
+            pVehicle->Teleport(call.vecPos, false);
     }
 }
 
-static void ScrSetVehicleZAngle(RPCParameters* rpcParams)
+static void Apply(const SSetVehicleZAngle& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    float fAngle;
-    bsData.Read(wVehicleID);
-    bsData.Read(fAngle);
-    if (!IsFinite(fAngle))
-        return;
-    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(wVehicleID);
+    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(call.nVehicle);
     if (!pVehicle)
         return;
-    // as COMMAND_SET_CAR_HEADING
+    float fAngle = call.fAngle;
     if (fAngle < 0.0f)
         fAngle += 360.0f;
     if (fAngle > 360.0f)
         fAngle -= 360.0f;
+    // what sleeps on it, only its place is watched
+    CVehicle::WakeOnObject(pVehicle);
     pVehicle->SetHeading(DEGTORAD(fAngle));
     pVehicle->UpdateRwMatrix();
 }
 
-static void ScrSetVehicleParamsForPlayer(RPCParameters* rpcParams)
+static void Apply(const SSetVehicleParams& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 byteObjective, byteDoorsLocked;
-    bsData.Read(wVehicleID);
-    bsData.Read(byteObjective);
-    bsData.Read(byteDoorsLocked);
-    pNetGame->GetVehiclePool()->AssignSpecialParams(wVehicleID, byteObjective, byteDoorsLocked);
+    pNetGame->GetVehiclePool()->AssignSpecialParams(call.nVehicle, call.bObjective, call.bDoorsLocked);
 }
 
-static void ScrLinkVehicleToInterior(RPCParameters* rpcParams)
+static void Apply(const SLinkVehicleToInterior& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 byteInterior;
-    bsData.Read(wVehicleID);
-    bsData.Read(byteInterior);
-    pNetGame->GetVehiclePool()->LinkToInterior(wVehicleID, byteInterior);
+    pNetGame->GetVehiclePool()->LinkToInterior(call.nVehicle, call.nInterior);
 }
 
-static void ScrSetVehicleHealth(RPCParameters* rpcParams)
+static void Apply(const SSetVehicleHealth& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    float fHealth;
-    bsData.Read(wVehicleID);
-    bsData.Read(fHealth);
-    if (!IsFinite(fHealth))
+    if (CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(call.nVehicle))
+        pVehicle->m_nHealth = call.fHealth;
+}
+
+static void Apply(const SAttachTrailer& call)
+{
+    CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+    CVehicle* pTrailer = pVehiclePool->GetAt(call.nTrailer);
+    CVehicle* pTractor = pVehiclePool->GetAt(call.nVehicle);
+    if (!pTrailer || !pTractor || pTrailer == pTractor)
         return;
-    if (CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(wVehicleID))
-        pVehicle->m_nHealth = fHealth;
-}
-
-static void ScrAttachTrailerToVehicle(RPCParameters* rpcParams)
-{
-    SCRIPT_BS;
-    uint16 wTrailerID, wVehicleID;
-    bsData.Read(wTrailerID);
-    bsData.Read(wVehicleID);
-    auto* pVehiclePool = pNetGame->GetVehiclePool();
-    CVehicle* pTrailer = pVehiclePool->GetAt(wTrailerID);
-    CVehicle* pTractor = pVehiclePool->GetAt(wVehicleID);
-    if (!pTrailer || !pTractor)
-        return;
-    pVehiclePool->GetSlot(wVehicleID)->wTrailerID = wTrailerID;
+    pVehiclePool->GetSlot(call.nVehicle)->wTrailerID = call.nTrailer;
     pTrailer->SetTowLink(pTractor, true);
 }
 
-static void ScrDetachTrailerFromVehicle(RPCParameters* rpcParams)
+static void Apply(const SDetachTrailer& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    bsData.Read(wVehicleID);
-    auto* pVehiclePool = pNetGame->GetVehiclePool();
-    CVehicle* pTractor = pVehiclePool->GetAt(wVehicleID);
+    CNetVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+    CVehicle* pTractor = pVehiclePool->GetAt(call.nVehicle);
     if (!pTractor)
         return;
-    pVehiclePool->GetSlot(wVehicleID)->wTrailerID = INVALID_VEHICLE_ID;
+    pVehiclePool->GetSlot(call.nVehicle)->wTrailerID = INVALID_VEHICLE_ID;
     if (pTractor->m_pVehicleBeingTowed)
         CNetVehiclePool::DetachTowed(pTractor->m_pVehicleBeingTowed);
 }
 
-static void ScrSetVehicleVelocity(RPCParameters* rpcParams)
+static void Apply(const SSetVehicleVelocity& call)
 {
-    SCRIPT_BS;
-    uint8 byteType;
-    CVector vecSpeed;
-    bsData.Read(byteType);
-    bsData.Read(vecSpeed.x);
-    bsData.Read(vecSpeed.y);
-    bsData.Read(vecSpeed.z);
-    if (!IsFinite(vecSpeed))
-        return;
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed || !pPed->m_nPedFlags.bInVehicle || !pPed->m_pMyVehicle)
         return;
-    if (byteType == 0)
-        pPed->m_pMyVehicle->m_vecMoveSpeed = vecSpeed;
-    else if (byteType == 1)
-        pPed->m_pMyVehicle->m_vecTurnSpeed = vecSpeed;
+    if (call.bTurn == 0)
+        pPed->m_pMyVehicle->m_vecMoveSpeed = call.vecSpeed;
+    else if (call.bTurn == 1)
+        pPed->m_pMyVehicle->m_vecTurnSpeed = call.vecSpeed;
 }
 
-static void ScrSetNumberPlate(RPCParameters* rpcParams)
+static void Apply(const SSetNumberPlate& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 len;
-    char szPlate[33];
-    bsData.Read(wVehicleID);
-    bsData.Read(len);
-    if (len > 32)
-        return;
-    bsData.Read(szPlate, len);
-    szPlate[len] = 0;
-    pNetGame->GetVehiclePool()->SetNumberPlate(wVehicleID, szPlate);
+    pNetGame->GetVehiclePool()->SetNumberPlate(call.nVehicle, call.plate.c_str());
 }
 
-static void ScrPutPlayerInVehicle(RPCParameters* rpcParams)
+static void Apply(const SPutPlayerInVehicle& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 byteSeat;
-    bsData.Read(wVehicleID);
-    bsData.Read(byteSeat);
-    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(wVehicleID);
+    CVehicle* pVehicle = pNetGame->GetVehiclePool()->GetAt(call.nVehicle);
     CPlayerPed* pPed = GetLocalPed();
     if (!pVehicle || !pPed)
         return;
     if (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle)
         pPed->RemoveFromVehicle();
-    pPed->PutIntoVehicle(pVehicle, byteSeat);
+    pPed->PutIntoVehicle(pVehicle, call.nSeat);
 }
 
-static void ScrRemovePlayerFromVehicle(RPCParameters* rpcParams)
+static void Apply(const SRemovePlayerFromVehicle&)
 {
     // sa-mp's CPed::ExitVehicle: the ped climbs out (TASK_LEAVE_CAR), no warp
-    CPlayerPed* pPed = GetLocalPed();
-    if (pPed)
+    if (CPlayerPed* pPed = GetLocalPed())
         pPed->ExitVehicle();
 }
 
-// ---- spectating ----
-
-static void ScrTogglePlayerSpectating(RPCParameters* rpcParams)
+static void Apply(const STogglePlayerSpectating& call)
 {
-    SCRIPT_BS;
-    uint32 bToggle; // read as 4 bytes
-    bsData.Read(bToggle);
-    LocalPlayer()->ToggleSpectating(bToggle != FALSE);
+    LocalPlayer()->ToggleSpectating(call.bToggle != 0);
 }
 
-static void ScrPlayerSpectatePlayer(RPCParameters* rpcParams)
+static uint8 GetSpectateMode(uint8 nMode, uint8 nNormal)
 {
-    SCRIPT_BS;
-    uint16 wPlayerID;
-    uint8 byteMode;
-    bsData.Read(wPlayerID);
-    bsData.Read(byteMode);
+    return nMode == 2 ? 15 : nMode == 3 ? 14 : nNormal;
+}
+
+static void Apply(const SSpectatePlayer& call)
+{
     CLocalPlayer* pLocal = LocalPlayer();
-    switch (byteMode)
-    {
-        case 2:
-            pLocal->m_byteSpectateMode = 15;
-            break;
-        case 3:
-            pLocal->m_byteSpectateMode = 14;
-            break;
-        default:
-            pLocal->m_byteSpectateMode = 4;
-            break;
-    }
-    pLocal->SpectatePlayer(wPlayerID);
+    pLocal->m_byteSpectateMode = GetSpectateMode(call.nMode, 4);
+    pLocal->SpectatePlayer(call.nPlayer);
 }
 
-static void ScrPlayerSpectateVehicle(RPCParameters* rpcParams)
+static void Apply(const SSpectateVehicle& call)
 {
-    SCRIPT_BS;
-    uint16 wVehicleID;
-    uint8 byteMode;
-    bsData.Read(wVehicleID);
-    bsData.Read(byteMode);
     CLocalPlayer* pLocal = LocalPlayer();
-    switch (byteMode)
-    {
-        case 2:
-            pLocal->m_byteSpectateMode = 15;
-            break;
-        case 3:
-            pLocal->m_byteSpectateMode = 14;
-            break;
-        default:
-            pLocal->m_byteSpectateMode = 3;
-            break;
-    }
-    pLocal->SpectateVehicle(wVehicleID);
+    pLocal->m_byteSpectateMode = GetSpectateMode(call.nMode, 3);
+    pLocal->SpectateVehicle(call.nVehicle);
 }
 
-// ---- hud / gui ----
-
-static void ScrDisplayGametext(RPCParameters* rpcParams)
+static void Apply(const SDisplayGametext& call)
 {
-    SCRIPT_BS;
-    char szMessage[201];
-    int iStyle, iTime, iLength;
-    bsData.Read(iStyle);
-    bsData.Read(iTime);
-    bsData.Read(iLength);
-    if (iLength <= 0 || iLength > 200 || iStyle < 0 || iStyle > 6)
-        return;
-    bsData.Read(szMessage, iLength);
-    szMessage[iLength] = 0;
     // 0.3.7 only has the game's 7 styles and hands the text over as is; it clears prints first (COMMAND_CLEAR_PRINTS)
-    DisplayGameText(szMessage, iTime, iStyle);
+    DisplayGameText(call.text.c_str(), call.nTime, call.nStyle);
 }
 
-static void ScrInitMenu(RPCParameters* rpcParams)
+static void Apply(const SInitMenu& call)
 {
-    SCRIPT_BS;
-    uint8 byteMenuID = 0;
-    uint32 bColumns = 0; // read as 4 bytes
-    char szTitle[33] = {0};
-    char szHeaders[MAX_COLUMNS][33] = {{0}};
-    char szItems[MAX_COLUMNS][MAX_MENU_ITEMS][33] = {{{0}}};
-    float fX = 0.0f, fY = 0.0f, fCol1Width = 0.0f, fCol2Width = 0.0f;
-    MENU_INT Interaction;
-    memset(&Interaction, 0, sizeof(Interaction));
-
-    bsData.Read(byteMenuID);
-    bsData.Read(bColumns);
-    bsData.Read(szTitle, 32);
-    bsData.Read(fX);
-    bsData.Read(fY);
-    bsData.Read(fCol1Width);
-    if (bColumns)
-        bsData.Read(fCol2Width);
-    bsData.Read(Interaction.bMenu);
-    for (int i = 0; i < MAX_MENU_ITEMS; i++)
-        bsData.Read(Interaction.bRow[i]);
-    if (byteMenuID >= MAX_MENUS || !IsFinite(fX, fY, fCol1Width, fCol2Width))
-        return;
-
-    // as sa-mp, everything is read before the pool is touched and a column over 12 rows drops the packet
-    uint8 byteColumns = bColumns ? 2 : 1;
-    uint8 byteCounts[MAX_COLUMNS] = {0, 0};
-    for (uint8 col = 0; col < byteColumns; col++)
-    {
-        bsData.Read(szHeaders[col], 32);
-        bsData.Read(byteCounts[col]);
-        if (byteCounts[col] > MAX_MENU_ITEMS)
-            return;
-        for (uint8 i = 0; i < byteCounts[col]; i++)
-            bsData.Read(szItems[col][i], 32);
-    }
-
     CMenuPool* pMenuPool = pNetGame->GetMenuPool();
-    if (pMenuPool->GetSlotState(byteMenuID))
-        pMenuPool->Delete(byteMenuID);
-    if (!pMenuPool->New(byteMenuID, szTitle, fX, fY, byteColumns, fCol1Width, fCol2Width, &Interaction))
+    if (pMenuPool->GetSlotState(call.nMenu))
+        pMenuPool->Delete(call.nMenu);
+    MENU_INT interaction = call.interaction;
+    const uint8 nColumns = (uint8)call.columns.size();
+    if (!pMenuPool->New(call.nMenu, call.title.c_str(), call.fX, call.fY, nColumns, call.fColumn1Width, call.fColumn2Width, &interaction))
         return;
-    for (uint8 col = 0; col < byteColumns; col++)
+    for (uint8 i = 0; i < nColumns; i++)
     {
-        pMenuPool->SetColumnTitle(byteMenuID, col, szHeaders[col]);
-        for (uint8 i = 0; i < byteCounts[col]; i++)
-            pMenuPool->AddMenuItem(byteMenuID, col, szItems[col][i]);
+        pMenuPool->SetColumnTitle(call.nMenu, i, call.columns[i].header.c_str());
+        for (const std::string& item : call.columns[i].items)
+            pMenuPool->AddMenuItem(call.nMenu, i, item.c_str());
     }
 }
 
-static void ScrShowMenu(RPCParameters* rpcParams)
+static void Apply(const SShowMenu& call)
 {
-    SCRIPT_BS;
-    uint8 byteMenuID;
-    bsData.Read(byteMenuID);
-    pNetGame->GetMenuPool()->ShowMenu(byteMenuID);
+    pNetGame->GetMenuPool()->ShowMenu(call.nMenu);
 }
 
-static void ScrHideMenu(RPCParameters* rpcParams)
+static void Apply(const SHideMenu& call)
 {
-    SCRIPT_BS;
-    uint8 byteMenuID;
-    bsData.Read(byteMenuID);
-    pNetGame->GetMenuPool()->HideMenu(byteMenuID);
+    pNetGame->GetMenuPool()->HideMenu(call.nMenu);
 }
 
-static void ScrShowTextDraw(RPCParameters* rpcParams)
+static void Apply(const SShowTextDraw& call)
 {
-    SCRIPT_BS;
-    uint16 wTextID, wLength;
-    TEXT_DRAW_TRANSMIT Transmit;
-    char szText[MAX_TEXT_DRAW_LINE + 1];
-    bsData.Read(wTextID);
-    bsData.Read((char*)&Transmit, sizeof(TEXT_DRAW_TRANSMIT));
-    if (!IsFinite(Transmit.fLetterWidth, Transmit.fLetterHeight, Transmit.fLineWidth, Transmit.fLineHeight, Transmit.fX, Transmit.fY, Transmit.vecRot, Transmit.fZoom))
-        return;
-    bsData.Read(wLength);
-    if (wLength >= MAX_TEXT_DRAW_LINE)
+    if (call.nLength >= MAX_TEXT_DRAW_LINE)
     {
         if (pChatWindow)
-            pChatWindow->AddInfoMessage("Warning: ignoring large TextDraw size=%u", wLength);
+            pChatWindow->AddInfoMessage("Warning: ignoring large TextDraw size=%u", call.nLength);
         return;
     }
-    bsData.Read(szText, wLength);
-    szText[wLength] = 0;
-    pNetGame->GetTextDrawPool()->Create(wTextID, (const TextDrawTransmit*)&Transmit, szText);
+    pNetGame->GetTextDrawPool()->Create(call.nTextDraw, (const TextDrawTransmit*)&call.format, call.text.c_str());
 }
 
-static void ScrHideTextDrawForPlayer(RPCParameters* rpcParams)
+static void Apply(const SHideTextDraw& call)
 {
-    SCRIPT_BS;
-    uint16 wTextID;
-    bsData.Read(wTextID);
-    pNetGame->GetTextDrawPool()->Delete(wTextID);
+    pNetGame->GetTextDrawPool()->Delete(call.nTextDraw);
 }
 
-static void ScrTextDrawSetString(RPCParameters* rpcParams)
+static void Apply(const STextDrawSetString& call)
 {
-    SCRIPT_BS;
-    uint16 wTextID, wLength;
-    char szText[MAX_TEXT_DRAW_LINE + 1];
-    bsData.Read(wTextID);
-    bsData.Read(wLength);
-    if (wLength > MAX_TEXT_DRAW_LINE)
-        return;
-    bsData.Read(szText, wLength);
-    szText[wLength] = 0;
-    if (CTextDraw* pTextDraw = pNetGame->GetTextDrawPool()->GetAt(wTextID))
-        pTextDraw->SetText(szText);
+    if (CTextDraw* pTextDraw = pNetGame->GetTextDrawPool()->GetAt(call.nTextDraw))
+        pTextDraw->SetText(call.text.c_str());
 }
 
-static void ClickTextDraw(RPCParameters* rpcParams)
+static void Apply(const SClickTextDraw& call)
 {
-    SCRIPT_BS;
-    bool bEnable = false;
-    uint32 dwColor = 0;
-    bsData.Read(bEnable);
-    bsData.Read(dwColor);
     // as sa-mp, object selection and editing end first
     if (pObjectSelection && pObjectSelection->m_bEnabled)
         pObjectSelection->Enable(FALSE);
@@ -1536,171 +829,131 @@ static void ClickTextDraw(RPCParameters* rpcParams)
         pObjectEdit->Disable(FALSE);
     if (!pTextDrawSelection)
         return;
-    if (bEnable)
-        pTextDrawSelection->Enable(dwColor);
+    if (call.bEnable)
+        pTextDrawSelection->Enable(call.nColor);
     else
         pTextDrawSelection->Disable();
 }
 
-// ---- gang zones ----
-
-static void ScrGangZoneCreate(RPCParameters* rpcParams)
+static void Apply(const SGangZoneCreate& call)
 {
-    SCRIPT_BS;
-    uint16 wZone;
-    float fMinX, fMinY, fMaxX, fMaxY;
-    uint32 dwColor;
-    bsData.Read(wZone);
-    bsData.Read(fMinX);
-    bsData.Read(fMinY);
-    bsData.Read(fMaxX);
-    bsData.Read(fMaxY);
-    bsData.Read(dwColor);
-    if (!IsFinite(fMinX, fMinY, fMaxX, fMaxY))
-        return;
-    pNetGame->GetGangZonePool()->New(wZone, fMinX, fMinY, fMaxX, fMaxY, dwColor);
+    pNetGame->GetGangZonePool()->New(call.nZone, call.fMinX, call.fMinY, call.fMaxX, call.fMaxY, call.nColor);
 }
 
-static void ScrGangZoneDestroy(RPCParameters* rpcParams)
+static void Apply(const SGangZoneDestroy& call)
 {
-    SCRIPT_BS;
-    uint16 wZone;
-    bsData.Read(wZone);
-    pNetGame->GetGangZonePool()->Delete(wZone);
+    pNetGame->GetGangZonePool()->Delete(call.nZone);
 }
 
-static void ScrGangZoneFlash(RPCParameters* rpcParams)
+static void Apply(const SGangZoneFlash& call)
 {
-    SCRIPT_BS;
-    uint16 wZone;
-    uint32 dwColor;
-    bsData.Read(wZone);
-    bsData.Read(dwColor);
-    pNetGame->GetGangZonePool()->Flash(wZone, dwColor);
+    pNetGame->GetGangZonePool()->Flash(call.nZone, call.nColor);
 }
 
-static void ScrGangZoneStopFlash(RPCParameters* rpcParams)
+static void Apply(const SGangZoneStopFlash& call)
 {
-    SCRIPT_BS;
-    uint16 wZone;
-    bsData.Read(wZone);
-    pNetGame->GetGangZonePool()->StopFlash(wZone);
+    pNetGame->GetGangZonePool()->StopFlash(call.nZone);
 }
 
-// ---- registration ----
-
-struct ScriptRPCEntry
-{
-    int* pID;
-    void (*pfnHandler)(RPCParameters*);
+static const SCallHandler s_aScriptCalls[] = {
+    HandleCall<SSetPlayerName>(),
+    HandleCall<SSetPlayerPosition>(),
+    HandleCall<SSetPlayerPositionFindZ>(),
+    HandleCall<SSetPlayerHealth>(),
+    HandleCall<SSetPlayerArmor>(),
+    HandleCall<STogglePlayerControllable>(),
+    HandleCall<SPlaySound>(),
+    HandleCall<SSetPlayerWorldBounds>(),
+    HandleCall<SGivePlayerMoney>(),
+    HandleCall<SResetPlayerMoney>(),
+    HandleCall<SSetPlayerFacingAngle>(),
+    HandleCall<SResetPlayerWeapons>(),
+    HandleCall<SGivePlayerWeapon>(),
+    HandleCall<SSetPlayerArmedWeapon>(),
+    HandleCall<SSetPlayerAmmo>(),
+    HandleCall<SSetPlayerDrunkLevel>(),
+    HandleCall<SSetPlayerDrunkVisuals>(),
+    HandleCall<SSetPlayerDrunkHandling>(),
+    HandleCall<SSetPlayerFightingStyle>(),
+    HandleCall<SSetPlayerTeam>(),
+    HandleCall<SSetPlayerSkin>(),
+    HandleCall<SSetSpawnInfo>(),
+    HandleCall<SSetPlayerColor>(),
+    HandleCall<SShowPlayerNametag>(),
+    HandleCall<SSetPlayerVelocity>(),
+    HandleCall<SSetPlayerInterior>(),
+    HandleCall<SSetPlayerWantedLevel>(),
+    HandleCall<SSetPlayerSpecialAction>(),
+    HandleCall<SForceClassSelection>(),
+    HandleCall<SEnableStuntBonus>(),
+    HandleCall<SSetPlayerWidescreen>(),
+    HandleCall<SSetPlayerShopName>(),
+    HandleCall<SSetPlayerAttachedObject>(),
+    HandleCall<SRemoveBuildingForPlayer>(),
+    HandleCall<SPlayCrimeReport>(),
+    HandleCall<SPlayAudioStream>(),
+    HandleCall<SStopAudioStream>(),
+    HandleCall<SApplyAnimation>(),
+    HandleCall<SClearAnimations>(),
+    HandleCall<SDeathMessage>(),
+    HandleCall<SSetPlayerCameraPosition>(),
+    HandleCall<SSetPlayerCameraLookAt>(),
+    HandleCall<SSetCameraBehindPlayer>(),
+    HandleCall<SAttachCameraToObject>(),
+    HandleCall<SInterpolateCamera>(),
+    HandleCall<SCreateObject>(),
+    HandleCall<SSetObjectMaterial>(),
+    HandleCall<SSetObjectPosition>(),
+    HandleCall<SSetObjectRotation>(),
+    HandleCall<SDestroyObject>(),
+    HandleCall<SMoveObject>(),
+    HandleCall<SStopObject>(),
+    HandleCall<SStopObjectCameraCollision>(),
+    HandleCall<SAttachObjectToPlayer>(),
+    HandleCall<SSetActorAnimation>(),
+    HandleCall<SClearActorAnimations>(),
+    HandleCall<SSetActorRotation>(),
+    HandleCall<SSetActorPosition>(),
+    HandleCall<SSetActorHealth>(),
+    HandleCall<SSetPlayerMapIcon>(),
+    HandleCall<SRemovePlayerMapIcon>(),
+    HandleCall<SCreateExplosion>(),
+    HandleCall<SSetGravity>(),
+    HandleCall<SDisableVehicleCollisions>(),
+    HandleCall<SNop125>(),
+    HandleCall<SDestroyWeaponPickupEx>(),
+    HandleCall<SMoveVehicleComponent>(),
+    HandleCall<SSetVehicleTires>(),
+    HandleCall<SSetVehiclePosition>(),
+    HandleCall<SSetVehicleZAngle>(),
+    HandleCall<SSetVehicleParams>(),
+    HandleCall<SLinkVehicleToInterior>(),
+    HandleCall<SSetVehicleHealth>(),
+    HandleCall<SAttachTrailer>(),
+    HandleCall<SDetachTrailer>(),
+    HandleCall<SSetVehicleVelocity>(),
+    HandleCall<SSetNumberPlate>(),
+    HandleCall<SPutPlayerInVehicle>(),
+    HandleCall<SRemovePlayerFromVehicle>(),
+    HandleCall<STogglePlayerSpectating>(),
+    HandleCall<SSpectatePlayer>(),
+    HandleCall<SSpectateVehicle>(),
+    HandleCall<SDisplayGametext>(),
+    HandleCall<SInitMenu>(),
+    HandleCall<SShowMenu>(),
+    HandleCall<SHideMenu>(),
+    HandleCall<SShowTextDraw>(),
+    HandleCall<SHideTextDraw>(),
+    HandleCall<STextDrawSetString>(),
+    HandleCall<SClickTextDraw>(),
+    HandleCall<SGangZoneCreate>(),
+    HandleCall<SGangZoneDestroy>(),
+    HandleCall<SGangZoneFlash>(),
+    HandleCall<SGangZoneStopFlash>(),
 };
 
-static const ScriptRPCEntry s_ScriptRPCs[] = {
-    {&RPC_ScrSetPlayerName, ScrSetPlayerName},
-    {&RPC_ScrSetPlayerPosition, ScrSetPlayerPosition},
-    {&RPC_ScrSetPlayerPositionFindZ, ScrSetPlayerPositionFindZ},
-    {&RPC_ScrSetPlayerHealth, ScrSetPlayerHealth},
-    {&RPC_ScrTogglePlayerControllable, ScrTogglePlayerControllable},
-    {&RPC_ScrPlaySound, ScrPlaySound},
-    {&RPC_ScrSetPlayerWorldBounds, ScrSetPlayerWorldBounds},
-    {&RPC_ScrGivePlayerMoney, ScrGivePlayerMoney},
-    {&RPC_ScrSetPlayerFacingAngle, ScrSetPlayerFacingAngle},
-    {&RPC_ScrResetPlayerMoney, ScrResetPlayerMoney},
-    {&RPC_ScrResetPlayerWeapons, ScrResetPlayerWeapons},
-    {&RPC_ScrGivePlayerWeapon, ScrGivePlayerWeapon},
-    {&RPC_ScrSetPlayerShopName, ScrSetPlayerShopName},
-    {&RPC_ScrSetPlayerDrunkLevel, ScrSetPlayerDrunkLevel},
-    {&RPC_ScrPlayAudioStream, ScrPlayAudioStream},
-    {&RPC_ScrStopAudioStream, ScrStopAudioStream},
-    {&RPC_ScrRemoveBuildingForPlayer, ScrRemoveBuildingForPlayer},
-    {&RPC_ScrCreateObject, ScrCreateObject},
-    {&RPC_ScrSetObjectPosition, ScrSetObjectPosition},
-    {&RPC_ScrSetObjectRotation, ScrSetObjectRotation},
-    {&RPC_ScrDestroyObject, ScrDestroyObject},
-    {&RPC_SetCustomModelVirtualWorld, ScrSetCustomModelVirtualWorld},
-    {&RPC_ScrDeathMessage, ScrDeathMessage},
-    {&RPC_ScrSetPlayerMapIcon, ScrSetPlayerMapIcon},
-    {&RPC_ScrMoveVehicleComponent, ScrMoveVehicleComponent},
-    {&RPC_ScrDestroyWeaponPickupEx, ScrDestroyWeaponPickupEx},
-    {&RPC_ScrLinkVehicleToInterior, ScrLinkVehicleToInterior},
-    {&RPC_ScrSetPlayerArmor, ScrSetPlayerArmor},
-    {&RPC_ScrSetPlayerArmedWeapon, ScrSetPlayerArmedWeapon},
-    {&RPC_ScrSetSpawnInfo, ScrSetSpawnInfo},
-    {&RPC_ScrSetPlayerTeam, ScrSetPlayerTeam},
-    {&RPC_ScrPutPlayerInVehicle, ScrPutPlayerInVehicle},
-    {&RPC_ScrRemovePlayerFromVehicle, ScrRemovePlayerFromVehicle},
-    {&RPC_ScrSetPlayerColor, ScrSetPlayerColor},
-    {&RPC_ScrDisplayGametext, ScrDisplayGametext},
-    {&RPC_ScrForceClassSelection, ScrForceClassSelection},
-    {&RPC_ScrAttachObjectToPlayer, ScrAttachObjectToPlayer},
-    {&RPC_ScrInitMenu, ScrInitMenu},
-    {&RPC_ScrShowMenu, ScrShowMenu},
-    {&RPC_ScrHideMenu, ScrHideMenu},
-    {&RPC_ScrCreateExplosion, ScrCreateExplosion},
-    {&RPC_ScrShowPlayerNametagForPlayer, ScrShowPlayerNametagForPlayer},
-    {&RPC_ScrAttachCameraToObject, ScrAttachCameraToObject},
-    {&RPC_ScrInterpolateCamera, ScrInterpolateCamera},
-    {&RPC_ClickTextDraw, ClickTextDraw},
-    {&RPC_ScrSetObjectMaterial, ScrSetObjectMaterial},
-    {&RPC_ScrGangZoneStopFlash, ScrGangZoneStopFlash},
-    {&RPC_ScrApplyAnimation, ScrApplyAnimation},
-    {&RPC_ScrClearAnimations, ScrClearAnimations},
-    {&RPC_ScrSetPlayerSpecialAction, ScrSetPlayerSpecialAction},
-    {&RPC_ScrSetPlayerFightingStyle, ScrSetPlayerFightingStyle},
-    {&RPC_ScrSetPlayerVelocity, ScrSetPlayerVelocity},
-    {&RPC_ScrSetVehicleVelocity, ScrSetVehicleVelocity},
-    {&RPC_ScrSetPlayerDrunkVisuals, ScrSetPlayerDrunkVisuals},
-    {&RPC_ScrSetVehicleTires, ScrSetVehicleTires},
-    {&RPC_ScrMoveObject, ScrMoveObject},
-    {&RPC_ScrEnableStuntBonusForPlayer, ScrEnableStuntBonusForPlayer},
-    {&RPC_ScrTextDrawSetString, ScrTextDrawSetString},
-    {&RPC_ScrGangZoneCreate, ScrGangZoneCreate},
-    {&RPC_ScrSetPlayerWidescreen, ScrSetPlayerWidescreen},
-    {&RPC_ScrPlayCrimeReport, ScrPlayCrimeReport},
-    {&RPC_ScrSetPlayerAttachedObject, ScrSetPlayerAttachedObject},
-    {&RPC_ScrGangZoneDestroy, ScrGangZoneDestroy},
-    {&RPC_ScrGangZoneFlash, ScrGangZoneFlash},
-    {&RPC_ScrStopObject, ScrStopObject},
-    {&RPC_ScrSetNumberPlate, ScrSetNumberPlate},
-    {&RPC_ScrTogglePlayerSpectating, ScrTogglePlayerSpectating},
-    {&RPC_ScrUnknown125, ScrUnknown125},
-    {&RPC_ScrPlayerSpectatePlayer, ScrPlayerSpectatePlayer},
-    {&RPC_ScrPlayerSpectateVehicle, ScrPlayerSpectateVehicle},
-    {&RPC_ScrSetPlayerWantedLevel, ScrSetPlayerWantedLevel},
-    {&RPC_ScrShowTextDraw, ScrShowTextDraw},
-    {&RPC_ScrHideTextDrawForPlayer, ScrHideTextDrawForPlayer},
-    {&RPC_ScrRemovePlayerMapIcon, ScrRemovePlayerMapIcon},
-    {&RPC_ScrSetPlayerAmmo, ScrSetPlayerAmmo},
-    {&RPC_ScrSetGravity, ScrSetGravity},
-    {&RPC_ScrSetVehicleHealth, ScrSetVehicleHealth},
-    {&RPC_ScrAttachTrailerToVehicle, ScrAttachTrailerToVehicle},
-    {&RPC_ScrDetachTrailerFromVehicle, ScrDetachTrailerFromVehicle},
-    {&RPC_ScrSetPlayerDrunkHandling, ScrSetPlayerDrunkHandling},
-    {&RPC_ScrSetPlayerSkin, ScrSetPlayerSkin},
-    {&RPC_ScrSetPlayerInterior, ScrSetPlayerInterior},
-    {&RPC_ScrSetPlayerCameraPosition, ScrSetPlayerCameraPosition},
-    {&RPC_ScrSetPlayerCameraLookAt, ScrSetPlayerCameraLookAt},
-    {&RPC_ScrSetVehiclePosition, ScrSetVehiclePosition},
-    {&RPC_ScrSetVehicleZAngle, ScrSetVehicleZAngle},
-    {&RPC_ScrSetVehicleParamsForPlayer, ScrSetVehicleParamsForPlayer},
-    {&RPC_ScrSetCameraBehindPlayer, ScrSetCameraBehindPlayer},
-    {&RPC_ScrDisableVehicleCollisions, ScrDisableVehicleCollisions},
-    {&RPC_ScrStopObjectCameraCollision, ScrStopObjectCameraCollision},
-    {&RPC_ScrSetActorAnimation, ScrSetActorAnimation},
-    {&RPC_ScrClearActorAnimations, ScrClearActorAnimations},
-    {&RPC_ScrSetActorRotation, ScrSetActorRotation},
-    {&RPC_ScrSetActorPosition, ScrSetActorPosition},
-    {&RPC_ScrSetActorHealth, ScrSetActorHealth},
-};
-
-void RegisterScriptRPCs(RakClientInterface* pRakClient)
+void RegisterScriptRPCs()
 {
-    for (const ScriptRPCEntry& e : s_ScriptRPCs)
-        pRakClient->RegisterAsRemoteProcedureCall(e.pID, e.pfnHandler);
-}
-
-void UnRegisterScriptRPCs(RakClientInterface* pRakClient)
-{
-    for (const ScriptRPCEntry& e : s_ScriptRPCs)
-        pRakClient->UnregisterAsRemoteProcedureCall(e.pID);
+    for (const SCallHandler& handler : s_aScriptCalls)
+        CRpcQueue::SetHandler(handler);
 }

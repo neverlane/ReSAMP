@@ -24,7 +24,6 @@
 #include "../Peds/Tasks/TaskBasic.h"
 #include "../Peds/Wanted.h"
 #include "../Renderer/MBlur.h"
-#include "../Renderer/World/Coronas.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Heli.h"
@@ -38,6 +37,7 @@
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
 #include "../World/Ropes.h"
+#include "../World/Scene/Coronas.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Weather/TimeCycle.h"
 #include "../World/World.h"
@@ -71,8 +71,6 @@ int8 CRunningScript::ProcessCommands1200To1299(int32 CurrCommand)
     const float NodeSearchDist = PF_HUGE_DIST;
     const float CoronaRange = 150.0f;
     const float CoronaFadeSpeed = 15.0f;
-    const int32 StandStillTime = SCRIPT_STAND_STILL_FOREVER;
-    const float StandStillBlendDelta = 8.0f;
     int32 AmmoTotal;
     float temp_float;
 
@@ -574,7 +572,7 @@ int8 CRunningScript::ProcessCommands1200To1299(int32 CurrCommand)
             CollectParameters(2);
             pObj = CPools::GetObjectPool().GetAt(ScriptParams[0]);
             pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[1]);
-            pObj->m_pNOCollisionVehicle = pVehicle;
+            pObj->SetNoCollisionWith(pVehicle);
             return 0;
         case COMMAND_GET_MAX_WANTED_LEVEL:
         {
@@ -608,8 +606,8 @@ int8 CRunningScript::ProcessCommands1200To1299(int32 CurrCommand)
 int8 CRunningScript::ProcessCommands1300To1399(int32 CurrCommand)
 {
     bool LatestCmpFlagResult;
-    CPed *pPed, *pSecondPed;
-    CVehicle *pVehicle, *pSecondVehicle;
+    CPed *pPed, *pSecondPed = NULL;
+    CVehicle *pVehicle, *pSecondVehicle = NULL;
     CObject* pObj;
     CPlayerInfo* pPlayer;
     float NewX, NewY, NewZ;
@@ -761,7 +759,7 @@ int8 CRunningScript::ProcessCommands1300To1399(int32 CurrCommand)
             UpdateCompareFlag(LatestCmpFlagResult);
             return 0;
         case COMMAND_GET_RADIO_CHANNEL:
-            ScriptParams[0] = AudioEngine.GetCurrentRadioStationID() - 1; // the script's channels have no police band
+            ScriptParams[0] = AudioEngine.GetCurrentRadioStationID() - 1;            // the script's channels have no police band
             StoreParameters(1);
             return 0;
         case COMMAND_IS_CHAR_DROWNING_IN_WATER:
@@ -797,7 +795,7 @@ int8 CRunningScript::ProcessCommands1300To1399(int32 CurrCommand)
                 {
                     if (pVehicle->GetVehicleAppearance() == APR_CAR || pVehicle->GetVehicleAppearance() == APR_BIKE)
                     {
-                        if ((pVehicle->GetModelIndex() == ScriptParams[4] || ScriptParams[4] < 0) && pVehicle->CanBeDeleted())
+                        if (((int32)pVehicle->GetModelIndex() == ScriptParams[4] || ScriptParams[4] < 0) && pVehicle->CanBeDeleted())
                         {
                             if (pVehicle->IsWithinArea(*(float*)&ScriptParams[0], *(float*)&ScriptParams[1], *(float*)&ScriptParams[2], *(float*)&ScriptParams[3]))
                             {
@@ -1003,7 +1001,6 @@ int8 CRunningScript::ProcessCommands1300To1399(int32 CurrCommand)
             LatestCmpFlagResult = false;
             if (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle)
             {
-                // model 430 is the police boat (Predator)
                 if (pPed->m_pMyVehicle->IsLawEnforcementVehicle() && pPed->m_pMyVehicle->GetModelIndex() != MODEL_PREDATOR)
                     LatestCmpFlagResult = true;
             }

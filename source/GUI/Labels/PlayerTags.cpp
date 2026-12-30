@@ -7,6 +7,7 @@
 #include "../../Network/RemotePlayer.h"
 #include "../../Peds/Player.h"
 #include "../../Peds/PlayerPed.h"
+#include "../../Renderer/Draw.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../World/Camera/Camera.h"
 #include "../../World/World.h"
@@ -25,7 +26,6 @@ static const float s_distanceHeight = 0.0475f;
 static const float s_heightLift = 0.2f;
 static const float s_fillScale = 0.38461539f;
 
-// what a player's tag keeps between frames
 struct PlayerTagCache
 {
     CRemotePlayer* remote;
@@ -63,7 +63,6 @@ int CPlayerTags::DrawHealthBar(const CVector* position, float health, float armo
     if (armour > 100.0f)
         armour = 100.0f;
 
-    // health sits under the armour bar when the player has armour
     float healthY = armour > 0.0f ? y + 8.0f : y;
     rects[0] = {x - 20.0f, healthY + 18.0f, 41.0f, 6.0f, 0xff000000};
     rects[1] = {x - 19.0f, healthY + 19.0f, 38.0f, 4.0f, 0xff4b0b14};
@@ -112,28 +111,35 @@ void CPlayerTags::DrawLabel(const CVector* position, const PlayerTagCache& label
     font->BeginBatch();
 }
 
-// a tagged player as found this frame
 struct TaggedPlayer
 {
     int id;
-    CRemotePlayer* remote;
     CVector position;
     float distance;
+    float health;
+    float armour;
+    bool paused;
+    uint32 color;
+    std::string name;
 };
+static TaggedPlayer s_tagged[MAX_PLAYERS];
+static int s_numTagged;
+static uint8 s_drawStatus;
 
 // optimisation: the bars and the labels share one walk, samp's two passes each did the bone and the line of sight
 // test for every player in range, the same answer twice a frame
-static int FindTaggedPlayers(TaggedPlayer* tagged)
+void PlayerTagsBeforeRender()
 {
+    s_numTagged = 0;
     if (!pNetGame || !pNetGame->GetSettings()->bShowNameTags || !pPlayerTags)
-        return 0;
+        return;
     CPlayerPool* players = pNetGame->GetPlayerPool();
     if (!players || !FindPlayerPed())
-        return 0;
+        return;
+    s_drawStatus = pNetGame->ShowNameTagStatus();
     CVector camera = TheCamera.GetPosition();
     float drawDistance = pNetGame->GetSettings()->fNameTagDrawDistance;
     uint32 walk = ++s_tagWalk;
-    int count = 0;
     for (int id = 0; id <= players->GetLastId() && id < MAX_PLAYERS; id++)
     {
         CRemotePlayer* remote = players->GetSlotState((uint16)id) ? players->GetAt((uint16)id) : nullptr;
@@ -154,12 +160,11 @@ static int FindTaggedPlayers(TaggedPlayer* tagged)
         else
         {
             rw::V3d bone;
-            ped->GetBonePosition(bone, BONETAG_HEAD, false);
+            ped->GetBonePosition(bone, BONETAG_JAW, false);
             position = CVector(bone.x, bone.y, bone.z);
         }
         // optimisation: a tag behind the camera isn't drawn, it skips the line of sight
-        float sx, sy;
-        if (!ProjectTag(&position, distance, &sx, &sy))
+        if ((TheCamera.GetInverseMatrix() * position).y <= CDraw::GetNearClipZ())
             continue;
         PlayerTagCache& cache = s_tagCache[id];
         // deviation: the line of sight is tested every third walk per player, spread over the walks by id, the
@@ -174,51 +179,52 @@ static int FindTaggedPlayers(TaggedPlayer* tagged)
         cache.seenWalk = walk;
         if (!cache.clear)
             continue;
-        tagged[count++] = {id, remote, position, distance};
+        TaggedPlayer& tagged = s_tagged[s_numTagged++];
+        tagged.id = id;
+        tagged.position = position;
+        tagged.distance = distance;
+        tagged.health = remote->GetReportedHealth();
+        tagged.armour = remote->GetReportedArmour();
+        tagged.paused = remote->IsPaused();
+        tagged.color = remote->GetPlayerColorAsARGB();
+        tagged.name = players->GetPlayerName((uint16)id);
     }
-    return count;
 }
 
 void ClientDrawPlayerTags()
 {
-    static TaggedPlayer tagged[MAX_PLAYERS];
-    int count = FindTaggedPlayers(tagged);
-    if (!count)
+    if (!s_numTagged)
         return;
-    CPlayerPool* players = pNetGame->GetPlayerPool();
 
     // optimisation: every bar's rects in one draw, in the order they were drawn one by one
     static GuiRect rects[MAX_PLAYERS * 6];
     int rectCount = 0;
-    for (int i = 0; i < count; i++)
-        rectCount +=
-            pPlayerTags->DrawHealthBar(&tagged[i].position, tagged[i].remote->GetReportedHealth(), tagged[i].remote->GetReportedArmour(), tagged[i].distance, rects + rectCount);
+    for (int i = 0; i < s_numTagged; i++)
+        rectCount += pPlayerTags->DrawHealthBar(&s_tagged[i].position, s_tagged[i].health, s_tagged[i].armour, s_tagged[i].distance, rects + rectCount);
     GuiDrawRects(rects, rectCount);
 
     CGuiFont* font = pDefaultFont->m_pLittleFont;
-    uint8 drawStatus = pNetGame->ShowNameTagStatus();
     // optimisation: every label's glyphs in one draw, kept in the order they were drawn one by one
     font->BeginBatch();
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < s_numTagged; i++)
     {
-        PlayerTagCache& label = s_tagCache[tagged[i].id];
-        const char* name = players->GetPlayerName((uint16)tagged[i].id);
-        uint32 color = tagged[i].remote->GetPlayerColorAsARGB();
-        if (label.fontId != font->GetId() || label.color != color || label.name != name)
+        const TaggedPlayer& tagged = s_tagged[i];
+        PlayerTagCache& label = s_tagCache[tagged.id];
+        if (label.fontId != font->GetId() || label.color != tagged.color || label.name != tagged.name)
         {
             label.fontId = font->GetId();
-            label.color = color;
-            label.name = name;
+            label.color = tagged.color;
+            label.name = tagged.name;
             // a utf-8 name of up to 24 characters and the id
             char text[24 * 4 + 16];
-            snprintf(text, sizeof(text), "%s (%d)", name, tagged[i].id);
+            snprintf(text, sizeof(text), "%s (%d)", tagged.name.c_str(), tagged.id);
             label.size = pDefaultFont->GetLittleTextScreenSize(text, 0);
             // the shadow font is the little font made again with the same arguments, the same glyphs: laid out with
             // the little font the shadows share its pages and batch
             font->LayoutQuads(true, text, 0xff000000, label.shadow);
-            font->LayoutQuads(false, text, color, label.text);
+            font->LayoutQuads(false, text, tagged.color, label.text);
         }
-        pPlayerTags->DrawLabel(&tagged[i].position, label, tagged[i].distance, drawStatus, tagged[i].remote->IsPaused() ? 2 : 0);
+        pPlayerTags->DrawLabel(&tagged.position, label, tagged.distance, s_drawStatus, tagged.paused ? 2 : 0);
     }
     font->EndBatch();
 }

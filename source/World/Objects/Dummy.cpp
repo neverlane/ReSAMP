@@ -11,7 +11,7 @@ CDummy::CDummy()
 
 CDummy::~CDummy() {}
 
-void* CDummy::operator new(size_t nSize)
+void* CDummy::operator new(size_t nSize) noexcept
 {
     return CPools::GetDummyPool().New();
 }

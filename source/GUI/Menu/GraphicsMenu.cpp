@@ -1,6 +1,6 @@
-// The imgui menu's graphics, audio and misc settings window
 #include "GraphicsMenu.h"
 
+#include "../../Core/Console.h"
 #include "ExtraSettings.h"
 
 #include <SDL3/SDL.h>
@@ -8,14 +8,11 @@
 
 #include <stdio.h>
 
-// the most values a setting's list has
 static const int32 GRAPHICS_MENU_MAX_VALUES = 5;
 // the window's width in the font's heights, and its tallest as a share of the screen: it's as tall as its rows
 static const float GRAPHICS_MENU_WIDTH = 24.0f;
 static const float GRAPHICS_MENU_MAX_HEIGHT = 0.9f;
-// where it first is, from the screen's top left, in the font's heights
 static const float GRAPHICS_MENU_OFFSET = 2.0f;
-// the share of a row the value column takes
 static const float GRAPHICS_MENU_VALUE_WIDTH = 0.4f;
 
 static const char* const GRAPHICS_MENU_NO_RAY_QUERIES = "Not available: needs a GPU with Vulkan ray queries.";
@@ -63,9 +60,10 @@ static const sGraphicsSetting aWeather[] = {
      "Sky",
      "What the sky and its clouds look like.",
      GRAPHICS_MENU_NO_DEVICE,
-     {"Default", "Volumetric Low", "Volumetric High", "Real Skybox"},
+     {"Default", "Volumetric Low", "Volumetric High", "Real Skybox", "No Clouds"},
      {"The game's flat clouds.", "Volumetric clouds that drift with the wind, lighter on the GPU.", "Volumetric clouds, lit through more, with softer edges.",
-      "Junior_Djjr's RealSkybox: a photo sky for each weather, with stars at night."}},
+      "Junior_Djjr's RealSkybox: a photo sky for each weather, with stars at night.", "The game's sky without its clouds."}},
+    {EXTRA_SETTING_HEAT_HAZE, "Heat Haze", "The air shimmers in the heat, over fire and under water.", GRAPHICS_MENU_NO_DEVICE},
     {EXTRA_SETTING_RAIN_EFFECTS, "Rain Effects", "Splashes, rings in the puddles and rain glinting in the lamps and headlights.", GRAPHICS_MENU_NO_DEVICE},
 };
 
@@ -74,6 +72,10 @@ static const sGraphicsSetting aDetail[] = {
     {EXTRA_SETTING_TESSELLATION, "Tessellation", "Rounder cars, wheels and people up close.", GRAPHICS_MENU_NO_DEVICE},
     {EXTRA_SETTING_TEXTURE_VARIATION, "Texture Variation", "Ground, grass and rock textures without visible repeats.", "Not available: needs models\\texdb.txt."},
     {EXTRA_SETTING_VEGETATION_WIND, "Vegetation Wind", "Trees and plants sway in the wind.", GRAPHICS_MENU_NO_DEVICE},
+    {EXTRA_SETTING_SOFT_SHADOWS, "Soft Shadows", "Soft shadows under people, and under cars and lamp posts without a volumetric one.\nRay Tracing has its own instead.",
+     GRAPHICS_MENU_NO_DEVICE},
+    {EXTRA_SETTING_STENCIL_SHADOWS, "Volumetric Shadows",
+     "Cars, trees and lamp posts cast a shadow of their own shape. Ray Tracing has its own instead.\nNeeds Visual FX Quality at medium or higher.", GRAPHICS_MENU_NO_DEVICE},
 };
 
 static const sGraphicsSetting aCamera[] = {
@@ -94,10 +96,6 @@ static const sGraphicsSetting aPerformance[] = {
      GRAPHICS_MENU_NO_DEVICE,
      {"BGRA8", "RGBA8"},
      {"The usual one on Windows.", "May fix low FPS on some laptops. BGRA8 if the GPU can't."}},
-    {EXTRA_SETTING_OCCLUSION_CULLING, "Occlusion Culling", "What's hidden behind walls and hills isn't drawn, from the depth the GPU drew a frame or two ago.",
-     GRAPHICS_MENU_NO_DEVICE},
-    {EXTRA_SETTING_BATCH_DRAWS, "Batched Draws", "Buildings and ground are drawn with less work for the CPU. Needs ray tracing support.", GRAPHICS_MENU_NO_DEVICE},
-    {EXTRA_SETTING_GPU_CULLING, "GPU Culling", "The GPU finds which buildings and objects are in view, the CPU does less. Needs Batched Draws.", GRAPHICS_MENU_NO_DEVICE},
 };
 
 static const sGraphicsSetting aAudio[] = {
@@ -116,6 +114,7 @@ static const sGraphicsSetting aMisc[] = {
      {},
      {},
      CExtraSettings::GetCharsetName},
+    {EXTRA_SETTING_FOCUS_MENU, "Menu on Return", "The pause menu opens when you come back to the game's window.", GRAPHICS_MENU_NO_DEVICE},
 };
 
 static const struct
@@ -187,7 +186,6 @@ static const char* GetValueUnavailable(int32 setting, int32 value)
     return "Not available: needs Ray Tracing on.";
 }
 
-// the row's tooltip, over its name and its value
 static void RowTooltip(const sGraphicsSetting& setting, bool bAvailable, int32 missing)
 {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -270,7 +268,6 @@ static void DrawSetting(const sGraphicsSetting& setting)
     ImGui::PopID();
 }
 
-// a fine tuning slider, disabled where it does nothing
 struct sGraphicsMultiplier
 {
     int32 multiplier;
@@ -282,7 +279,8 @@ struct sGraphicsMultiplier
 
 static bool IsSkyMoving()
 {
-    return CExtraSettings::Get(EXTRA_SETTING_CLOUDS) != SKY_DEFAULT;
+    int32 sky = CExtraSettings::Get(EXTRA_SETTING_CLOUDS);
+    return sky != SKY_DEFAULT && sky != SKY_NO_CLOUDS;
 }
 
 static bool IsVolumetricSky()
@@ -430,11 +428,14 @@ static void DrawMultiplier(const sGraphicsMultiplier& entry)
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::SliderFloat("##value", &fValue, fMin, fMax, "%.2fx", ImGuiSliderFlags_AlwaysClamp))
-        CExtraSettings::SetMultiplier(entry.multiplier, fValue, false);
-    if (ImGui::IsItemDeactivatedAfterEdit())
-        CExtraSettings::Save();
+        CExtraSettings::SetMultiplier(entry.multiplier, fValue);
+    // not every frame while it's dragged
+    if (ImGui::IsItemActivated())
+        CConsole::HoldSaving(true);
+    if (ImGui::IsItemDeactivated())
+        CConsole::HoldSaving(false);
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
-        CExtraSettings::SetMultiplier(entry.multiplier, 1.0f, true);
+        CExtraSettings::SetMultiplier(entry.multiplier, 1.0f);
     bHovered |= ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
 
     ImGui::EndDisabled();
@@ -491,9 +492,10 @@ void CGraphicsMenu::Draw(bool* pbOpen)
             }
             if (ImGui::Button("Reset Fine Tuning", ImVec2(-FLT_MIN, 0.0f)))
             {
+                CConsole::HoldSaving(true);
                 for (int32 i = 0; i < NUM_EXTRA_MULTIPLIERS; i++)
-                    CExtraSettings::SetMultiplier(i, 1.0f, false);
-                CExtraSettings::Save();
+                    CExtraSettings::SetMultiplier(i, 1.0f);
+                CConsole::HoldSaving(false);
             }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Every slider back to 1.0, saved.");

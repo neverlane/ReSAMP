@@ -1,9 +1,7 @@
 #pragma once
 
-// the integer stats' first index (StatTypesInt[0])
-#define FIRST_INT_STAT 120
+#define FIRST_INT_STAT 120            // the integer stats' first index (StatTypesInt[0])
 
-// the float stats' indices
 enum
 {
     PROGRESS_MADE,

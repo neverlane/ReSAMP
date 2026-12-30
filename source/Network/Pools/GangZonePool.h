@@ -5,7 +5,7 @@
 
 struct GANG_ZONE
 {
-    float fRect[4]; // min x, min y, max x, max y
+    float fRect[4];            // min x, min y, max x, max y
     uint32 dwColor;
     uint32 dwAltColor;
     bool bFlashing;
@@ -19,9 +19,9 @@ public:
     void StopFlash(uint16 wZone);
     void Delete(uint16 wZone);
 
-    // called from the radar draw, under the blips
-    void Draw(bool bFullMap = false);
+    void BeforeRender();
 };
 
-// draws the net game's gang zones, on the radar or the full map (Frontend.cpp)
+void NetGangZonesBeforeRender();            // copies the zones for the radar's drawing (CRadar::BeforeRender)
+
 void NetDrawGangZones(bool bFullMap);

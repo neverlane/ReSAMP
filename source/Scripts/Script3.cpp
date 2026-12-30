@@ -15,7 +15,6 @@
 #include "../Peds/PlayerPed.h"
 #include "../Peds/Stats.h"
 #include "../Peds/Tasks/TaskBasic.h"
-#include "../Renderer/World/Coronas.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
@@ -29,6 +28,7 @@
 #include "../World/PathFind.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Coronas.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Water/WaterLevel.h"
 #include "../World/Weather/Clock.h"
@@ -60,13 +60,6 @@ int8 CRunningScript::ProcessCommands500To599(int32 CurrCommand)
     bool bFound;
     uint32 UniqueID;
     int32 PlayerSlot;
-    float MaxX;
-    float MaxY;
-    float MaxZ;
-    float MinX;
-    float MinY;
-    float MinZ;
-    float temp_float;
 
     switch (CurrCommand)
     {
@@ -361,7 +354,8 @@ int8 CRunningScript::ProcessCommands500To599(int32 CurrCommand)
                 else
                     loop++;
             }
-            pPed->m_motionAnimGroup = (AssocGroupId)loop;
+            if (bFound)
+                pPed->m_motionAnimGroup = (AssocGroupId)loop;
             return 0;
         }
         case COMMAND_REQUEST_MODEL:
@@ -664,7 +658,6 @@ int8 CRunningScript::ProcessCommands700To799(int32 CurrCommand)
     CNodeAddress ResultNode;
     float GroundZ;
     bool FoundGround;
-    float WaterHeight = 0.0f;
     float XComp, YComp;
     float Length;
     float fResult;
@@ -737,7 +730,6 @@ int8 CRunningScript::ProcessCommands700To799(int32 CurrCommand)
             }
             else
             {
-                // temp_float's zero, as in case 704 (libGTASA's DW_AT_const_value 0 for temp_float)
                 temp_float = 0.0f;
                 ScriptParams[0] = *(int32*)&temp_float;
                 ScriptParams[1] = *(int32*)&temp_float;
@@ -979,7 +971,7 @@ int8 CRunningScript::ProcessCommands700To799(int32 CurrCommand)
             CollectParameters(2);
             pPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
             LatestCmpFlagResult = false;
-            if (pPed->GetModelIndex() == ScriptParams[1])
+            if ((int32)pPed->GetModelIndex() == ScriptParams[1])
                 LatestCmpFlagResult = true;
             UpdateCompareFlag(LatestCmpFlagResult);
             return 0;

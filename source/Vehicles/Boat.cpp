@@ -13,13 +13,14 @@
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Weapons/Explosion.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Objects/Object.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/VisibilityPlugins.h"
+#include "../World/Water/WaterLevel.h"
 #include "../World/World.h"
 #include "Heli.h"
 #include "Planes.h"
@@ -27,18 +28,10 @@
 #include <stdio.h>
 #include <string.h>
 
-// gpWaterRaster, the water's raster
-#include "../World/Water/WaterLevel.h"
-
 // Beyond this distance from the player an abandoned or wrecked boat stops dead
 static const float SECOND_LOD_DISTANCE = 150.0f;
 
-float CBoat::MIN_WAKE_INTERVAL = 2.0f;
-float CBoat::WAKE_LIFETIME = 150.0f;
-
 CBoat* CBoat::apFrameWakeGeneratingBoats[MAX_WAKE_GENERATING_BOATS];
-static uint16 KeepWaterOutIndices[6];
-static rw::RWDEVICE::Im3DVertex KeepWaterOutVertices[4];
 
 rw::Object* GetBoatAtomicObjectCB(rw::Object* pObject, void* data)
 {
@@ -54,7 +47,6 @@ CBoat::CBoat(int nModelIndex, uint8 CreatedBy) : CVehicle(CreatedBy)
     int32 nHandlingIndex = pModelInfo->GetHandlingId();
 
     m_baseVehicleType = m_vehicleType = VEHICLE_TYPE_BOAT;
-    nPadNum = 0;
     m_fScan = 0.0f;
     m_fEngineSpeed = 0.0f;
     m_fPropellerAngle = 0.0f;
@@ -307,7 +299,6 @@ void CBoat::GetComponentWorldPosition(int32 component, CVector& posn)
     posn = pMatrix->pos;
 }
 
-// the fire's offsets are 1 lower, with 1 added after
 void CBoat::ProcessControl()
 {
     m_VehicleAudioEntity.Service();
@@ -333,7 +324,7 @@ void CBoat::ProcessControl()
             fLockedHeading = BOAT_NO_LOCKED_HEADING;
 
             if (pDriver)
-                ProcessControlInputs(pDriver->GetPedType());
+                ProcessControlInputs(GetDriverPad());
 
             if (GetModelIndex() == MODEL_PREDATOR)
                 DoFixedMachineGuns();
@@ -390,7 +381,7 @@ void CBoat::ProcessControl()
     }
     else if (m_fEngineSpeed > 0.0f)
     {
-        m_fEngineSpeed *= 0.95f;
+        m_fEngineSpeed *= CMaths::Pow(0.95f, CTimer::GetTimeStepRatio30());
     }
 
     float fImpulse = GetDamageImpulseMagnitude() * pHandling->fCollisionDamageMultiplier;
@@ -522,6 +513,9 @@ void CBoat::Render()
 
     if (GetModelIndex() == MODEL_SKIMMER)
         return;
+
+    uint16 KeepWaterOutIndices[6];
+    rw::RWDEVICE::Im3DVertex KeepWaterOutVertices[4] = {};
 
     KeepWaterOutIndices[0] = 0;
     KeepWaterOutIndices[1] = 2;
@@ -716,7 +710,6 @@ void CBoat::Render()
             KeepWaterOutVertices[3].setU(1.0f);
             KeepWaterOutVertices[3].setV(1.0f);
 
-            rw::Matrix TempMat;
             GetMatrix().UpdateRwMatrix(&TempMat);
             rw::im3d::Transform(KeepWaterOutVertices, 4, &TempMat, rw::im3d::VERTEXUV);
             {
@@ -731,55 +724,50 @@ void CBoat::Render()
 }
 
 static const float BOAT_STEER_SMOOTH_RATE = 0.2f;
-// mouse steering tuning
 static const float BOAT_MOUSE_STEER_MULT = -0.0035f;
 static const float BOAT_MOUSE_STEER_RETURN_LIMIT = 0.5f;
 static const float BOAT_MOUSE_STEER_RETURN_RATE = 0.985f;
 
-// steers with the mouse, as CAutomobile::ProcessControlInputs does; the steering angle goes with the square of
-// fSteer, and the pad number is clamped after it is stored
-void CBoat::ProcessControlInputs(uint8 CtrlNum)
+void CBoat::ProcessControlInputs(CPad* pPad)
 {
-    nPadNum = CtrlNum;
-    if (CtrlNum > 3)
-        nPadNum = 3;
-
-    m_fBrakePedal += (CPad::GetPad(CtrlNum)->GetBrake() / 255.0f - m_fBrakePedal) * 0.1f;
+    const float fBrake = pPad->GetBrake() / 255.0f;
+    m_fBrakePedal += (fBrake - m_fBrakePedal) * (1.0f - CMaths::Pow(0.9f, CTimer::GetTimeStepRatio30()));
     m_fBrakePedal = MIN(MAX(m_fBrakePedal, 0.0f), 1.0f);
 
-    if (m_fBrakePedal < 0.05f)
+    // half a press gets past 0.05 in one frame at 30 fps, at more it takes a few
+    if (m_fBrakePedal < 0.05f && fBrake < 0.5f)
     {
         m_fBrakePedal = 0.0f;
-        m_fGasPedal = CPad::GetPad(CtrlNum)->GetAccelerate() / 255.0f;
+        m_fGasPedal = pPad->GetAccelerate() / 255.0f;
     }
     else
     {
         m_fGasPedal = -0.3f * m_fBrakePedal;
     }
 
-    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseSteering)
+    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseSteering && !HasRemoteDriver())
     {
-        if (CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x != 0.0f ||
-            (CMaths::Abs(fSteer) > 0.0f && CVehicle::m_nLastControlInput == 2 && CPad::GetPad(CtrlNum)->GetSteeringLeftRight() == 0))
+        if (pPad->GetAmountMouseMoved().x != 0.0f || (CMaths::Abs(fSteer) > 0.0f && CVehicle::m_nLastControlInput == 2 && pPad->GetSteeringLeftRight() == 0))
         {
-            if (!CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
-                fSteer += CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x * BOAT_MOUSE_STEER_MULT;
+            if (!pPad->NewState.m_bVehicleMouseLook)
+                fSteer += pPad->GetAmountMouseMoved().x * BOAT_MOUSE_STEER_MULT;
 
             CVehicle::m_nLastControlInput = 2;
 
-            if (CMaths::Abs(fSteer) < BOAT_MOUSE_STEER_RETURN_LIMIT || CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
+            if (CMaths::Abs(fSteer) < BOAT_MOUSE_STEER_RETURN_LIMIT || pPad->NewState.m_bVehicleMouseLook)
                 fSteer *= CMaths::Pow(BOAT_MOUSE_STEER_RETURN_RATE, CTimer::GetTimeStep());
         }
-        else if (CPad::GetPad(CtrlNum)->GetSteeringLeftRight() != 0 || CVehicle::m_nLastControlInput != 2)
+        else if (pPad->GetSteeringLeftRight() != 0 || CVehicle::m_nLastControlInput != 2)
         {
-            fSteer += (-CPad::GetPad(CtrlNum)->GetSteeringLeftRight() / PAD_STICK_RANGE - fSteer) * BOAT_STEER_SMOOTH_RATE * CTimer::GetTimeStep();
+            fSteer += (-pPad->GetSteeringLeftRight() / PAD_STICK_RANGE - fSteer) * BOAT_STEER_SMOOTH_RATE * CTimer::GetTimeStep();
             CVehicle::m_nLastControlInput = 0;
         }
     }
     else
     {
-        fSteer += (-CPad::GetPad(CtrlNum)->GetSteeringLeftRight() / PAD_STICK_RANGE - fSteer) * BOAT_STEER_SMOOTH_RATE * CTimer::GetTimeStep();
-        CVehicle::m_nLastControlInput = 0;
+        fSteer += (-pPad->GetSteeringLeftRight() / PAD_STICK_RANGE - fSteer) * BOAT_STEER_SMOOTH_RATE * CTimer::GetTimeStep();
+        if (!HasRemoteDriver())
+            CVehicle::m_nLastControlInput = 0;
     }
 
     fSteer = CMaths::Max(-1.0f, CMaths::Min(1.0f, fSteer));

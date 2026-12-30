@@ -9,10 +9,8 @@ class CObject;
 class CProjectile;
 class FxSystem_c;
 
-// gaProjectileInfo's and ms_apProjectile's projectiles at once
 #define MAX_PROJECTILES 32
-// AddProjectile's lifetimes, in milliseconds: the teargas canister's, a grenade's (a satchel charge's and a molotov's
-// too), the rocket's, the heat seeker's, the freefall bomb's and the flare's
+// in milliseconds
 #define PROJECTILE_TEARGAS_LIFETIME 20000
 #define PROJECTILE_GRENADE_LIFETIME 2000
 #define PROJECTILE_ROCKET_LIFETIME 3000
@@ -28,7 +26,6 @@ class FxSystem_c;
 #define PROJECTILE_ROCKET_ACCEL 0.008f
 #define PROJECTILE_ROCKET_HS_ACCEL 0.009f
 #define PROJECTILE_ROCKET_MAX_SPEED 9.9f
-// the teargas chokes peds within its radius from when this much of its lifetime is left (2.5 s after it's thrown)
 
 class CProjectileInfo
 {

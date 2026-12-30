@@ -3,9 +3,9 @@
 #include "../Renderer/Pipes/CarFXRenderer.h"
 #include "../Renderer/Pipes/CustomBuildingRenderer.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponInfo.h"
+#include "../World/Scene/VisibilityPlugins.h"
 
 void CWeaponModelInfo::Init()
 {

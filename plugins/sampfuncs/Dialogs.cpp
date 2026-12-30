@@ -1,4 +1,3 @@
-// dxut dialogs: each script's own, gone with it, their events queued for 0B81
 #include "SampFuncs.h"
 
 #include <deque>

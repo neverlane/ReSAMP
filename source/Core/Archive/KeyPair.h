@@ -7,31 +7,25 @@
 
 #pragma once
 
-#include "CryptoContext.h"
+#include "../_types.h"
 
-// the largest modulus a key can hold, in bytes
-#define KEYPAIR_MAX_MODULUS_SIZE 512
+#define KEYPAIR_MAX_MODULUS_SIZE 512            // the largest modulus a key can hold, in bytes
 
 class CKeyPair
 {
 private:
-    // the public key's parts in place of the wincrypt key (HCRYPTKEY): the modulus little endian, as a
-    // PUBLICKEYBLOB has it
+    // the modulus is little endian, as a PUBLICKEYBLOB has it
     bool m_bLoaded;
     uint32 m_dwPubExp;
     uint32 m_dwModulusSize;
     uint8 m_pbModulus[KEYPAIR_MAX_MODULUS_SIZE];
 
 public:
-    CKeyPair(CCryptoContext* pContext);
+    CKeyPair();
 
-    ~CKeyPair(void);
+    // reads a xored PUBLICKEYBLOB, one that isn't an rsa public key loads nothing
+    void LoadFromMemory(uint32 dwPubKeySize, const uint8* pbPubKeyBlob, uint8 bytXORKey);
 
-    void LoadFromMemory(uint32 dwPubKeySize, uint8* pbPubKeyBlob, uint8 bytXORKey);
-
-    void ReleaseKey();
-
-    // the key's parts, the original handed the wincrypt key to CryptVerifySignature (GetContainer)
     bool IsLoaded() const
     {
         return m_bLoaded;

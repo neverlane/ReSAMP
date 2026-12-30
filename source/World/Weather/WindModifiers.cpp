@@ -1,7 +1,7 @@
 #include "WindModifiers.h"
 
-#include "../../Core/General.h"
 #include "../../Core/Maths/Maths.h"
+#include "../../Core/Timer.h"
 #include "../Camera/Camera.h"
 
 int32 CWindModifiers::Number;
@@ -73,7 +73,10 @@ bool CWindModifiers::FindWindModifier(CVector Coors, float* pX, float* pY)
 
     if (bSomeThingThere)
     {
-        Mult = ((CGeneral::GetRandomNumber() & 31) - 16) * 0.0005f + 1.0f;
+        // gusts by time, each place with its own: a random strength every frame only shook them
+        const float fTime = (CTimer::GetTimeInMilliseconds() & 0xFFFFF) * 0.001f;
+        const float fPhase = Coors.x * 0.13f + Coors.y * 0.17f;
+        Mult = 1.0f + WINDMODIFIER_GUST_STRENGTH * (CMaths::Sin(fTime * 7.0f + fPhase) + 0.6f * CMaths::Sin(fTime * 16.0f + fPhase * 1.7f));
         dX *= Mult;
         dY *= Mult;
 

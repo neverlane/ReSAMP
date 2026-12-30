@@ -51,7 +51,6 @@ static FILE* OpenGameFile(const std::string& path, const char* pMode)
     return g_resamp->GetFiles()->ResolvePath(path.c_str(), resolved, sizeof(resolved)) ? fopen(resolved, pMode) : NULL;
 }
 
-// the folder's files with one of the extensions, sorted as windows lists them
 static std::vector<std::string> ListFiles(const std::string& dir, const char* const* ppExtensions, int numExtensions)
 {
     std::vector<std::string> names;
@@ -158,7 +157,6 @@ CScript* FindNamedScript(const char* pName)
         if (StrNICmp(script.pScript->name, pName, SCRIPT_NAME_LENGTH) == 0 && (!pFound || script.pScript->mission))
             pFound = script.pScript;
     }
-    // sampfuncs' started ones too
     for (CScript* pScript = g_scripts->GetFirst(); pScript && !pFound; pScript = pScript->next)
     {
         if (pScript->custom && StrNICmp(pScript->name, pName, SCRIPT_NAME_LENGTH) == 0)
@@ -167,7 +165,6 @@ CScript* FindNamedScript(const char* pName)
     return pFound;
 }
 
-// keys just pressed, the newest last
 static void UpdateCheatString()
 {
     IInput* pInput = g_resamp->GetInput();

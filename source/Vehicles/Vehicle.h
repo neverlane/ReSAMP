@@ -12,6 +12,7 @@
 
 class CColModel;
 class CColPoint;
+class CPad;
 class CPed;
 class CRideAnimData;
 class CBaseModelInfo;
@@ -31,7 +32,6 @@ public:
     ~CRideAnimData();
 };
 
-// who created the vehicle
 enum
 {
     UNUSED_VEHICLE,
@@ -95,7 +95,6 @@ enum eOrdnanceType
     ORDNANCE_TYPE_SECONDARY,
 };
 
-// CVehicle::m_SelectedWeapon
 enum
 {
     SELECTEDWEAPON_NONE,
@@ -105,7 +104,6 @@ enum
     SELECTEDWEAPON_MISSILES,
 };
 
-// CVehicle::WinchType
 enum
 {
     WINCHTYPE_NONE,
@@ -122,7 +120,6 @@ enum
     ROT_AXIS_Z,
 };
 
-// OverrideLights
 enum
 {
     NO_CAR_LIGHT_OVERRIDE,
@@ -162,8 +159,7 @@ enum
 #define CAR_ALARM_FITTED 0xffff
 #define CAR_ALARM_DURATION 15000
 
-// FlyingControl's yaw, pitch, roll and throttle when the pad's are to be read instead
-#define FLYING_CONTROL_FROM_PAD (-9999.99f)
+#define FLYING_CONTROL_FROM_PAD (-9999.99f)            // FlyingControl's yaw, pitch, roll and throttle when the pad's are to be read instead
 
 typedef struct
 {
@@ -176,33 +172,36 @@ typedef struct
     float aScriptControl[4];
 } tHydraulicData;
 
+// added to a wheel's index for the inner one of its pair, which has skid marks of its own
+#define INNER_WHEEL_INDEX 8
+
 class CVehicle : public CPhysical
 {
 public:
-    static float ms_fRailTrackResistanceDefault;
+    static constexpr float ms_fRailTrackResistanceDefault = 0.003f;
     CVehicle* GetVehicleTowedByThisOne()
     {
         return m_pVehicleBeingTowed;
     }
     static bool ms_forceVehicleLightsOff;
     static float ms_fRailTrackResistance;
-    static float m_fAirResistanceMult;
+    static constexpr float m_fAirResistanceMult = 2.5f;
     static bool m_bEnableMouseSteering;
-    static float WHEELSPIN_TARGET_RATE;
-    static float WHEELSPIN_INAIR_TARGET_RATE;
-    static float WHEELSPIN_RISE_RATE;
-    static float WHEELSPIN_FALL_RATE;
+    static constexpr float WHEELSPIN_TARGET_RATE = 1.0f;
+    static constexpr float WHEELSPIN_INAIR_TARGET_RATE = 10.0f;
+    static constexpr float WHEELSPIN_RISE_RATE = 0.95f;
+    static constexpr float WHEELSPIN_FALL_RATE = 0.7f;
     static bool m_bEnableMouseFlying;
     static int m_nLastControlInput;
     static CColModel m_aSpecialColModel[NUM_SPECIAL_COL_MODELS];
     static tHydraulicData m_aSpecialHydraulicData[NUM_SPECIAL_COL_MODELS];
     static CVehicle* m_aSpecialColVehicle[NUM_SPECIAL_COL_MODELS];
     static void Shutdown();
-    CAEVehicleAudioEntity m_VehicleAudioEntity; // 0x138
-    tHandlingData* pHandling;                   // 0x384
-    tFlyingHandlingData* pFlyingHandling;       // 0x388
-    uint32 hFlagsLocal;                         // 0x38c
-    CDriverlessControl DriverlessControl;       // 0x390
+    CAEVehicleAudioEntity m_VehicleAudioEntity;
+    tHandlingData* pHandling;
+    tFlyingHandlingData* pFlyingHandling;
+    uint32 hFlagsLocal;
+    CDriverlessControl DriverlessControl;
     struct CVehicleFlags
     {
         uint8 bIsLawEnforcer : 1;
@@ -263,92 +262,98 @@ public:
         uint8 bHasBeenResprayed : 1;
         uint8 bUseCarCheats : 1;
         uint8 bDontSetColourWhenRemapping : 1;
-        uint8 bUnknown59 : 1; // CReplay::RestoreStuffFromMem deletes a vehicle that has it
     };
-    CVehicleFlags m_nVehicleFlags;          // 0x428: 60 bits, bEngineBroken being bit 1 of 0x42d (CRemote)
-    uint8 m_colour1;                        // 0x430
-    uint8 m_colour2;                        // 0x431
-    uint8 m_colour3;                        // 0x432
-    uint8 m_colour4;                        // 0x433
-    int8 m_comp1;                           // 0x434
-    int8 m_comp2;                           // 0x435
-    int16 m_upgrades[NUM_VEHICLE_UPGRADES]; // 0x436
-    float m_wheelScale;                     // 0x454
-    uint16 CarAlarmState;                   // 0x458
-    uint16 ForcedRandomSeed;                // 0x45a
-    CPed* pDriver;                          // 0x45c
-    CPed* pPassengers[MAX_PASSENGERS];      // 0x460
-    uint8 m_nNumPassengers;                 // 0x480
-    uint8 m_nGettingInFlags;                // 0x481
-    uint8 m_nGettingOutFlags;               // 0x482
-    uint8 m_nMaxPassengers;                 // 0x483
-    int8 m_nNitroBoosts;                    // 0x484
-    int8 m_nSpecialColModel;                // 0x485
-    class CFire* m_pFire;                   // 0x488
-    float m_fSteerAngle;                    // 0x48c
-    float m_f2ndSteerAngle;                 // 0x490
-    float m_fGasPedal;                      // 0x494
-    float m_fBrakePedal;                    // 0x498
+    CVehicleFlags m_nVehicleFlags;
+    uint8 m_colour1;
+    uint8 m_colour2;
+    uint8 m_colour3;
+    uint8 m_colour4;
+    int8 m_comp1;
+    int8 m_comp2;
+    int16 m_upgrades[NUM_VEHICLE_UPGRADES];
+    float m_wheelScale;
+    uint16 CarAlarmState;
+    uint16 ForcedRandomSeed;
+    CPed* pDriver;
+    CPed* pPassengers[MAX_PASSENGERS];
+    uint8 m_nNumPassengers;
+    uint8 m_nGettingInFlags;
+    uint8 m_nGettingOutFlags;
+    uint8 m_nMaxPassengers;
+    int8 m_nNitroBoosts;
+    int8 m_nSpecialColModel;
+    class CFire* m_pFire;
+    float m_fSteerAngle;
+    float m_f2ndSteerAngle;
+    float m_fGasPedal;
+    float m_fBrakePedal;
+
 protected:
-    uint8 VehicleCreatedBy; // 0x49c
+    uint8 VehicleCreatedBy;
+
 public:
-    uint8 BombOnBoard : 3; // 0x4a0
+    uint8 BombOnBoard : 3;
     uint8 OverrideLights : 2;
     uint8 WinchType : 2;
-    uint8 m_GunsCycleIndex : 2; // 0x4a1
+    uint8 m_GunsCycleIndex : 2;
     uint8 m_OrdnanceCycleIndex : 2;
-    uint8 AmmoInClip;                     // 0x4a2
-    uint8 PacMansCollected;               // 0x4a3
-    uint8 PedsPositionForRoadBlock;       // 0x4a4
-    uint8 NumPedsForRoadBlock;            // 0x4a5
-    float nBodyDirtLevel;                 // 0x4a8
-    uint8 m_nCurrentGear;                 // 0x4ac
-    float m_fGearChangeCount;             // 0x4b0
-    float m_fWheelSpinForAudio;           // 0x4b4
-    float m_nHealth;                      // 0x4b8
-    CVehicle* m_pTowingVehicle;           // 0x4bc
-    CVehicle* m_pVehicleBeingTowed;       // 0x4c0
-    CEntity* pBombOwner;                  // 0x4c4
-    uint32 TimeOfLastShotFired;           // 0x4cc
-    uint16 GetOutOfCarTimer;              // 0x4d4
-    uint16 DelayedExplosion;              // 0x4d6
-    CEntity* pDelayedExplosionInflictor;  // 0x4d8
-    float LastFrontHeight;                // 0x4dc
-    float LastRearHeight;                 // 0x4e0
-    uint8 NumOilSpillsToDo;               // 0x4e4
-    float OilSpillLastX;                  // 0x4e8
-    float OilSpillLastY;                  // 0x4ec
-    eCarLockState m_eDoorLockState;       // 0x4f0
-    uint32 m_LastTimePrimaryFired;        // 0x4f4
-    uint32 m_LastTimeSecondaryFired;      // 0x4f8
-    int8 LastDamagedWeaponType;           // 0x500
-    CEntity* pLastDamageEntity;           // 0x504
-    uint8 m_nRainHitCount;                // 0x508
-    uint8 m_SelectedWeapon;               // 0x509
-    uint32 m_cHorn;                       // 0x50c
-    uint8 ComedyControlsState;            // 0x512
-    CStoredCollPoly StoredCollPolys[2];   // 0x514
-    uint8 m_storedCollisionLighting[4];   // 0x56c
-    class FxSystem_c* m_fxSysEngOverheat; // 0x570
-    class FxSystem_c* m_fxSysEngFire;     // 0x574
-    class FxSystem_c* m_fxSysHeliDust;    // 0x578
-    uint8 m_bLightOnFR : 1;               // 0x57c
+    uint8 AmmoInClip;
+    uint8 PacMansCollected;
+    uint8 PedsPositionForRoadBlock;
+    uint8 NumPedsForRoadBlock;
+    float nBodyDirtLevel;
+    uint8 m_nCurrentGear;
+    float m_fGearChangeCount;
+    float m_fWheelSpinForAudio;
+    float m_nHealth;
+    CVehicle* m_pTowingVehicle;
+    CVehicle* m_pVehicleBeingTowed;
+    CEntity* pBombOwner;
+    uint32 TimeOfLastShotFired;
+    uint16 GetOutOfCarTimer;
+    uint16 DelayedExplosion;
+    CEntity* pDelayedExplosionInflictor;
+    float LastFrontHeight;
+    float LastRearHeight;
+    uint8 NumOilSpillsToDo;
+    float OilSpillLastX;
+    float OilSpillLastY;
+    eCarLockState m_eDoorLockState;
+    uint32 m_LastTimePrimaryFired;
+    uint32 m_LastTimeSecondaryFired;
+    int8 LastDamagedWeaponType;
+    CEntity* pLastDamageEntity;
+    uint8 m_nRainHitCount;
+    uint8 m_SelectedWeapon;
+    uint32 m_cHorn;
+    uint32 m_nHornDownTime;
+    uint32 m_nHornFrame;            // the last one ProcessSirenAndHorn ran in
+    bool m_bHornWasDown;
+    uint8 ComedyControlsState;
+    CStoredCollPoly StoredCollPolys[2];
+    uint8 m_storedCollisionLighting[4];
+    class FxSystem_c* m_fxSysEngOverheat;
+    class FxSystem_c* m_fxSysEngFire;
+    class FxSystem_c* m_fxSysHeliDust;
+    uint8 m_bLightOnFR : 1;
     uint8 m_bLightOnFL : 1;
     uint8 m_bLightOnRR : 1;
     uint8 m_bLightOnRL : 1;
-    uint8 m_nPlateDesign; // 0x57d, its own plate's design
+    uint8 m_nPlateDesign;            // its own plate's design
 
 protected:
-    friend class CNetVehiclePool;     // sa-mp SetVehicleNumberPlate swaps the plate texture
-    rw::Texture* pCustomPlateTexture; // 0x580
-    float fSteer;                     // 0x584
+    friend class CNetVehiclePool;            // sa-mp SetVehicleNumberPlate swaps the plate texture
+    rw::Texture* pCustomPlateTexture;
+    float fSteer;
+
 public:
-    int32 m_baseVehicleType;  // 0x588
-    int32 m_vehicleType;      // 0x58c
-    int16 m_remapTxdIndex;    // 0x590
-    int16 m_newRemapTxdIndex; // 0x592
+    int32 m_baseVehicleType;
+    int32 m_vehicleType;
+    int16 m_remapTxdIndex;
+    int16 m_newRemapTxdIndex;
+
 protected:
-    rw::Texture* m_pRemapTexture; // 0x594
+    rw::Texture* m_pRemapTexture;
 
 public:
     // the paint job it's drawn with, NULL for none
@@ -368,7 +373,7 @@ public:
     virtual bool SetupLighting();
     virtual void RemoveLighting(bool reset);
     virtual void ProcessControlCollisionCheck(bool bDoMovement) {}
-    virtual void ProcessControlInputs(uint8 CtrlNum) {}
+    virtual void ProcessControlInputs(CPad* pPad) {}
     virtual void GetComponentWorldPosition(int32 component, CVector& posn) {}
     virtual bool IsComponentPresent(int32 component) const
     {
@@ -471,6 +476,7 @@ public:
     }
     virtual float FindWheelWidth(bool bRear);
     void SetupRender();
+    void UpdateRemapTexture();            // its paint job's texture, once it's loaded
     void ResetAfterRender();
     bool CanBeDeleted() const;
     void SetRemapTexDictionary(int32 index);
@@ -553,6 +559,8 @@ public:
     bool AddPassenger(CPed* pPed, uint8 nSeat);
     void RemovePassenger(CPed* pPed);
     void SetDriver(CPed* pPed);
+    bool HasRemoteDriver() const;
+    CPad* GetDriverPad();
     void RemoveDriver(bool bDontTurnOffEngine);
     void DoBoatSplashes(float fForceMag);
     void PreRenderDriverAndPassengers();
@@ -569,8 +577,6 @@ public:
     uint32 GetPlaneOrdnanceRateOfFire(eOrdnanceType iType);
     CVector GetPlaneOrdnancePosition(eOrdnanceType iType);
     bool CustomCarPlate_TextureCreate(class CVehicleModelInfo* pModelInfo);
-    void CustomCarPlate_BeforeRenderingStart(class CVehicleModelInfo* pModelInfo);
-    void CustomCarPlate_AfterRenderingStop(class CVehicleModelInfo* pModelInfo);
     bool IsPassenger(const CPed* pPed) const;
     bool CanPedLeanOut(CPed* pPed) const;
     bool IsPassenger(int iModelIndex) const;
@@ -583,9 +589,9 @@ public:
     float ProcessWheelRotation(tWheelState WheelState, const CVector& vecForward, const CVector& WheelSpeed, float fRadius);
     void AddDamagedVehicleParticles();
     void AddWaterSplashParticles();
-    // ray traced lights: its burning engine's light, while m_fxSysEngFire burns
-    void AddRtEngineFireLight();
+    void AddRtEngineFireLight();            // ray traced lights: its burning engine's light, while m_fxSysEngFire burns
     void AddExhaustParticles();
+    // nWheelIndex: a wheel's, plus INNER_WHEEL_INDEX for the inner one of double rear wheels
     uint32 AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelStatus, float fSusRatio, float fSpeed, CColPoint* pColPoint, CVector* pVecPos, float fOutsideVec,
                                    int32 nWheelIndex, uint32 nSkidmarkType, bool* pBloody, uint32 nOptionFlags);
     void DoVehicleLights(CMatrix& matVehicle, uint32 nLightFlags);
@@ -712,29 +718,31 @@ public:
     void ApplyBoatWaterResistance(struct tBoatHandlingData* pBoatHandling, float fVolumeUnderWater);
     bool AddWheelDirtAndWater(CColPoint& WheelColPoint, bool bProduceWheelDrops, bool bWheelsSpinning, bool bWheelInWater);
     bool BladeColSectorList(class CPtrList& list, CColModel& TestColModel, CMatrix& mat, int16 nAxis, float fImpactMult);
-    // resting on something that moves it, and waking what sleeps on an object the server moves or deletes
-    bool IsOnMovingPhysical();
+    // what the wheels rest on: it moves, it's a car about to sleep, or it's still and the car on it may sleep.
+    // and waking what sleeps on what's moved or deleted
+    enum eGroundMotion
+    {
+        GROUND_STILL,
+        GROUND_SETTLING,
+        GROUND_MOVING
+    };
+    eGroundMotion GetGroundMotion();
     static void WakeOnObject(CEntity* pObject);
 
-    // sa-mp's CVehicle wrappers (VehicleScript.cpp)
     static CVehicle* GetNewVehicleDependingOnCarModel(int32 CarModel, uint8 CreatedBy);
     static CVehicle* CreateCarForScript(int32 ModelIndex, CVector vecPosition, bool bAddToMissionCleanup);
     void SetCoordsOfScriptCar(float NewX, float NewY, float NewZ, bool bClearCarOrientation, bool bAddOffset);
     static CVehicle* CreateScriptVehicle(int iModel, const CVector& vecPos, float fRotation);
     static CVehicle* CreateScriptTrain(int iModel, const CVector& vecPos, float fRotation, CVehicle* pLastTrain);
     static void DestroyScriptVehicle(CVehicle* pVehicle);
-    // sa-mp's damage status bits (panels, doors, lights, tyres)
-    void ApplyDamageStatus(uint32 dwPanels, uint32 dwDoors, uint8 byteLights, uint8 byteTires);
+    void ApplyDamageStatus(uint32 dwPanels, uint32 dwDoors, uint8 byteLights, uint8 byteTires);            // sa-mp's damage status bits (panels, doors, lights, tyres)
     void ApplyTireStatus(uint8 byteTires);
     void SetDoorsLocked(bool bLocked);
     void SetNumberPlateText(const char* szPlate);
-    // SetVehicleParamsEx parts
     void SetAlarmParams(uint8 alarm, uint8 siren);
     void SetDoorParams(const uint8 params[16]);
-    // a driver or any passenger
-    bool IsOccupied();
+    bool IsOccupied();            // a driver or any passenger
 };
 
-// Vehicle.cpp's
 bool IsVehiclePointerValid(CVehicle* pVeh);
 void DestroyVehicleAndDriverAndPassengers(CVehicle* pVehicle);

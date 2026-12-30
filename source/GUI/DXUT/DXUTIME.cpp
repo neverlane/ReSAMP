@@ -11,10 +11,42 @@
 
 #if defined(PLATFORM_WINDOWS)
 
+#if __has_include(<immdev.h>)
 #include <immdev.h>
+#else
+// mingw-w64 has no immdev.h: imm.h and the input context the ime reading code locks
+#include <imm.h>
+typedef struct tagINPUTCONTEXT
+{
+    HWND hWnd;
+    BOOL fOpen;
+    POINT ptStatusWndPos;
+    POINT ptSoftKbdPos;
+    DWORD fdwConversion;
+    DWORD fdwSentence;
+    union
+    {
+        LOGFONTA A;
+        LOGFONTW W;
+    } lfFont;
+    COMPOSITIONFORM cfCompForm;
+    CANDIDATEFORM cfCandForm[4];
+    HIMCC hCompStr;
+    HIMCC hCandInfo;
+    HIMCC hGuideLine;
+    HIMCC hPrivate;
+    DWORD dwNumMsgBuf;
+    HIMCC hMsgBuf;
+    DWORD fdwInit;
+    DWORD dwReserve[3];
+} INPUTCONTEXT, *LPINPUTCONTEXT;
+extern "C" LPINPUTCONTEXT WINAPI ImmLockIMC(HIMC);
+extern "C" BOOL WINAPI ImmUnlockIMC(HIMC);
+extern "C" LPVOID WINAPI ImmLockIMCC(HIMCC);
+extern "C" BOOL WINAPI ImmUnlockIMCC(HIMCC);
+#endif
 #include <strsafe.h>
 
-#include <assert.h>
 #include <stdlib.h>
 #include <wctype.h>
 
@@ -24,16 +56,15 @@
 #pragma comment(lib, "imm32.lib")
 #pragma comment(lib, "version.lib")
 
-// ime constants
-#define CHT_IMEFILENAME1 "TINTLGNT.IME" // new phonetic
-#define CHT_IMEFILENAME2 "CINTLGNT.IME" // new chang jie
-#define CHT_IMEFILENAME3 "MSTCIPHA.IME" // phonetic 5.1
-#define CHS_IMEFILENAME1 "PINTLGNT.IME" // mspy1.5/2/3
-#define CHS_IMEFILENAME2 "MSSCIPYA.IME" // mspy3 for officexp
+#define CHT_IMEFILENAME1 "TINTLGNT.IME"            // new phonetic
+#define CHT_IMEFILENAME2 "CINTLGNT.IME"            // new chang jie
+#define CHT_IMEFILENAME3 "MSTCIPHA.IME"            // phonetic 5.1
+#define CHS_IMEFILENAME1 "PINTLGNT.IME"            // mspy1.5/2/3
+#define CHS_IMEFILENAME2 "MSSCIPYA.IME"            // mspy3 for officexp
 
-#define _CHT_HKL ((HKL)(INT_PTR)0xE0080404)  // new phonetic
-#define _CHT_HKL2 ((HKL)(INT_PTR)0xE0090404) // new chang jie
-#define _CHS_HKL ((HKL)(INT_PTR)0xE00E0804)  // mspy
+#define _CHT_HKL ((HKL)(INT_PTR)0xE0080404)             // new phonetic
+#define _CHT_HKL2 ((HKL)(INT_PTR)0xE0090404)            // new chang jie
+#define _CHS_HKL ((HKL)(INT_PTR)0xE00E0804)             // mspy
 #define MAKEIMEVERSION(major, minor) ((uint32)(((uint8)(major) << 24) | ((uint8)(minor) << 16)))
 
 #define IMEID_CHT_VER42 (LANG_CHT | MAKEIMEVERSION(4, 2))
@@ -47,7 +78,6 @@
 #define IMEID_CHS_VER42 (LANG_CHS | MAKEIMEVERSION(4, 2))
 #define IMEID_CHS_VER53 (LANG_CHS | MAKEIMEVERSION(5, 3))
 
-// locale invariant id, missing before winxp
 #define LCID_INVARIANT MAKELCID(MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), SORT_DEFAULT)
 
 // traditional chinese ime reading string api, loaded from the current ime module
@@ -141,7 +171,6 @@ void CDXUTIMEEditBox::UpdateRects()
         CDXUTEditBox::UpdateRects();
         return;
     }
-    // make room for the indicator button
     int nWidth = m_width;
     m_width -= m_nIndicatorWidth + m_nBorder * 2;
     CDXUTEditBox::UpdateRects();
@@ -192,7 +221,6 @@ uint32 CDXUTIMEEditBox::GetImeId(UINT uIndex)
         return dwID[uIndex];
     }
 
-    // ime without the reading string api
     if (!_GetReadingString)
     {
         if ((CompareStringA(LCID_INVARIANT, NORM_IGNORECASE, szTmp, -1, CHT_IMEFILENAME1, -1) != CSTR_EQUAL) &&
@@ -274,7 +302,6 @@ void CDXUTIMEEditBox::CheckInputLocale()
             s_wszCurrIndicator = s_aszIndicator[INDICATOR_NON_IME];
     }
 
-    // non ime: the language abbreviation
     if (s_wszCurrIndicator == s_aszIndicator[INDICATOR_NON_IME])
     {
         WCHAR wszLang[5];
@@ -314,7 +341,6 @@ void CDXUTIMEEditBox::EnableImeSystem(bool bEnable)
     s_bEnableImeSystem = bEnable;
 }
 
-// called whenever the input locale changes
 void CDXUTIMEEditBox::SetupImeApi()
 {
     char szImeFile[MAX_PATH + 1];
@@ -341,9 +367,8 @@ void CDXUTIMEEditBox::TruncateCompString(bool bUseBackSpace, int iNewStrLen)
 
     HWND window = DXUTGetHWND();
     int cc = lstrlenW(s_CompString.GetBuffer());
-    assert(iNewStrLen == 0 || iNewStrLen >= cc);
+    ASSERT(iNewStrLen == 0 || iNewStrLen >= cc);
 
-    // caret to the end of the composition string
     for (int i = 0; i < cc - s_nCompCaret; ++i)
         SendMessageA(window, WM_KEYDOWN, VK_RIGHT, 0);
     SendMessageA(window, WM_KEYUP, VK_RIGHT, 0);
@@ -351,7 +376,6 @@ void CDXUTIMEEditBox::TruncateCompString(bool bUseBackSpace, int iNewStrLen)
     if (bUseBackSpace || m_bInsertMode)
         iNewStrLen = 0;
 
-    // overwrite mode with a shorter new string: delete down to its length
     if (iNewStrLen < cc)
     {
         for (int i = 0; i < cc - iNewStrLen; ++i)
@@ -364,7 +388,6 @@ void CDXUTIMEEditBox::TruncateCompString(bool bUseBackSpace, int iNewStrLen)
     else
         iNewStrLen = cc;
 
-    // caret back to the beginning
     for (int i = 0; i < iNewStrLen; ++i)
         SendMessageA(window, WM_KEYDOWN, VK_LEFT, 0);
     SendMessageA(window, WM_KEYUP, VK_LEFT, 0);
@@ -480,7 +503,6 @@ void CDXUTIMEEditBox::GetPrivateReadingString()
     }
     else
     {
-        // old imes: dig the string out of the private context
         lpIC = ImmLockIMC(hImc);
 
         LPBYTE p = 0;
@@ -555,7 +577,6 @@ void CDXUTIMEEditBox::GetPrivateReadingString()
         }
     }
 
-    // the reading string goes into the candidate list first
     s_CandList.awszCandidate[0][0] = 0;
     s_CandList.awszCandidate[1][0] = 0;
     s_CandList.awszCandidate[2][0] = 0;
@@ -667,7 +688,6 @@ bool CDXUTIMEEditBox::StaticMsgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
         case WM_ACTIVATEAPP:
             if (wParam)
             {
-                // list of installed keyboard layouts
                 UINT cKL = GetKeyboardLayoutList(0, nullptr);
                 s_Locale.RemoveAll();
                 HKL* phKL = new HKL[cKL];
@@ -767,7 +787,6 @@ bool CDXUTIMEEditBox::StaticMsgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
         // kept from the default ime handler while the game runs fullscreen
         case WM_IME_STARTCOMPOSITION:
             ResetCompositionString();
-            // the comp string has its own caret
             s_bHideCaret = true;
             return true;
 
@@ -790,7 +809,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
         {
             DXUTFontNode* pFont = m_pDialog->GetFont(m_Elements.GetAt(9)->iFont);
 
-            // click on the composition string
             int nCompStrWidth;
             s_CompString.CPtoX(s_CompString.GetTextSize(), false, &nCompStrWidth);
 
@@ -805,7 +823,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
                 else
                     nCharHit = nCharBodyHit;
 
-                // move the comp caret with keypresses, close the candidate window first
                 HIMC hImc = ImmGetContext(DXUTGetHWND());
                 if (!hImc)
                     return true;
@@ -816,7 +833,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
                 switch (GetPrimaryLanguage())
                 {
                     case LANG_JAPANESE:
-                        // converted: move by clause
                         if (s_nFirstTargetConv != -1)
                         {
                             int nClauseClicked = 0;
@@ -850,7 +866,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
                 return true;
             }
 
-            // click on the candidate window
             if (s_CandList.bShowWindow && PtInRect(&s_CandList.rcCandidate, pt))
             {
                 if (s_bVerticalCand)
@@ -868,7 +883,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
 
                             case LANG_JAPANESE:
                             {
-                                // move the selection, then right + left closes the window without ending composition
                                 uint8 nVirtKey;
                                 if (nRow > (int)s_CandList.dwSelection)
                                     nVirtKey = VK_DOWN;
@@ -887,7 +901,6 @@ bool CDXUTIMEEditBox::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPa
                 }
                 else
                 {
-                    // horizontal window: find the entry the character belongs to
                     int nCharHit;
                     int nTrail;
                     s_CandList.HoriCand.XtoCP(pt.x - s_CandList.rcCandidate.left, &nCharHit, &nTrail);
@@ -1028,7 +1041,6 @@ bool CDXUTIMEEditBox::MsgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
                     if (s_bInsertOnType)
                     {
-                        // send it to the edit box, then put the caret back
                         SendCompString();
                         int nCount = lstrlenW(s_CompString.GetBuffer() + s_nCompCaret);
                         for (int i = 0; i < nCount; ++i)
@@ -1317,7 +1329,6 @@ void CDXUTIMEEditBox::RenderCandidateReadingWindow(float fElapsedTime, bool bRea
         rc.right = m_pDialog->GetWidth();
     }
 
-    // kept for mouse hit tests
     if (!bReading)
         s_CandList.rcCandidate = rc;
 
@@ -1348,7 +1359,6 @@ void CDXUTIMEEditBox::RenderCandidateReadingWindow(float fElapsedTime, bool bRea
         else
             m_pDialog->DrawTextW(s_CandList.HoriCand.GetBuffer(), m_Elements.GetAt(1), &rc);
 
-        // the selected entry on top
         if (!bReading)
         {
             int nXLeft, nXRight;
@@ -1381,7 +1391,6 @@ void CDXUTIMEEditBox::RenderComposition(float fElapsedTime)
 
     RECT rcFirst = rc;
 
-    // used by RenderCandidateReadingWindow
     s_ptCompString.x = rc.left;
     s_ptCompString.y = rc.top;
 
@@ -1391,7 +1400,6 @@ void CDXUTIMEEditBox::RenderComposition(float fElapsedTime)
     int nCharLeft = s_CompString.GetTextSize();
     for (;;)
     {
-        // last character that fits the line
         int nLastInLine;
         int bTrail;
         s_CompString.XtoCP(m_rcText.right - rc.left, &nLastInLine, &bTrail);
@@ -1424,7 +1432,6 @@ void CDXUTIMEEditBox::RenderComposition(float fElapsedTime)
 
     rc = rcFirst;
 
-    // highlight target converted / not converted characters
     int nCharFirst = 0;
     nXFirst = 0;
     s_nFirstTargetConv = -1;
@@ -1438,7 +1445,6 @@ void CDXUTIMEEditBox::RenderComposition(float fElapsedTime)
         s_CompString.CPtoX(int(pcComp - s_CompString.GetBuffer()), false, &nXLeft);
         s_CompString.CPtoX(int(pcComp - s_CompString.GetBuffer()), true, &nXRight);
 
-        // wrap to the next line
         if (nXRight - nXFirst > m_rcText.right - rc.left)
         {
             OffsetRect(&rc, m_rcText.left - rc.left, rc.bottom - rc.top);
@@ -1476,10 +1482,8 @@ void CDXUTIMEEditBox::RenderComposition(float fElapsedTime)
             s_nFirstTargetConv = int(pAttr - s_abCompStringAttr);
     }
 
-    // composition caret
     if (m_bCaretOn)
     {
-        // at the very end the loop above did not place it
         if (s_nCompCaret == s_CompString.GetTextSize())
         {
             s_CompString.CPtoX(s_nCompCaret, false, &nX);
@@ -1502,7 +1506,6 @@ void CDXUTIMEEditBox::RenderIndicator(float fElapsedTime)
     InflateRect(&rc, -m_nSpacing, -m_nSpacing);
     pElement->FontColor.Current = s_ImeState == IMEUI_STATE_ON && s_bEnableImeSystem ? m_IndicatorImeColor : m_IndicatorEngColor;
     RECT rcCalc = {0, 0, 0, 0};
-    // ime system off: english indicator
     WCHAR* pwszIndicator = s_bEnableImeSystem ? s_wszCurrIndicator : s_aszIndicator[0];
 
     m_pDialog->CalcTextRect(pwszIndicator, pElement, &rcCalc);
@@ -1514,7 +1517,6 @@ void CDXUTIMEEditBox::Render(float fElapsedTime)
     if (m_bVisible == false)
         return;
 
-    // indicator width once, then the rects follow it
     if (!m_nIndicatorWidth)
     {
         for (int i = 0; i < 5; ++i)
@@ -1540,7 +1542,6 @@ void CDXUTIMEEditBox::Render(float fElapsedTime)
     {
         RenderIndicator(fElapsedTime);
 
-        // also updates s_ptCompString for the candidate window
         RenderComposition(fElapsedTime);
 
         if (s_bShowReadingWindow)
@@ -1605,8 +1606,6 @@ void CDXUTIMEEditBox::ResetDefaultContext(HWND window)
     ImmReleaseContext(window, s_hImcDef);
 }
 
-// samp input helpers
-
 void InputResetIme()
 {
     CDXUTIMEEditBox::ResetDefaultContext(DXUTGetHWND());
@@ -1649,7 +1648,6 @@ uint32 CDXUTIMEEditBox::GetImeId(UINT)
 void CDXUTIMEEditBox::EnableImeSystem(bool bEnable)
 {
     s_bEnableImeSystem = bEnable;
-    // the box draws the composition and candidates instead of the system
     if (bEnable)
         SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates");
     else
@@ -1762,7 +1760,6 @@ void CDXUTIMEEditBox::OnFocusOut()
     CDXUTEditBox::OnFocusOut();
     if (!s_bEnableImeSystem)
         return;
-    // the comp string is dropped like richedit does
     SDL_ClearComposition(gWindow);
     ResetCompositionString();
     SetCandidates(nullptr, 0, -1, false);
@@ -1784,7 +1781,6 @@ void CDXUTIMEEditBox::SetComposition(const char* text, int start, int length)
     if (length > 0)
         for (int i = s_nCompCaret; i < s_nCompCaret + length && i < size; i++)
             s_abCompStringAttr[i] = ATTR_TARGET_CONVERTED;
-    // the comp string has its own caret
     s_bHideCaret = size > 0;
     s_ImeState = size > 0 || s_CandList.bShowWindow ? IMEUI_STATE_ON : IMEUI_STATE_OFF;
 }
@@ -1810,7 +1806,6 @@ void CDXUTIMEEditBox::SetCandidates(const char* const* candidates, int count, in
     s_CandList.dwSelection = selected >= 0 ? (uint32)(selected - pageTop) : (uint32)-1;
     s_CandList.dwCount = (uint32)(count - pageTop < MAX_CANDLIST ? count - pageTop : MAX_CANDLIST);
 
-    // vertical: index space string, horizontal: index string space
     for (uint32 j = 0; j < s_CandList.dwCount; j++)
     {
         WCHAR wszCand[240];
@@ -1855,8 +1850,6 @@ void CDXUTIMEEditBox::SetCandidates(const char* const* candidates, int count, in
     s_CandList.bShowWindow = true;
     s_ImeState = IMEUI_STATE_ON;
 }
-
-// samp input helpers
 
 // there is no imm context to reset
 void InputResetIme() {}

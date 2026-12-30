@@ -31,21 +31,16 @@ static const float RT_WET_GLOSS = 0.6f;
 static const float RT_WET_F0 = 0.02f;
 
 // the body dirt of the vehicle being drawn, 0 for the rest the pipeline draws
-static uint32 s_nDirtLevel;
+static thread_local uint32 s_nDirtLevel;
 static bool (*s_pHasNoExtraPasses)(rw::Atomic*);
 
-// a material's slot in the specular map plugin
 #define SPECMAPPIPEDATAPTRPTR(_material) ((CustomSpecMapPipeMaterialData**)((uint8*)(_material) + CCustomCarEnvMapPipeline::ms_specularMapPluginOffset))
-// the specular map plugin's data itself
 #define SPECMAPPIPEDATAPTR(_material) (*SPECMAPPIPEDATAPTRPTR(_material))
 
 int32 CCustomCarEnvMapPipeline::ms_envMapPluginOffset = -1;
 int32 CCustomCarEnvMapPipeline::ms_envMapAtmPluginOffset = -1;
 int32 CCustomCarEnvMapPipeline::ms_specularMapPluginOffset = -1;
-float CCustomCarEnvMapPipeline::m_EnvMapLightingMult = 1.0f;
-CustomSpecMapPipeMaterialDataPool* CCustomCarEnvMapPipeline::m_gSpecMapPipeMatDataPool;
-CustomEnvMapPipeAtomicDataPool* CCustomCarEnvMapPipeline::m_gEnvMapPipeAtmDataPool;
-CustomEnvMapPipeMaterialDataPool* CCustomCarEnvMapPipeline::m_gEnvMapPipeMatDataPool;
+thread_local float CCustomCarEnvMapPipeline::m_EnvMapLightingMult = 1.0f;
 rwpipe::ObjPipeline* CCustomCarEnvMapPipeline::ObjPipeline;
 CustomEnvMapPipeMaterialData CCustomCarEnvMapPipeline::fakeEnvMapPipeMatData;
 
@@ -100,29 +95,15 @@ rw::Atomic* CCustomCarEnvMapPipeline::CustomPipeAtomicSetup(rw::Atomic* pAtomic)
 }
 
 // as rw's _rpMatFXSyncEnvMap1Data
-static rw::bool32 D3D9GetTransScaleVector(CustomEnvMapPipeMaterialData* pEnvMatData, rw::Atomic* pAtomic, rw::V2d* outVec)
+static void D3D9GetTransScaleVector(CustomEnvMapPipeMaterialData* pEnvMatData, float x, float y, rw::V2d* outVec)
 {
-    float fTransSclX = pEnvMatData->GetfEnvTransSclX();
-    float fTransSclY = pEnvMatData->GetfEnvTransSclY();
-    const float WIDTH_OF_SECTOR = fTransSclX * 50.0f;
-    const float DEPTH_OF_SECTOR = fTransSclY * 50.0f;
-
-    rw::Clump* currentClump = pAtomic->clump;
-    const rw::Matrix* atomicLtm;
-
-    if (currentClump)
-        atomicLtm = currentClump->getFrame()->getLTM();
-    else
-        atomicLtm = pAtomic->getFrame()->getLTM();
-
-    rw::V3d MapPos = atomicLtm->pos;
+    const float WIDTH_OF_SECTOR = pEnvMatData->GetfEnvTransSclX() * 50.0f;
+    const float DEPTH_OF_SECTOR = pEnvMatData->GetfEnvTransSclY() * 50.0f;
 
     float fInvWidth = 1.0f / WIDTH_OF_SECTOR;
-    outVec->x = -((MapPos.x - WIDTH_OF_SECTOR * (int)(MapPos.x * fInvWidth)) * fInvWidth);
+    outVec->x = -((x - WIDTH_OF_SECTOR * (int)(x * fInvWidth)) * fInvWidth);
     float fInvDepth = 1.0f / DEPTH_OF_SECTOR;
-    outVec->y = -((MapPos.y - DEPTH_OF_SECTOR * (int)(MapPos.y * fInvDepth)) * fInvDepth);
-
-    return TRUE;
+    outVec->y = -((y - DEPTH_OF_SECTOR * (int)(y * fInvDepth)) * fInvDepth);
 }
 
 // slides the second environment map pass's map along as the vehicle moves
@@ -145,9 +126,10 @@ static bool CalculateEnvMapTransScale(rw::Atomic* pAtomic, CustomEnvMapPipeMater
     // the game's frame counter stands in for rw's render frame
     uint16 nFrame = (uint16)CTimer::m_FrameCounter;
 
-    if (pEnvMatData->nCurrentRenderFrame != nFrame)
+    // the frame is the atomic's own: the material is shared by the model's vehicles, which several threads draw
+    if (pAtomicData->nCurrentRenderFrame != nFrame)
     {
-        pEnvMatData->nCurrentRenderFrame = nFrame;
+        pAtomicData->nCurrentRenderFrame = nFrame;
 
         int32 nSectorY = (1.0f / DEPTH_OF_SECTOR) * MapPos.y;
         int32 nSectorX = (1.0f / WIDTH_OF_SECTOR) * MapPos.x;
@@ -218,21 +200,57 @@ static bool CalculateEnvMapTransScale(rw::Atomic* pAtomic, CustomEnvMapPipeMater
     return true;
 }
 
-// the passes of a mesh: an env map on the camera space normal (1) or on the second uv set (2), and the specular light
-void CCustomCarEnvMapPipeline::SetDirtLevel(uint32 dirtLevel)
+// what a vehicle's item keeps in its app data
+enum
 {
-    s_nDirtLevel = dirtLevel;
+    CAR_ITEM_LIGHTING_MULT,
+    CAR_ITEM_DIRT_LEVEL,
+    CAR_ITEM_POS_X,            // the clump's
+    CAR_ITEM_POS_Y,
+    CAR_ITEM_ENVMAP2_OFFSET_X,
+    CAR_ITEM_ENVMAP2_OFFSET_Y,
+};
+
+static void CarPipeTake(rw::Atomic* pAtomic, rwpipe::DrawItem* pItem)
+{
+    CustomPipeTake(pAtomic, pItem);
+    const rw::V3d& pos = (pAtomic->clump ? pAtomic->clump->getFrame() : pAtomic->getFrame())->getLTM()->pos;
+    pItem->appData[CAR_ITEM_LIGHTING_MULT] = CCustomCarEnvMapPipeline::GetEnvMapLightingMult();
+    pItem->appData[CAR_ITEM_DIRT_LEVEL] = s_nDirtLevel;
+    pItem->appData[CAR_ITEM_POS_X] = pos.x;
+    pItem->appData[CAR_ITEM_POS_Y] = pos.y;
+    if (s_pHasNoExtraPasses(pAtomic))
+    {
+        pItem->appFlags |= PIPE_ITEM_NO_EXTRA_PASSES;
+        return;
+    }
+    if (!(pItem->geometry->flags & rw::Geometry::TEXTURED2))
+        return;
+    // the atomic's, by its first material that has the second env map
+    const rwpipe::InstanceDataHeader* pHeader = pItem->header;
+    for (uint32 i = 0; i < pHeader->numMeshes; i++)
+    {
+        if (!(*(uint32*)&pItem->meshes[i].surfaceProps.specular & CARFX_ENVMAP2_PASS_BIT))
+            continue;
+        rw::V2d offset;
+        CalculateEnvMapTransScale(pAtomic, ENVMAPPIPEDATAPTR(pHeader->inst[i].material), CCustomCarEnvMapPipeline::GetEnvMapPipeAtomicData(pAtomic), &offset);
+        pItem->appData[CAR_ITEM_ENVMAP2_OFFSET_X] = offset.x;
+        pItem->appData[CAR_ITEM_ENVMAP2_OFFSET_Y] = offset.y;
+        break;
+    }
 }
 
-#ifndef RW_METAL
-static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
+// the passes of a mesh: an env map on the camera space normal (1) or on the second uv set (2), and the specular light
+static void CarPipeMeshParams(const rwpipe::DrawItem* pItem, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
-    float fLightingMult = CCustomCarEnvMapPipeline::GetEnvMapLightingMult() * 1.85f;
-    const uint32 geometryFlags = atomic->geometry->flags;
-    const bool bNoExtraPasses = s_pHasNoExtraPasses(atomic);
+    float fLightingMult = pItem->appData[CAR_ITEM_LIGHTING_MULT] * 1.85f;
+    const uint32 geometryFlags = pItem->geometry->flags;
+    const bool bNoExtraPasses = (pItem->appFlags & PIPE_ITEM_NO_EXTRA_PASSES) != 0;
 
     rw::Material* pMaterial = pInst->material;
-    uint32 passMask = CARFX_GET_PASS_CFG(pMaterial);
+    // as drawn, a light that's on has none
+    const rw::SurfaceProperties surfaceProps = rwpipe::drawMesh(pItem, pItem->header, pInst)->surfaceProps;
+    const uint32 passMask = *(uint32*)&surfaceProps.specular;
     CustomEnvMapPipeMaterialData* pEnvMatData = ENVMAPPIPEDATAPTR(pMaterial);
     bool bEnvMap1 = (passMask & CARFX_ENVMAP1_PASS_BIT) && !bNoExtraPasses;
     bool bEnvMap2 = (passMask & CARFX_ENVMAP2_PASS_BIT) && !bNoExtraPasses && ((geometryFlags & rw::Geometry::TEXTURED2) ? true : false);
@@ -261,7 +279,7 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
         transScale.x = 0.0f;
         transScale.y = 0.0f;
 
-        D3D9GetTransScaleVector(pEnvMatData, atomic, &transScale);
+        D3D9GetTransScaleVector(pEnvMatData, pItem->appData[CAR_ITEM_POS_X], pItem->appData[CAR_ITEM_POS_Y], &transScale);
 
         int32 shininess = pEnvMatData->GetfShininess() * fLightingMult * ENVMAP_SHININESS_SCALE;
         if (shininess > 255)
@@ -279,14 +297,6 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
 
     if (bEnvMap2)
     {
-        rw::V2d transScale;
-        transScale.x = 0.0f;
-        transScale.y = 0.0f;
-
-        CustomEnvMapPipeAtomicData* pAtomicData = CCustomCarEnvMapPipeline::AllocEnvMapPipeAtomicData(atomic);
-        if (pAtomicData)
-            CalculateEnvMapTransScale(atomic, pEnvMatData, pAtomicData, &transScale);
-
         int32 shininess = fLightingMult * 24.0f;
         if (shininess > 255)
             shininess = 255;
@@ -295,8 +305,8 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
         pParams->pEnvTexture = pEnvMatData->pEnvTexture;
         pParams->envXform[0] = 1.0f;
         pParams->envXform[1] = 1.0f;
-        pParams->envXform[2] = transScale.x;
-        pParams->envXform[3] = transScale.y;
+        pParams->envXform[2] = pItem->appData[CAR_ITEM_ENVMAP2_OFFSET_X];
+        pParams->envXform[3] = pItem->appData[CAR_ITEM_ENVMAP2_OFFSET_Y];
         pParams->envFactor[0] = pParams->envFactor[1] = pParams->envFactor[2] = 1.0f;
         pParams->envFactor[3] = (uint8)shininess / 255.0f;
     }
@@ -316,7 +326,7 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
             fShininess = MAX(fShininess, SPECMAPPIPEDATAPTR(pMaterial)->fSpecularity);
         fShininess = MIN(MAX(fShininess, 0.0f), 1.0f);
 
-        float fStrength = (SSR_MIN_STRENGTH + (1.0f - SSR_MIN_STRENGTH) * fShininess) * (1.0f - s_nDirtLevel / SSR_MAX_DIRT * SSR_DIRT_FADE);
+        float fStrength = (SSR_MIN_STRENGTH + (1.0f - SSR_MIN_STRENGTH) * fShininess) * (1.0f - pItem->appData[CAR_ITEM_DIRT_LEVEL] / SSR_MAX_DIRT * SSR_DIRT_FADE);
         float fF0 = SSR_F0 + SSR_F0_SHININESS * fShininess;
         if (bTrace)
         {
@@ -362,44 +372,20 @@ static void CarPipeMeshParams(rw::Atomic* atomic, rwpipe::InstanceData* pInst, C
     }
 }
 
-void CCustomCarEnvMapPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header)
+void CCustomCarEnvMapPipeline::SetDirtLevel(uint32 dirtLevel)
 {
-    ZoneScopedN("CarEnvMapRender");
-    CustomPipeRender(atomic, header, CarPipeMeshParams);
+    s_nDirtLevel = dirtLevel;
 }
 
-#endif
+void CCustomCarEnvMapPipeline::CustomPipeRenderCB(const rwpipe::DrawItem* pItem, rwpipe::InstanceDataHeader* header)
+{
+    ZoneScopedN("CarEnvMapRender");
+    CustomPipeRender(pItem, header, CarPipeMeshParams);
+}
 
 rwpipe::ObjPipeline* CCustomCarEnvMapPipeline::CreateCustomObjPipe()
 {
-#ifdef RW_METAL
-    auto* pipe = CustomPipeCreate(CUSTOM_CAR_ENVMAP_PIPE_ID);
-    if (!pipe)
-        return nullptr;
-    pipe->impl.render = [](rw::ObjPipeline*, rw::Atomic* atomic) {
-        CustomPipeRenderLit(atomic, [](rw::Atomic* object, rw::Material* material) -> rw::metal::Environment {
-            if (s_pHasNoExtraPasses(object))
-                return {};
-            const uint32 mask = CARFX_GET_PASS_CFG(material);
-            auto* data = ENVMAPPIPEDATAPTR(material);
-            if (!(mask & (CARFX_ENVMAP1_PASS_BIT | CARFX_ENVMAP2_PASS_BIT)) || !data || !data->pEnvTexture)
-                return {};
-            rw::V2d offset{};
-            const float light = GetEnvMapLightingMult() * 1.85f;
-            if (mask & CARFX_ENVMAP2_PASS_BIT) {
-                if (auto* state = AllocEnvMapPipeAtomicData(object))
-                    CalculateEnvMapTransScale(object, data, state, &offset);
-                return {data->pEnvTexture->raster, 1, 1, offset.x, offset.y, fminf(1.f, light * (24.f / 255.f)), true};
-            }
-            D3D9GetTransScaleVector(data, object, &offset);
-            float strength = data->GetfShininess() * light * ENVMAP_SHININESS_SCALE / 255.f;
-            return {data->pEnvTexture->raster, data->GetfEnvScaleX(), data->GetfEnvScaleY(), offset.x, offset.y, fminf(1.f, strength), false};
-        });
-    };
-    return pipe;
-#else
-    return CustomPipeCreate(CUSTOM_CAR_ENVMAP_PIPE_ID, CustomPipeRenderCB);
-#endif
+    return CustomPipeCreate(CUSTOM_CAR_ENVMAP_PIPE_ID, CustomPipeRenderCB, CarPipeTake);
 }
 
 rw::bool32 CCustomCarEnvMapPipeline::CreatePipe(bool (*pHasNoExtraPasses)(rw::Atomic*))
@@ -409,24 +395,11 @@ rw::bool32 CCustomCarEnvMapPipeline::CreatePipe(bool (*pHasNoExtraPasses)(rw::At
     if (!ObjPipeline)
         return FALSE;
 
-    m_gEnvMapPipeMatDataPool = new CustomEnvMapPipeMaterialDataPool(NUM_ENVMAP_PIPE_MATERIAL_DATA, "CustomEnvMapPipeMatDataPool");
-    m_gEnvMapPipeAtmDataPool = new CustomEnvMapPipeAtomicDataPool(NUM_ENVMAP_PIPE_ATOMIC_DATA, "CustomEnvMapPipeAtmDataPool");
-    m_gSpecMapPipeMatDataPool = new CustomSpecMapPipeMaterialDataPool(NUM_SPECMAP_PIPE_MATERIAL_DATA, "CustomSpecMapPipeMaterialDataPool");
-
     return TRUE;
 }
 
 void CCustomCarEnvMapPipeline::DestroyPipe()
 {
-    delete m_gEnvMapPipeMatDataPool;
-    m_gEnvMapPipeMatDataPool = NULL;
-
-    delete m_gEnvMapPipeAtmDataPool;
-    m_gEnvMapPipeAtmDataPool = NULL;
-
-    delete m_gSpecMapPipeMatDataPool;
-    m_gSpecMapPipeMatDataPool = NULL;
-
     if (ObjPipeline)
     {
         ObjPipeline->destroy();
@@ -456,7 +429,7 @@ void CCustomCarEnvMapPipeline::SetFxEnvTexture(rw::Material* pMaterial, rw::Text
 
         if ((pData->pEnvTexture == NULL || pData->GetfShininess() == 0.0f) == true)
         {
-            m_gEnvMapPipeMatDataPool->Delete(pData);
+            delete pData;
             CustomEnvMapPipeMaterialData** ppData = ENVMAPPIPEDATAPTRPTR(pMaterial);
             *ppData = &fakeEnvMapPipeMatData;
             pData = *ppData;
@@ -485,19 +458,17 @@ rw::Texture* CCustomCarEnvMapPipeline::GetFxEnvTexture(rw::Material* pMaterial)
     return pData->pEnvTexture;
 }
 
-// materials with the default settings share fakeEnvMapPipeMatData: one about to change gets its own copy from the
-// pool first (and keeps the shared one if the pool is full)
+// materials with the default settings share fakeEnvMapPipeMatData: one about to change gets its own copy first.
+// the original has pools of 4096 for these, about 130 vehicle models fill them: the next ones had no reflections and
+// searched through the whole pool for each material
 CustomEnvMapPipeMaterialData* CCustomCarEnvMapPipeline::DuplicateCustomEnvMapPipeMaterialData(CustomEnvMapPipeMaterialData** ppData)
 {
     CustomEnvMapPipeMaterialData* pData = *ppData;
 
     if (pData == &fakeEnvMapPipeMatData)
     {
-        *ppData = m_gEnvMapPipeMatDataPool->New();
-        if (!*ppData)
-            return NULL;
-        pData = *ppData;
-        *pData = fakeEnvMapPipeMatData;
+        pData = new CustomEnvMapPipeMaterialData(fakeEnvMapPipeMatData);
+        *ppData = pData;
     }
 
     return pData;
@@ -548,7 +519,7 @@ rw::bool32 CCustomCarEnvMapPipeline::RegisterPlugin()
 
     SetCustomEnvMapPipeMaterialDataDefaults(&fakeEnvMapPipeMatData);
 
-    ms_envMapAtmPluginOffset = rw::Atomic::registerPlugin(sizeof(CustomEnvMapPipeAtomicData*), rwID_CUSTOMENVMAPATMPLUGIN, pluginEnvAtmConstructorCB, pluginEnvAtmDestructorCB,
+    ms_envMapAtmPluginOffset = rw::Atomic::registerPlugin(sizeof(CustomEnvMapPipeAtomicData), rwID_CUSTOMENVMAPATMPLUGIN, pluginEnvAtmConstructorCB, pluginEnvAtmDestructorCB,
                                                           pluginEnvAtmCopyConstructorCB);
     if (ms_envMapAtmPluginOffset < 0)
         return FALSE;
@@ -575,7 +546,6 @@ void CCustomCarEnvMapPipeline::SetCustomEnvMapPipeMaterialDataDefaults(CustomEnv
     pData->SetfEnvTransSclY(1.0f);
     pData->SetfShininess(1.0f);
     pData->pEnvTexture = NULL;
-    pData->nCurrentRenderFrame = 0;
 }
 
 void* CCustomCarEnvMapPipeline::pluginEnvMatConstructorCB(void* object, int32 offsetInObject, int32 sizeInObject)
@@ -592,7 +562,7 @@ void* CCustomCarEnvMapPipeline::pluginEnvMatDestructorCB(void* object, int32 off
 
     if (pData != &fakeEnvMapPipeMatData && pData)
     {
-        m_gEnvMapPipeMatDataPool->Delete(pData);
+        delete pData;
         *ppData = NULL;
         return object;
     }
@@ -612,9 +582,7 @@ void* CCustomCarEnvMapPipeline::pluginEnvMatCopyConstructorCB(void* dstObject, v
     CustomEnvMapPipeMaterialData* pDstData = *ppDstData;
     if (!pDstData || pDstData == &fakeEnvMapPipeMatData)
     {
-        pDstData = m_gEnvMapPipeMatDataPool->New();
-        if (!pDstData)
-            return dstObject;
+        pDstData = new CustomEnvMapPipeMaterialData;
         *ppDstData = pDstData;
     }
 
@@ -630,7 +598,6 @@ void CopyCustomEnvMapPipeMaterialDataDiskToMem(CustomEnvMapPipeMaterialDiskData*
     pMemData->SetfEnvTransSclY(pDiskData->fEnvTransSclY);
     pMemData->SetfShininess(pDiskData->fShininess);
     pMemData->pEnvTexture = (rw::Texture*)(uintptr_t)pDiskData->pEnvTexture;
-    pMemData->nCurrentRenderFrame = 0;
 }
 
 void CopyCustomEnvMapPipeMaterialDataMemToDisk(CustomEnvMapPipeMaterialData* pMemData, CustomEnvMapPipeMaterialDiskData* pDiskData)
@@ -660,14 +627,7 @@ rw::Stream* CCustomCarEnvMapPipeline::pluginEnvMatStreamReadCB(rw::Stream* strea
     }
     else
     {
-        CustomEnvMapPipeMaterialData* pData = m_gEnvMapPipeMatDataPool->New();
-        *ppData = pData;
-        if (pData == NULL)
-        {
-            *ppData = &fakeEnvMapPipeMatData;
-            return stream;
-        }
-        *pData = tempData;
+        *ppData = new CustomEnvMapPipeMaterialData(tempData);
     }
 
     return stream;
@@ -699,72 +659,25 @@ int32 CCustomCarEnvMapPipeline::pluginEnvMatStreamGetSizeCB(void* object, int32 
     return sizeof(CustomEnvMapPipeMaterialDiskData);
 }
 
-void CCustomCarEnvMapPipeline::SetCustomEnvMapPipeAtomicDataDefaults(CustomEnvMapPipeAtomicData* pData)
+CustomEnvMapPipeAtomicData* CCustomCarEnvMapPipeline::GetEnvMapPipeAtomicData(rw::Atomic* pAtomic)
 {
-    pData->fOffsetU = 0.0f;
-    pData->fPrevMapPosY = 0.0f;
-    pData->fPrevMapPosX = 0.0f;
-}
-
-CustomEnvMapPipeAtomicData* CCustomCarEnvMapPipeline::AllocEnvMapPipeAtomicData(rw::Atomic* pAtomic)
-{
-    CustomEnvMapPipeAtomicData** ppData = (CustomEnvMapPipeAtomicData**)((uint8*)pAtomic + ms_envMapAtmPluginOffset);
-    CustomEnvMapPipeAtomicData* pData = *ppData;
-
-    if (pData == NULL)
-    {
-        *ppData = m_gEnvMapPipeAtmDataPool->New();
-        if (*ppData == NULL)
-            return NULL;
-        pData = *ppData;
-        SetCustomEnvMapPipeAtomicDataDefaults(pData);
-    }
-
-    return pData;
+    return (CustomEnvMapPipeAtomicData*)((uint8*)pAtomic + ms_envMapAtmPluginOffset);
 }
 
 void* CCustomCarEnvMapPipeline::pluginEnvAtmConstructorCB(void* object, int32 offsetInObject, int32 sizeInObject)
 {
-    CustomEnvMapPipeAtomicData** ppData = (CustomEnvMapPipeAtomicData**)((uint8*)object + offsetInObject);
-    *ppData = NULL;
+    memset((uint8*)object + offsetInObject, 0, sizeof(CustomEnvMapPipeAtomicData));
     return object;
 }
 
 void* CCustomCarEnvMapPipeline::pluginEnvAtmDestructorCB(void* object, int32 offsetInObject, int32 sizeInObject)
 {
-    CustomEnvMapPipeAtomicData** ppData = (CustomEnvMapPipeAtomicData**)((uint8*)object + offsetInObject);
-    CustomEnvMapPipeAtomicData* pData = *ppData;
-
-    if (pData)
-    {
-        m_gEnvMapPipeAtmDataPool->Delete(pData);
-        *ppData = NULL;
-    }
-
     return object;
 }
 
 void* CCustomCarEnvMapPipeline::pluginEnvAtmCopyConstructorCB(void* dstObject, void* srcObject, int32 offsetInObject, int32 sizeInObject)
 {
-    CustomEnvMapPipeAtomicData** ppSrcData = (CustomEnvMapPipeAtomicData**)((uint8*)srcObject + offsetInObject);
-    CustomEnvMapPipeAtomicData** ppDstData = (CustomEnvMapPipeAtomicData**)((uint8*)dstObject + offsetInObject);
-
-    CustomEnvMapPipeAtomicData* pSrcData = *ppSrcData;
-    CustomEnvMapPipeAtomicData* pDstData = *ppDstData;
-
-    if (!pSrcData)
-        return dstObject;
-
-    if (!pDstData)
-    {
-        CustomEnvMapPipeAtomicData* pNew = m_gEnvMapPipeAtmDataPool->New();
-        *ppDstData = pNew;
-        if (!pNew)
-            return dstObject;
-        pDstData = pNew;
-    }
-
-    *pDstData = *pSrcData;
+    memcpy((uint8*)dstObject + offsetInObject, (uint8*)srcObject + offsetInObject, sizeof(CustomEnvMapPipeAtomicData));
     return dstObject;
 }
 
@@ -788,7 +701,7 @@ void* CCustomCarEnvMapPipeline::pluginSpecMatDestructorCB(void* object, int offs
             pExtData->pSpecularTexture = NULL;
         }
 
-        m_gSpecMapPipeMatDataPool->Delete(pExtData);
+        delete pExtData;
         *ppExtData = NULL;
     }
 
@@ -805,10 +718,8 @@ void* CCustomCarEnvMapPipeline::pluginSpecMatCopyConstructorCB(void* dstObject, 
     {
         if (!pDstData)
         {
-            pDstData = m_gSpecMapPipeMatDataPool->New();
+            pDstData = new CustomSpecMapPipeMaterialData;
             *ppDstData = pDstData;
-            if (!pDstData)
-                return dstObject;
         }
 
         pDstData->fSpecularity = pSrcData->fSpecularity;
@@ -833,14 +744,10 @@ rw::Stream* CCustomCarEnvMapPipeline::pluginSpecMatStreamReadCB(rw::Stream* pStr
         rw::Texture* specTex = rw::Texture::read(diskData.cName, NULL);
         if (specTex)
         {
-            pExtData = m_gSpecMapPipeMatDataPool->New();
+            pExtData = new CustomSpecMapPipeMaterialData;
             *ppExtData = pExtData;
-            if (pExtData)
-            {
-                pExtData->pSpecularTexture = specTex;
-                pExtData->fSpecularity = diskData.fSpecularity;
-            }
-            return pStream;
+            pExtData->pSpecularTexture = specTex;
+            pExtData->fSpecularity = diskData.fSpecularity;
         }
         return pStream;
     }

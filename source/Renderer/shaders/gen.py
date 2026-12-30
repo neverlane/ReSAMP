@@ -1,5 +1,4 @@
-# compiles the vulkan shaders into spir-v C arrays (vk/spv/*.spv.inc) with librw's gen.py and turns the opengl ones into
-# C string literals (gl/inc/*.inc)
+# compiles the vulkan shaders into spir-v C arrays (vk/spv/*.spv.inc) with librw's gen.py
 # usage: python gen.py [path to glslangValidator]
 import os, subprocess, sys
 
@@ -45,9 +44,16 @@ vk = [
 	("pipe_rt_noAT_frag", "pipe.frag", ["-DRT", "-DNO_ALPHATEST"]),
 	("pipe_rt_stochastic_frag", "pipe.frag", ["-DRT", "-DSTOCHASTIC"]),
 	("pipe_rt_stochastic_noAT_frag", "pipe.frag", ["-DRT", "-DSTOCHASTIC", "-DNO_ALPHATEST"]),
-	# the opaque buildings batched, with ray queries and multi draw indirect
+	# the opaque buildings batched, with multi draw indirect
 	("pipe_batch_vert", "pipe_batch.vert", []),
 	("pipe_batch_noAT_frag", "pipe_batch.frag", ["-DNO_ALPHATEST"]),
+	# the same into the culling's depth
+	("pipe_batch_depth_vert", "pipe_batch.vert", ["-DDEPTH"]),
+	("pipe_batch_depth_frag", "pipe_batch_depth.frag", []),
+	# the vehicles batched, the blended ones test the alpha
+	("pipe_batch_car_vert", "pipe_batch.vert", ["-DCAR"]),
+	("pipe_batch_car_frag", "pipe_batch.frag", ["-DCAR"]),
+	("pipe_batch_car_noAT_frag", "pipe_batch.frag", ["-DCAR", "-DNO_ALPHATEST"]),
 	# the gpu culled buildings and objects, with draw indirect count
 	("gpuscene_comp", "gpuscene.comp", []),
 	# the imgui overlay
@@ -55,23 +61,11 @@ vk = [
 	("overlay_frag", "overlay.frag", []),
 ]
 
-gl = [
-	"im2d.vert", "im3d.vert", "shadowblur.frag", "sky.frag", "skyatmo.vert", "skyatmo.frag", "water.frag",
-	"softparticle.vert", "softparticle.frag", "pipe.vert", "pipe.frag", "../stochastic.glsl",
-]
+# the curved triangles', lit by pixel
+vk += [("pipe_pixel" + name[4:], src, defs + ["-DPIXEL_LIGHT"] + FULLLIGHT) for name, src, defs in vk if src == "pipe.frag"]
 
 for name, src, defs in vk:
 	out = os.path.join(here, "vk", "spv", name + ".spv.inc")
 	# an absolute src stays as it is
 	src = os.path.join(here, "vk", src)
 	subprocess.run([sys.executable, os.path.join(rwshaders, "gen.py"), glslang, "-o", out, "-n", name, src] + defs, check=True)
-
-for src in gl:
-	name = os.path.basename(src).replace(".", "_")
-	with open(os.path.join(here, "gl", src)) as f:
-		lines = f.read().splitlines()
-	with open(os.path.join(here, "gl", "inc", name + ".inc"), "w", newline="\n") as f:
-		f.write("static const char* %s_src =\n" % name)
-		for line in lines:
-			f.write('"%s\\n"\n' % line.replace("\\", "\\\\").replace('"', '\\"'))
-		f.write(";\n")

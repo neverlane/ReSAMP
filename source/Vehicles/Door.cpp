@@ -10,13 +10,6 @@
 #include "Automobile.h"
 #include "Vehicle.h"
 
-float CDoor::DOOR_SPEED_MAX_CAPPED = 0.5f;
-float CBouncingPanel::BOUNCE_SPRING_DAMP_MULT = 0.95f;
-float CBouncingPanel::BOUNCE_SPRING_RETURN_MULT = 0.1f;
-float CBouncingPanel::BOUNCE_VEL_CHANGE_LIMIT = 0.1f;
-float CBouncingPanel::BOUNCE_HANGING_DAMP_MULT = 0.98f;
-float CBouncingPanel::BOUNCE_HANGING_RETURN_MULT = 0.02f;
-
 static const float DOOR_SPEED_MIN_LIMIT = 0.001f;
 static const float DOOR_SPEED_MIN_LIMIT_TRAIN = 0.002f;
 static const float DOOR_DAMP_RATE = 0.97f;

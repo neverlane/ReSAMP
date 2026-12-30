@@ -31,7 +31,6 @@ public:
     static float CalculateLighting(uint8 light, float Scale);
 };
 
-// the day and night nibbles, scaled and blended by the day/night balance
 inline float CColTriangle::CalculateLighting(uint8 light, float Scale)
 {
     int32 day = light & COL_LIGHTING_DAY_MASK;
@@ -57,7 +56,7 @@ class CColTrianglePlane
 public:
     CollisionVector m_compressedNormal;
     CompressedFloat m_compressedNormalOffset;
-    uint8 m_nPrincipalAxis; // ePrincipalAxis
+    uint8 m_nPrincipalAxis;            // ePrincipalAxis
     void Set(const CollisionVector* aVectors, CColTriangle& tri);
     void GetNormal(CVector& normal) const
     {

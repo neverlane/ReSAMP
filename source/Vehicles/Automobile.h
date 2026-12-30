@@ -2,7 +2,7 @@
 
 #include "../Collision/ColPoint.h"
 #include "../ModelInfo/HierarchyIds.h"
-#include "../Renderer/World/Effects/Skidmarks.h"
+#include "../World/Scene/Effects/Skidmarks.h"
 #include "DamageMgr.h"
 #include "Door.h"
 #include "Vehicle.h"
@@ -15,12 +15,9 @@ class CVehicleModelInfo;
 
 static const float BILLS_EXTENSION_LIMIT = 1.0f;
 
-// the rhino's suspension lines: the four wheels' and its tracks' eight road wheels (four a side)
-#define RHINO_NUM_SUSPENSION_LINES 12
-// CAutomobile::BouncingPanels' size
-#define NUM_BOUNCING_PANELS 3
-// a car's m_nNitroBoosts at or above this is never used up: what the nitro cheat and the taxi boost give it
-#define NITRO_INFINITE_BOOSTS 101
+#define RHINO_NUM_SUSPENSION_LINES 12            // the rhino's suspension lines: the four wheels' and its tracks' eight road wheels (four a side)
+#define NUM_BOUNCING_PANELS 3                    // CAutomobile::BouncingPanels' size
+#define NITRO_INFINITE_BOOSTS 101                // a car's m_nNitroBoosts at or above this is never used up: what the nitro cheat and the taxi boost give it
 // ProcessControl's nCarFlags (ProcessAI's and DoSoftGroundResistance's nProcContFlags): extra grip and drive force
 // (the car cheats, AI cars chasing a wanted player, the rc bandit), more of both (a chaser far behind), bogged down in
 // soft ground (no bump shakes), and the taxi boost (nitro, a boost jump on the horn)
@@ -54,67 +51,69 @@ public:
         uint8 bIsMonsterTruck : 1;
     };
 
-    CDamageManager Damage;                              // 0x5a0
-    CDoor Door[MAX_DOORS];                              // 0x5b8
-    rw::Frame* m_aCarNodes[MAX_CAR_NODES];              // 0x648
-    CBouncingPanel BouncingPanels[NUM_BOUNCING_PANELS]; // 0x6ac
-    CDoor ChassisDoor;                                  // 0x70c
-    CColPoint m_aWheelColPoints[MAX_WHEELS];            // 0x724
-    float m_aWheelRatios[MAX_WHEELS];                   // 0x7d4
-    float m_aRatioHistory[MAX_WHEELS];                  // 0x7e4
-    float m_aWheelCounts[MAX_WHEELS];                   // 0x7f4
-    float m_fEngineRevs;                                // 0x804
-    float m_fEngineForce;                               // 0x808
-    eSkidmarkType aWheelSkidmarkType[MAX_WHEELS];       // 0x80c
-    bool bWheelBloody[MAX_WHEELS];                      // 0x81c
-    bool bMoreSkidMarks[MAX_WHEELS];                    // 0x820
-    float m_aWheelPitchAngles[MAX_WHEELS];              // 0x824
-    float m_aWheelSuspensionHeights[MAX_WHEELS];        // 0x834
-    float m_aWheelAngularVelocity[MAX_WHEELS];          // 0x844
-    float m_aWheelLongitudinalSlip[MAX_WHEELS];         // 0x854
-    CAutomobileFlags m_nAutomobileFlags;                // 0x864
-    uint16 nBrakesOn;                                   // 0x866
-    uint16 m_nSuspensionHydraulics;                     // 0x868
-    uint16 m_nOldSuspensionHydraulics;                  // 0x86a
-    uint32 m_nBusDoorTimer;                             // 0x86c
-    uint32 m_nBusDoorStart;                             // 0x870
-    float m_fSuspensionLength[MAX_WHEELS];              // 0x874
-    float m_fLineLength[MAX_WHEELS];                    // 0x884
-    float m_fHeightAboveRoad;                           // 0x894
-    float m_fRearHeightAboveRoad;                       // 0x898
-    float m_fExtraTractionMult;                         // 0x89c
-    float m_fTyreTemp;                                  // 0x8a0
-    float ZRot;                                         // 0x8a4
-    float ZRotSpeed;                                    // 0x8a8
-    float fPrevSpeed;                                   // 0x8ac
-    CVector m_vecOldMoveSpeed;                          // 0x8b0
-    CVector m_vecOldTurnSpeed;                          // 0x8bc
-    float DoorRotation[MAX_DOORS];                      // 0x8c8
-    float m_BlowUpTimer;                                // 0x8e0
-    CPhysical* m_aGroundPhysicalPtrs[MAX_WHEELS];       // 0x8e4
-    CVector m_aGroundOffsets[MAX_WHEELS];               // 0x8f4
-    CEntity* pEntityThatSetUsOnFire;                    // 0x924
-    float LeftDoorOpenForDriveBys;                      // 0x928
-    float RightDoorOpenForDriveBys;                     // 0x92c
-    float GunOrientation;                               // 0x930
-    float GunElevation;                                 // 0x934
-    float HeliRequestedOrientation;                     // 0x938
-    float PropRotate;                                   // 0x93c
-    float CumulativeDamage;                             // 0x940
-    uint8 nNoOfContactWheels;                           // 0x944
-    uint8 m_nDriveWheelsOnGround;                       // 0x945
-    uint8 m_nDriveWheelsOnGroundLastFrame;              // 0x946
-    float m_fGasPedalAudioRevs;                         // 0x948
+    CDamageManager Damage;
+    CDoor Door[MAX_DOORS];
+    rw::Frame* m_aCarNodes[MAX_CAR_NODES];
+    CBouncingPanel BouncingPanels[NUM_BOUNCING_PANELS];
+    CDoor ChassisDoor;
+    CColPoint m_aWheelColPoints[MAX_WHEELS];
+    float m_aWheelRatios[MAX_WHEELS];
+    float m_aRatioHistory[MAX_WHEELS];
+    float m_aWheelCounts[MAX_WHEELS];
+    float m_fEngineRevs;
+    float m_fEngineForce;
+    eSkidmarkType aWheelSkidmarkType[MAX_WHEELS];
+    bool bWheelBloody[MAX_WHEELS];
+    bool bMoreSkidMarks[MAX_WHEELS];
+    float m_aWheelPitchAngles[MAX_WHEELS];
+    float m_aWheelSuspensionHeights[MAX_WHEELS];
+    float m_aWheelAngularVelocity[MAX_WHEELS];
+    float m_aWheelLongitudinalSlip[MAX_WHEELS];
+    CAutomobileFlags m_nAutomobileFlags;
+    uint16 nBrakesOn;
+    uint16 m_nSuspensionHydraulics;
+    uint16 m_nOldSuspensionHydraulics;
+    uint32 m_nBusDoorTimer;
+    uint32 m_nBusDoorStart;
+    float m_fMovingStepCarry;            // TakeMovingStep's
+    float m_fSuspensionLength[MAX_WHEELS];
+    float m_fLineLength[MAX_WHEELS];
+    float m_fHeightAboveRoad;
+    float m_fRearHeightAboveRoad;
+    float m_fExtraTractionMult;
+    float m_fTyreTemp;
+    float ZRot;
+    float ZRotSpeed;
+    float fPrevSpeed;
+    CVector m_vecOldMoveSpeed;
+    CVector m_vecOldTurnSpeed;
+    float DoorRotation[MAX_DOORS];
+    float m_BlowUpTimer;
+    CPhysical* m_aGroundPhysicalPtrs[MAX_WHEELS];
+    CVector m_aGroundOffsets[MAX_WHEELS];
+    CEntity* pEntityThatSetUsOnFire;
+    float LeftDoorOpenForDriveBys;
+    float RightDoorOpenForDriveBys;
+    float GunOrientation;
+    float GunElevation;
+    float HeliRequestedOrientation;
+    float PropRotate;
+    float CumulativeDamage;
+    uint8 nNoOfContactWheels;
+    uint8 m_nDriveWheelsOnGround;
+    uint8 m_nDriveWheelsOnGroundLastFrame;
+    float m_fGasPedalAudioRevs;
     uint32 m_aWheelState[MAX_WHEELS];
-    FxSystem_c* m_pFxSysNitro1;    // 0x95c
-    FxSystem_c* m_pFxSysNitro2;    // 0x960
-    uint8 m_HarvesterTimer;        // 0x964
-    uint8 m_statusWhenEngineBlown; // 0x965
+    FxSystem_c* m_pFxSysNitro1;
+    FxSystem_c* m_pFxSysNitro2;
+    uint8 m_HarvesterTimer;
+    uint8 m_statusWhenEngineBlown;
+
 protected:
-    float m_heliDustRatio; // 0x968
+    float m_heliDustRatio;
+
 public:
     CAutomobile(int, uint8, uint8);
-    // both override CVehicle's, so their slots don't move
     virtual ~CAutomobile();
     virtual void SetModelIndex(uint32 index);
     virtual void ProcessControl();
@@ -123,7 +122,7 @@ public:
     virtual void Render();
     virtual int32 ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints);
     virtual void ProcessControlCollisionCheck(bool bDoMovement);
-    virtual void ProcessControlInputs(uint8 CtrlNum);
+    virtual void ProcessControlInputs(CPad* pPad);
     virtual void GetComponentWorldPosition(int32 component, CVector& posn);
     virtual bool IsComponentPresent(int32 component) const;
     virtual int GetNumContactWheels()
@@ -162,7 +161,6 @@ public:
     virtual bool IsDoorReady(eDoors DoorID) const;
     virtual bool IsDoorReady(uint32 iDoorIndex) const
     {
-        // the door cases assign b and break, as in IsDoorFullyOpen and IsDoorClosed
         bool b = false;
         switch (iDoorIndex)
         {
@@ -235,7 +233,6 @@ public:
     virtual bool IsDoorMissing(eDoors DoorID) const;
     virtual bool IsDoorMissing(uint32 iDoorIndex) const
     {
-        // the door cases assign b and break, as in IsDoorFullyOpen and IsDoorClosed
         bool b = false;
         switch (iDoorIndex)
         {
@@ -291,9 +288,12 @@ public:
     void SetPanelDamage(ePanels PanelID, bool bDontSpawnStuff);
     void FireTruckControl(CFire* pFire);
     void UpdateWheelMatrix(int32 nWheelIndex, int32 nOptionFlags);
+    // from a rear wheel to the inner one of its pair (MF_DOUBLE_REAR_WHEELS), REAR_LEFT_WHEEL or REAR_RIGHT_WHEEL
+    CVector GetInnerWheelOffset(int32 nWheel);
     void DoHeliDustEffect(float power, float radiusMult);
     void HydraulicControl();
     bool UpdateMovingCollision(float fScriptControl);
+    int16 TakeMovingStep(float fStepPerTimeStep);
     void ProcessBuoyancy();
     void TankControl();
     void ProcessHarvester();
@@ -330,5 +330,4 @@ public:
     bool IsInAir();
 };
 
-// Automobile.cpp's
-extern uint16 TOWTRUCK_HOIST_DOWN_LIMIT;
+static const uint16 TOWTRUCK_HOIST_DOWN_LIMIT = 20000;

@@ -1,4 +1,3 @@
-// the plugins' peds
 #include "../ModelInfo/ModelUtil.h"
 #include "../Peds/PlayerPed.h"
 #include "../Renderer/RwStuff/Handy.h"
@@ -59,7 +58,7 @@ public:
         if (!pPed || !IsValidPedModel(skin))
             return false;
         pPed->SetSkin(skin);
-        return pPed->GetModelIndex() == skin;
+        return (int32)pPed->GetModelIndex() == skin;
     }
 
     float GetHealth(int32_t ped) override

@@ -23,15 +23,12 @@ enum
 // float
 #define PAD_STICK_MAX 128
 #define PAD_STICK_RANGE 128.0f
-// what a pressed button reads (CControllerState's buttons run from 0 to 255)
-#define PAD_BUTTON_DOWN 255
-// CKeyboardState's F1-F12 and its ascii keys
+#define PAD_BUTTON_DOWN 255            // what a pressed button reads (CControllerState's buttons run from 0 to 255)
 #define PAD_NUM_FUNCTION_KEYS 12
 #define PAD_NUM_ASCII_KEYS 256
-// CPad's SteeringLeftRightBuffer (the drunk driving delay's frames) and its horn history (field_111)
+// CPad's SteeringLeftRightBuffer (the drunk driving delay's frames) and its horn history (HornHistory)
 #define PAD_DRUNK_BUFFER_SIZE 10
 #define PAD_HORN_HISTORY_SIZE 5
-// the shakes' range from the camera, and the train's shake: its duration and the frequency it adds at the range's edge
 #define PAD_SHAKE_MAX_DIST 70.0f
 // GetAnaloguePadUp/Down/Left/Right: the stick counts as pushed past this, once it was back within the release value
 #define PAD_ANALOGUE_PAD_PRESS 15
@@ -81,7 +78,7 @@ class CMousePointerStateHelper
 public:
     bool m_bLeftAndRightInverted;
     bool m_bUpAndDownInverted;
-    uint8 _pad2[2]; // UpdateMouse reads all four bytes
+    uint8 _pad2[2];            // UpdateMouse reads all four bytes
     CMousePointerStateHelper()
     {
         Init();
@@ -202,8 +199,8 @@ public:
     int16 ShakeDur;
     uint16 DisablePlayerControls;
     uint8 ShakeFreq;
-    uint8 field_111[PAD_HORN_HISTORY_SIZE]; // whether the horn was on, a frame each
-    uint8 field_116;                        // where in it this frame goes
+    uint8 HornHistory[PAD_HORN_HISTORY_SIZE];            // whether the horn was on, a frame each
+    uint8 HornHistoryIndex;                              // where in it this frame goes
     uint8 JustOutOfFrontEnd;
     bool bApplyBrakes;
     bool bDisablePlayerEnterCar;
@@ -444,17 +441,17 @@ public:
     CControllerState ReconcileTwoControllersInput(const CControllerState& From1rstController, const CControllerState& From2ndController);
     void Update(int16 PadNum);
     void Clear(bool bOkToClearTheDisableFlag, bool bReinit);
+    void ClearPad(bool bOkToClearTheDisableFlag, bool bReinit);            // without the keyboard and the mouse, they are all pads'
     uint32 InputHowLongAgo();
     // the stick a ped walks with in first person, or 0 if he's attached to something
     // (CTaskSimplePlayerOnFoot::PlayerControlZeldaWeapon); for SniperModeLookLeftRight
     int16 SniperModeMoveLeftRight(CPed* pPed);
-    // the same for SniperModeLookUpDown
-    int16 SniperModeMoveUpDown(CPed* pPed);
+    int16 SniperModeMoveUpDown(CPed* pPed);            // the same for SniperModeLookUpDown
     bool ShockButtonRJustDown()
     {
         return NewState.ShockButtonR && !OldState.ShockButtonR;
     }
-    void UpdateMouse();
+    bool UpdateMouse();            // false if the mouse stays as it was
     int32 GetWeapon(CPlayerPed* pPed);
     bool WeaponJustDown(CPlayerPed* pPed);
     int16 GetAccelerate();
@@ -484,8 +481,8 @@ public:
     bool SniperZoomOut();
     int16 SniperModeLookLeftRight(CPed* pPed);
     int16 SniperModeLookUpDown(CPed* pPed);
-    static bool bSniperAllowMovement;
-    static bool bSniperAimWithRightStick;
+    static constexpr bool bSniperAllowMovement = false;
+    static constexpr bool bSniperAimWithRightStick = true;
     bool GetAnaloguePadUp();
     bool GetAnaloguePadDown();
     bool GetAnaloguePadLeft();
@@ -628,6 +625,6 @@ public:
 extern CPad Pads[];
 
 // sa-mp: what its SetCursorMode patches out of the pad update
-extern bool gbPadKeyboardDisabled;      // UpdatePads' AffectPadFromKeyBoard call
-extern bool gbPadMouseDisabled;         // UpdateMouse's device read
-extern bool gbPadMousePointersDisabled; // UpdateMouse's movement and wheel stores
+extern bool gbPadKeyboardDisabled;                 // UpdatePads' keyboard binds
+extern bool gbPadMouseDisabled;                    // UpdateMouse's device read
+extern bool gbPadMousePointersDisabled;            // UpdateMouse's movement and wheel stores

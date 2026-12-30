@@ -1,24 +1,20 @@
-// The imgui menu: dear imgui's context, its sdl3 input and its renderer on librw's device
 #include "ImGuiMenu.h"
 
+#include "../../App/Input/Binds.h"
+#include "../../App/Input/Keyboard.h"
+#include "../../Core/Console.h"
+#include "../../FrontEnd/Frontend.h"
+#include "../DXUT/FontFace.h"
+#include "../DXUT/FontRender.h"
+#include "../DXUT/GuiBase.h"
 #include "../Windows/CmdWindow.h"
-#include "../Windows/Console.h"
+#include "../Windows/ConsoleWindow.h"
+#include "../Windows/DebugOverlay.h"
 #include "GraphicsMenu.h"
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
-#ifdef RW_VULKAN
 #include <imgui_impl_vulkan.h>
-#elif defined(RW_METAL)
-#include <src/metal/overlay.h>
-#else
-#include <imgui_impl_opengl3.h>
-#endif
-#include "../../App/Input/Keyboard.h"
-#include "../../FrontEnd/Frontend.h"
-#include "../DXUT/FontRender.h"
-#include "../DXUT/GuiBase.h"
-
 #include <tracy/Tracy.hpp>
 
 // the key that opens and closes the menu: free in the game and in sa-mp (f6-f10 are sa-mp's)
@@ -29,22 +25,20 @@ static const float IMGUI_MENU_STYLE_FONT_SIZE = 13.0f;
 static const float IMGUI_MENU_FONT_SCALE = 1.0f / 1.5f;
 
 static bool s_bInitialised;
-// the graphics menu, the console is CConsole's
 static bool s_bOpen;
-// the text the console's key types is dropped
 static bool s_bDropText;
-// a frame was built since the last draw
+static SDL_Scancode s_consoleScancode;
 static bool s_bFrameReady;
 // the last frame's drawing is the overlay's alone, CImGuiMenu::Frame can show it again
 static bool s_bOverlayDrawn;
+// the debug overlay's crosshair and distance, built and drawn every frame over the rest
+static ImDrawList* s_pCrosshairList;
+static ImDrawData s_crosshairData;
 // keys whose press the menu took, their release is the menu's too
 static bool s_bKeyTaken[SDL_SCANCODE_COUNT];
 // buttons whose press went to sa-mp's cursor, their release goes there too
 static SDL_MouseButtonFlags s_passedButtons;
-// the font's height the style was sized for
 static float s_fScale;
-#ifdef RW_VULKAN
-// the swapchain's format the pipeline was made for
 static VkFormat s_colorFormat;
 
 // optimisation: the overlay alone (without the menu) is drawn into its own image when it changes, every frame puts
@@ -56,7 +50,7 @@ struct OverlayCache
     VkImageView view;
     VkDescriptorSet set;
     uint32 width, height;
-    uint64 retired; // the frame it was replaced in, frames in flight may still read it
+    uint64 retired;            // the frame it was replaced in, frames in flight may still read it
 };
 // a size change replaces it, the old ones go some frames later
 static const int32 OVERLAY_CACHE_RETIRED = 3;
@@ -75,9 +69,7 @@ static uint64 s_nOverlayFrame;
 #include "../../Renderer/shaders/vk/spv/overlay_vert.spv.inc"
 
 static void DestroyCache();
-#endif
 
-#ifdef RW_VULKAN
 static bool InitRenderer()
 {
     rw::vk::OverlayInfo info;
@@ -95,8 +87,9 @@ static bool InitRenderer()
     // its own pool, for the font atlas
     init.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;
     init.MinImageCount = 2;
-    // its buffers go round as many draws: a frame's are free again once librw's frames in flight are done with them
-    init.ImageCount = SDL_max(SDL_max(info.numImages, info.numFrames), init.MinImageCount);
+    // its buffers go round as many draws, two a frame with the crosshair's: a frame's are free again once librw's frames
+    // in flight are done with them
+    init.ImageCount = SDL_max(SDL_max(info.numImages, info.numFrames), init.MinImageCount) * 2;
     init.UseDynamicRendering = true;
     init.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     init.PipelineInfoMain.PipelineRenderingCreateInfo = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -107,11 +100,10 @@ static bool InitRenderer()
 
 static void ShutdownRenderer()
 {
-    // it waits for the device, which needs the queue to itself
-    rw::vk::lockQueue();
+    // the last frames still draw it
+    rw::vk::deviceWaitIdle();
     ImGui_ImplVulkan_Shutdown();
     DestroyCache();
-    rw::vk::unlockQueue();
 }
 
 // the font atlas's uploads submit to the queue librw's present thread uses, so they're done here with it held, ahead of
@@ -434,69 +426,55 @@ static void DrawOverlay(VkCommandBuffer cmd)
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
         vkCmdDraw(cmd, 3, 1, 0, 0);
-        return;
     }
-    ImDrawData* pData = ImGui::GetDrawData();
-    UpdateTextures(pData);
-    ImGui_ImplVulkan_RenderDrawData(pData, cmd);
-}
-#elif defined(RW_METAL)
-namespace ImGuiMenuMetal
-{
-bool Init(void* device);
-void Shutdown();
-void Render(void* commandBuffer, void* encoder, void* pass);
-}
-
-static bool InitRenderer()
-{
-    return ImGuiMenuMetal::Init(rw::metal::getDevice());
-}
-
-static void ShutdownRenderer()
-{
-    ImGuiMenuMetal::Shutdown();
-}
-
-static void DrawOverlay(void* commandBuffer, void* encoder, void* pass)
-{
-    if (!s_bFrameReady)
-        return;
-    s_bFrameReady = false;
-
-    ZoneScopedN("ImGuiMenu render");
-    ImGuiMenuMetal::Render(commandBuffer, encoder, pass);
-}
-#else
-static bool InitRenderer()
-{
-    if (rw::gl3::gl3Caps.gles)
+    else
     {
-#if defined(__APPLE__)
-        return rw::gl3::gl3Caps.glversion >= 30 && ImGui_ImplOpenGL3_Init("#version 300 es");
-#else
-        return false;
-#endif
+        ImDrawData* pData = ImGui::GetDrawData();
+        UpdateTextures(pData);
+        ImGui_ImplVulkan_RenderDrawData(pData, cmd);
     }
-    return ImGui_ImplOpenGL3_Init(rw::gl3::gl3Caps.glversion >= 32 ? "#version 150" : "#version 130");
+    if (s_crosshairData.Valid)
+        ImGui_ImplVulkan_RenderDrawData(&s_crosshairData, cmd);
 }
 
-static void ShutdownRenderer()
+// after the frame's ImGui::Render, or for the last one's shown again
+static void BuildCrosshair()
 {
-    ImGui_ImplOpenGL3_Shutdown();
-}
-
-// librw's overlay: before the swap, into the window's framebuffer
-static void DrawOverlay()
-{
-    if (!s_bFrameReady)
+    s_crosshairData.Clear();
+    if (!s_pCrosshairList)
+        s_pCrosshairList = IM_NEW(ImDrawList)(ImGui::GetDrawListSharedData());
+    const ImDrawData* pData = ImGui::GetDrawData();
+    s_pCrosshairList->_ResetForNewFrame();
+    s_pCrosshairList->_SetPixelDensity(pData->FramebufferScale.x);
+    s_pCrosshairList->PushClipRectFullScreen();
+    s_pCrosshairList->PushTexture(ImGui::GetIO().Fonts->TexRef);
+    if (!CDebugOverlay::DrawCrosshair(s_pCrosshairList, s_fScale))
         return;
-    s_bFrameReady = false;
-
-    ZoneScopedN("ImGuiMenu render");
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    s_crosshairData.DisplayPos = pData->DisplayPos;
+    s_crosshairData.DisplaySize = pData->DisplaySize;
+    s_crosshairData.FramebufferScale = pData->FramebufferScale;
+    s_crosshairData.OwnerViewport = pData->OwnerViewport;
+    s_crosshairData.AddDrawList(s_pCrosshairList);
+    s_crosshairData.Valid = true;
 }
-#endif
+
+static void DestroyCrosshair()
+{
+    s_crosshairData.Clear();
+    IM_DELETE(s_pCrosshairList);
+    s_pCrosshairList = NULL;
+}
+
+ImFont* CImGuiMenu::AddFont(const char* faceName, int weight)
+{
+    std::string path;
+    int index = 0;
+    if (!FontFindFile(faceName, weight, path, index))
+        return NULL;
+    ImFontConfig config;
+    config.FontNo = index;
+    return ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config);
+}
 
 void CImGuiMenu::Init(SDL_Window* pWindow)
 {
@@ -509,15 +487,10 @@ void CImGuiMenu::Init(SDL_Window* pWindow)
     // the windows' places aren't kept in an imgui.ini in the game's folder
     io.IniFilename = NULL;
     io.Fonts->AddFontDefaultVector();
-    CConsole::InitFonts();
+    CConsoleWindow::InitFonts();
+    CDebugOverlay::InitFonts();
 
-#ifdef RW_VULKAN
     bool bPlatform = ImGui_ImplSDL3_InitForVulkan(pWindow);
-#elif defined(RW_METAL)
-    bool bPlatform = ImGui_ImplSDL3_InitForMetal(pWindow);
-#else
-    bool bPlatform = ImGui_ImplSDL3_InitForOpenGL(pWindow, SDL_GL_GetCurrentContext());
-#endif
     if (!bPlatform)
     {
         ImGui::DestroyContext();
@@ -533,14 +506,8 @@ void CImGuiMenu::Init(SDL_Window* pWindow)
         return;
     }
 
-#ifdef RW_VULKAN
     rw::vk::setOverlayCallback(DrawOverlay);
     rw::vk::setOverlayPrepareCallback(PrepareOverlay);
-#elif defined(RW_METAL)
-    rw::metal::setOverlayCallback(DrawOverlay);
-#else
-    rw::gl3::setOverlayCallback(DrawOverlay);
-#endif
     s_fScale = 0.0f;
     s_bInitialised = true;
 }
@@ -550,30 +517,23 @@ void CImGuiMenu::Shutdown()
     if (!s_bInitialised)
         return;
 
-#ifdef RW_VULKAN
     rw::vk::setOverlayCallback(NULL);
     rw::vk::setOverlayPrepareCallback(NULL);
-#elif defined(RW_METAL)
-    rw::metal::setOverlayCallback(NULL);
-#else
-    rw::gl3::setOverlayCallback(NULL);
-#endif
     ShutdownRenderer();
+    DestroyCrosshair();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
     s_bInitialised = false;
     s_bOpen = false;
     s_bFrameReady = false;
-    s_bOverlayDrawn = false;
-    CConsole::SetOpen(false);
+    CConsoleWindow::SetOpen(false);
 }
 
 bool CImGuiMenu::IsOpen()
 {
-    return s_bOpen || CConsole::IsOpen();
+    return s_bOpen || CConsoleWindow::IsOpen();
 }
 
-// nothing held or pressed carries over
 static void ResetInput()
 {
     s_bFrameReady = false;
@@ -588,21 +548,38 @@ void CImGuiMenu::SetOpen(bool bOpen)
         return;
 
     s_bOpen = bOpen;
+    // it may close with a slider held
+    if (!bOpen)
+        CConsole::HoldSaving(false);
     ResetInput();
 }
 
 static void SetConsoleOpen(bool bOpen)
 {
-    if (bOpen == CConsole::IsOpen())
+    if (bOpen == CConsoleWindow::IsOpen())
         return;
-    CConsole::SetOpen(bOpen);
+    CConsoleWindow::SetOpen(bOpen);
     ResetInput();
+}
+
+// sampfuncs': not over the pause menu or while sa-mp's chat input or a menu text field is
+static bool CanOpenConsole()
+{
+    bool bMenuTyping = s_bOpen && ImGui::GetIO().WantTextInput;
+    bool bChatTyping = pCmdWindow && pCmdWindow->IsActive();
+    return !FrontEndMenuManager.IsMenuActive() && !bMenuTyping && !bChatTyping;
+}
+
+void CImGuiMenu::ToggleConsole()
+{
+    if (s_bInitialised && (CConsoleWindow::IsOpen() || CanOpenConsole()))
+        SetConsoleOpen(!CConsoleWindow::IsOpen());
 }
 
 bool CImGuiMenu::WantsTextInput()
 {
     // the console has the keyboard while it's open
-    return CConsole::IsOpen() || (s_bOpen && ImGui::GetIO().WantTextInput);
+    return CConsoleWindow::IsOpen() || (s_bOpen && ImGui::GetIO().WantTextInput);
 }
 
 // like sa-mp's scoreboard the keyboard stays the game's, the menu takes only its key, esc and a focused text field's.
@@ -614,7 +591,7 @@ static bool ProcessKey(const SDL_Event& event)
 
     if (!key.down)
     {
-        if (scancode == SDL_SCANCODE_GRAVE)
+        if (scancode == s_consoleScancode)
             s_bDropText = false;
         if (s_bKeyTaken[scancode])
         {
@@ -631,25 +608,26 @@ static bool ProcessKey(const SDL_Event& event)
 
     if (scancode == IMGUI_MENU_KEY)
     {
-        // not over the pause menu
-        if (!key.repeat && !FrontEndMenuManager.IsField5cSet())
+        if (!key.repeat && !FrontEndMenuManager.IsMenuActive())
             CImGuiMenu::SetOpen(!s_bOpen);
         s_bKeyTaken[scancode] = true;
         return true;
     }
-    if (CConsole::IsToggleKey(scancode))
+    const int32 bindKey = CBinds::GetKeyOf(key);
+    if (CBinds::IsConsoleKey(bindKey) && (CConsoleWindow::IsOpen() || CanOpenConsole()))
     {
-        // sampfuncs': not over the pause menu or while sa-mp's chat input or a menu text field is
-        bool bMenuTyping = s_bOpen && ImGui::GetIO().WantTextInput;
-        bool bChatTyping = pCmdWindow && pCmdWindow->IsActive();
-        if (CConsole::IsOpen() || (!FrontEndMenuManager.IsField5cSet() && !bMenuTyping && !bChatTyping))
+        s_bDropText = true;
+        s_consoleScancode = scancode;
+        // a key held from before keeps its release for the game
+        if (!key.repeat)
         {
-            if (!key.repeat)
-                SetConsoleOpen(!CConsole::IsOpen());
-            s_bDropText = true;
             s_bKeyTaken[scancode] = true;
-            return true;
+            if (CConsoleWindow::IsOpen())
+                SetConsoleOpen(false);
+            else
+                CBinds::RunConsoleKey(bindKey);
         }
+        return true;
     }
     if (!CImGuiMenu::IsOpen())
     {
@@ -658,7 +636,7 @@ static bool ProcessKey(const SDL_Event& event)
     }
 
     // esc closes the console first
-    if (scancode == SDL_SCANCODE_ESCAPE && CConsole::IsOpen())
+    if (scancode == SDL_SCANCODE_ESCAPE && CConsoleWindow::IsOpen())
     {
         if (!key.repeat)
             SetConsoleOpen(false);
@@ -726,7 +704,6 @@ bool CImGuiMenu::ProcessEvent(const SDL_Event& event)
             return ProcessKey(event);
 
         case SDL_EVENT_TEXT_INPUT:
-            // the console's key's
             if (s_bDropText)
             {
                 s_bDropText = false;
@@ -747,7 +724,6 @@ bool CImGuiMenu::ProcessEvent(const SDL_Event& event)
             return ProcessMouse(event);
 
         default:
-            // the focus and the mouse leaving the window
             if (IsOpen())
                 ImGui_ImplSDL3_ProcessEvent(&event);
             return false;
@@ -766,14 +742,16 @@ static void UpdateScale()
     ImGui::StyleColorsDark(&style);
     style.ScaleAllSizes(fFontSize / IMGUI_MENU_STYLE_FONT_SIZE);
     style.FontSizeBase = fFontSize;
+    // the scaling cuts a small font's caret to nothing
+    style.InputTextCursorSize = SDL_max(1.0f, SDL_roundf(fFontSize / IMGUI_MENU_STYLE_FONT_SIZE));
     ImGui::GetStyle() = style;
 }
 
 void CImGuiMenu::Frame()
 {
-    if (!s_bInitialised || (!IsOpen() && !CConsole::HasOverlay()))
+    if (!s_bInitialised || (!IsOpen() && !CDebugOverlay::IsVisible()))
         return;
-    if (FrontEndMenuManager.IsField5cSet())
+    if (FrontEndMenuManager.IsMenuActive())
     {
         SetOpen(false);
         SetConsoleOpen(false);
@@ -782,8 +760,6 @@ void CImGuiMenu::Frame()
 
     ZoneScopedN("ImGuiMenu frame");
 
-#ifdef RW_VULKAN
-    // a new swapchain of another format needs another pipeline
     rw::vk::OverlayInfo info;
     rw::vk::getOverlayInfo(&info);
     if ((VkFormat)info.colorFormat != s_colorFormat)
@@ -792,36 +768,30 @@ void CImGuiMenu::Frame()
         ShutdownRenderer();
         if (!InitRenderer())
         {
-            // the menu's off from here
             rw::vk::setOverlayCallback(NULL);
             rw::vk::setOverlayPrepareCallback(NULL);
+            DestroyCrosshair();
             ImGui_ImplSDL3_Shutdown();
             ImGui::DestroyContext();
             s_bInitialised = false;
             s_bOpen = false;
             s_bFrameReady = false;
-            CConsole::SetOpen(false);
+            CConsoleWindow::SetOpen(false);
             return;
         }
     }
-#endif
     // optimisation: the overlay alone is drawn again when it changes, else what the last frame drew is
-    bool bOverlayChanged = CConsole::UpdateOverlay();
+    bool bOverlayChanged = CDebugOverlay::Update();
     if (!IsOpen() && !bOverlayChanged && s_bOverlayDrawn)
     {
+        BuildCrosshair();
         s_bFrameReady = true;
         return;
     }
     s_bOverlayDrawn = !IsOpen();
-#ifdef RW_VULKAN
     s_bCacheDirty = s_bOverlayDrawn;
-#endif
 
-#ifdef RW_VULKAN
     ImGui_ImplVulkan_NewFrame();
-#elif !defined(RW_METAL) // Metal needs the render pass in DrawOverlay
-    ImGui_ImplOpenGL3_NewFrame();
-#endif
     // the fps counter alone leaves the cursor to the game
     ImGuiIO& io = ImGui::GetIO();
     if (IsOpen())
@@ -835,9 +805,11 @@ void CImGuiMenu::Frame()
     bool bOpen = true;
     if (s_bOpen)
         CGraphicsMenu::Draw(&bOpen);
-    CConsole::Draw(s_fScale);
+    CConsoleWindow::Draw(s_fScale);
+    CDebugOverlay::Draw(s_fScale);
 
     ImGui::Render();
+    BuildCrosshair();
     s_bFrameReady = true;
 
     if (!bOpen)

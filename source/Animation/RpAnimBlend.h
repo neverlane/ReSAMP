@@ -2,7 +2,6 @@
 
 #include "../Core/_types.h"
 
-// RpAnimBlendClumpInitSkinned's table of a skin's bone positions
 #define MAX_SKIN_BONE_POSITIONS 64
 
 struct RpHAnimBlendInterpFrame
@@ -11,7 +10,6 @@ struct RpHAnimBlendInterpFrame
     rw::V3d t;
 };
 
-// defined in RpAnimBlendClump.cpp
 void RpAnimBlendClumpRemoveAllAssociations(rw::Clump* pClump);
 void RpAnimBlendClumpRemoveAssociations(rw::Clump* pClump, uint32 flag);
 struct AnimBlendFrameData* RpAnimBlendClumpFindFrame(rw::Clump* pClump, const char* pName);
@@ -35,15 +33,14 @@ class CAnimBlendHierarchy;
 CAnimBlendAssociation* RpAnimBlendClumpGetAssociation(rw::Clump* pClump, bool bStopFunctionConfusion, CAnimBlendHierarchy* pHierarchy);
 CAnimBlendAssociation* RpAnimBlendClumpGetMainAssociation(rw::Clump* pClump, CAnimBlendAssociation** pp2ndAnim, float* pBlendVal2nd);
 CAnimBlendAssociation* RpAnimBlendClumpGetMainPartialAssociation(rw::Clump* pClump);
-// defined in AnimBlendUpdate.cpp
 void RpAnimBlendClumpUpdateAnimations(rw::Clump* pClump, float timeStep, bool bOnScreen);
+// the pose the off-screen updates left out, at the animations' current time. false if it's up to date
+bool RpAnimBlendClumpUpdateAnimations(rw::Clump* pClump);
 rw::Animation* RpAnimBlendCreateAnimationForHierarchy(rw::HAnimHierarchy* pHierarchy);
 
-// defined in RpAnimBlend.cpp
 extern int32 ClumpOffset;
 rw::bool32 RpAnimBlendPluginAttach();
 
 class CAnimBlendClumpData;
 #define RPANIMBLENDCLUMPDATA(clump) (PLUGINOFFSET(CAnimBlendClumpData*, clump, ClumpOffset))
-// the clump's CAnimBlendClumpData itself
 #define RPANIMBLENDCLUMPDATAPTR(clump) (*RPANIMBLENDCLUMPDATA(clump))

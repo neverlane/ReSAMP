@@ -1,5 +1,3 @@
-// the mouse and the pads, read from sdl the way directinput was, and the keys' translation to the game's
-// windows' types and messages, which the gui takes (windows.h itself on windows)
 #include "../../Core/Platform/platform.h"
 #include "../../GUI/DXUT/DXUTGui.h"
 #include "../../GUI/Menu/ImGuiMenu.h"
@@ -26,36 +24,31 @@ float gCursorX;
 float gCursorY;
 
 #if !defined(PLATFORM_WINDOWS)
-// the relative mode was just taken
 rw::bool32 gDropNextMotion;
 #endif
 
-// RsMouseSetPos held the cursor, and whether it centred it in this frame
 rw::bool32 gMouseClipped;
 
 rw::bool32 gMouseCentred;
 
-// frames in a row that didn't centre the cursor
 int gFramesNotCentred;
 
 float gMouseWheel;
 
 float gMouseDeltaY;
 
-// the mouse's movement, wheel (in WHEEL_DELTA units) since the last DInput8_GetMouseState
 float gMouseDeltaX;
 
 // the mouse was opened exclusive (directinput's DISCL_EXCLUSIVE in the original): fullscreen play
 static rw::bool32 s_mouseExclusive;
 
-// the buttons pressed since the last DInput8_GetMouseState
 SDL_MouseButtonFlags gMouseButtonsPressed;
 
-// sdl in place of directinput. PSGLOBAL(m_field1c) is non-null while the mouse is open, m_field20 and
-// m_field24 hold the pads' SDL_Gamepad, m_field18 is unused
+// sdl in place of directinput. PSGLOBAL(mouse) is non-null while the mouse is open, joy1 and
+// joy2 hold the pads' SDL_Gamepad
 SDL_Gamepad** PadSlot(unsigned int padID)
 {
-    return padID == 0 ? (SDL_Gamepad**)&PSGLOBAL(m_field20) : (SDL_Gamepad**)&PSGLOBAL(m_field24);
+    return padID == 0 ? (SDL_Gamepad**)&PSGLOBAL(joy1) : (SDL_Gamepad**)&PSGLOBAL(joy2);
 }
 
 CJoySticks AllValidWinJoys;
@@ -73,7 +66,6 @@ bool WindowHasFocus()
     return gWindow && (SDL_GetWindowFlags(gWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
-// the cursor to a point of the client area
 void WarpMouse(float x, float y)
 {
     gCursorX = x;
@@ -85,7 +77,6 @@ void WarpMouse(float x, float y)
 // cursor hidden and held in the window with the movement from raw input
 void UpdateRelativeMouse()
 {
-    // the imgui menu has the cursor while it's open
     bool relative = (s_mouseExclusive || gMouseClipped) && WindowHasFocus() && !gInSizeMove && !gAwaitClientClick && !CImGuiMenu::IsOpen();
 
     if (!gWindow || SDL_GetWindowRelativeMouseMode(gWindow) == relative)
@@ -98,7 +89,6 @@ void UpdateRelativeMouse()
     gMouseDeltaX = 0.0f;
     gMouseDeltaY = 0.0f;
 #endif
-    // the cursor comes back where the game last put it, as it was after SetCursorPos
     if (!relative)
         WarpMouse(PSGLOBAL(lastMousePos).x, PSGLOBAL(lastMousePos).y);
 }
@@ -121,7 +111,6 @@ void RsMouseSetPos(rw::V2d* pos)
             gMouseCentred = TRUE;
             UpdateRelativeMouse();
         }
-        // in a drag put where the game wants it, else held by the relative mode
 #if defined(PLATFORM_WINDOWS)
         if (gInSizeMove || !SDL_GetWindowRelativeMouseMode(gWindow))
 #else
@@ -168,20 +157,17 @@ rw::bool32 IsMouseOutsideGameWindow()
     if (SDL_GetWindowRelativeMouseMode(gWindow))
         return FALSE;
 
-    // the free cursor before the click that takes the mouse moves nothing
     if (gAwaitClientClick)
         return TRUE;
     return !IsCursorInClientArea();
 }
 
-// the mouse is sdl's. Exclusive (directinput's DISCL_EXCLUSIVE, fullscreen play) is sdl's relative mode,
-// which hides the cursor and gives raw movement as the exclusive device did
 long DInput_InitMouseDevice(bool exclusive)
 {
     if (!gWindow)
         return -1;
 
-    PSGLOBAL(m_field1c) = gWindow;
+    PSGLOBAL(mouse) = gWindow;
     s_mouseExclusive = exclusive;
     gMouseDeltaX = 0.0f;
     gMouseDeltaY = 0.0f;
@@ -191,7 +177,6 @@ long DInput_InitMouseDevice(bool exclusive)
     return 0;
 }
 
-// a joystick axis in directinput's range, as diPadSetRanges set it
 static LONG PadAxis(SDL_Gamepad* pad, SDL_GamepadAxis axis)
 {
     return (LONG)SDL_GetGamepadAxis(pad, axis) * 2000 / 32767;
@@ -203,20 +188,20 @@ static LONG PadAxis(SDL_Gamepad* pad, SDL_GamepadAxis axis)
 static void ReadPadState(SDL_Gamepad* pad, JoyState* state)
 {
     static const SDL_GamepadButton buttons[] = {
-        SDL_GAMEPAD_BUTTON_EAST,           // 1: circle, fire
-        SDL_GAMEPAD_BUTTON_SOUTH,          // 2: cross, sprint and accelerate
-        SDL_GAMEPAD_BUTTON_WEST,           // 3: square, jump and brake
-        SDL_GAMEPAD_BUTTON_NORTH,          // 4: triangle, enter and exit
-        SDL_GAMEPAD_BUTTON_INVALID,        // 5: l2, the left trigger
-        SDL_GAMEPAD_BUTTON_INVALID,        // 6: r2, the right trigger
-        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,  // 7: l1
-        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, // 8: r1
-        SDL_GAMEPAD_BUTTON_BACK,           // 9: select
-        SDL_GAMEPAD_BUTTON_LEFT_STICK,     // 10: l3
-        SDL_GAMEPAD_BUTTON_RIGHT_STICK,    // 11: r3
-        SDL_GAMEPAD_BUTTON_START,          // 12: start
-        SDL_GAMEPAD_BUTTON_GUIDE,          // 13
-        SDL_GAMEPAD_BUTTON_MISC1,          // 14
+        SDL_GAMEPAD_BUTTON_EAST,                      // 1: circle, fire
+        SDL_GAMEPAD_BUTTON_SOUTH,                     // 2: cross, sprint and accelerate
+        SDL_GAMEPAD_BUTTON_WEST,                      // 3: square, jump and brake
+        SDL_GAMEPAD_BUTTON_NORTH,                     // 4: triangle, enter and exit
+        SDL_GAMEPAD_BUTTON_INVALID,                   // 5: l2, the left trigger
+        SDL_GAMEPAD_BUTTON_INVALID,                   // 6: r2, the right trigger
+        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,             // 7: l1
+        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,            // 8: r1
+        SDL_GAMEPAD_BUTTON_BACK,                      // 9: select
+        SDL_GAMEPAD_BUTTON_LEFT_STICK,                // 10: l3
+        SDL_GAMEPAD_BUTTON_RIGHT_STICK,               // 11: r3
+        SDL_GAMEPAD_BUTTON_START,                     // 12: start
+        SDL_GAMEPAD_BUTTON_GUIDE,                     // 13
+        SDL_GAMEPAD_BUTTON_MISC1,                     // 14
     };
 
     memset(state, 0, sizeof(*state));
@@ -231,7 +216,6 @@ static void ReadPadState(SDL_Gamepad* pad, JoyState* state)
         if (buttons[i] != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(pad, buttons[i]))
             state->rgbButtons[i] = PAD_DI_BUTTON_DOWN;
     }
-    // the triggers as buttons, past half way
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384)
         state->rgbButtons[4] = PAD_DI_BUTTON_DOWN;
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384)
@@ -241,9 +225,9 @@ static void ReadPadState(SDL_Gamepad* pad, JoyState* state)
     int x = (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) ? 1 : 0) - (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) ? 1 : 0);
     int y = (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) ? 1 : 0) - (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) ? 1 : 0);
     static const uint32 hat[3][3] = {
-        {31500, 0, 4500},      // up-left, up, up-right
-        {27000, 0xffff, 9000}, // left, centre, right
-        {22500, 18000, 13500}, // down-left, down, down-right
+        {31500, 0, 4500},
+        {27000, 0xffff, 9000},
+        {22500, 18000, 13500},
     };
     for (int i = 0; i < 4; i++)
         state->rgdwPOV[i] = 0xffff;
@@ -256,7 +240,6 @@ bool ReadPad(unsigned int padID, JoyState* state)
     if (!pad)
         return false;
 
-    // sdl updates the pads in its event pump
     ReadPadState(pad, state);
     return true;
 }
@@ -265,14 +248,13 @@ bool ReadPad(unsigned int padID, JoyState* state)
 // x2), as directinput's DIMOUSESTATE2 had them
 long DInput8_GetMouseState(MouseState* state)
 {
-    if (!PSGLOBAL(m_field1c))
+    if (!PSGLOBAL(mouse))
     {
         return 1;
     }
 
     memset(state, 0, sizeof(*state));
 
-    // the imgui menu takes the mouse while it's open
     if (CImGuiMenu::IsOpen())
     {
         gMouseDeltaX = 0.0f;
@@ -285,7 +267,6 @@ long DInput8_GetMouseState(MouseState* state)
     state->lX = (LONG)gMouseDeltaX;
     state->lY = (LONG)gMouseDeltaY;
     state->lZ = (LONG)gMouseWheel;
-    // the fractions stay for the next frame
     gMouseDeltaX -= (float)state->lX;
     gMouseDeltaY -= (float)state->lY;
     gMouseWheel -= (float)state->lZ;
@@ -306,15 +287,14 @@ long DInput8_GetMouseState(MouseState* state)
 
 void DIReleaseMouse()
 {
-    if (PSGLOBAL(m_field1c))
+    if (PSGLOBAL(mouse))
     {
-        PSGLOBAL(m_field1c) = NULL;
+        PSGLOBAL(mouse) = NULL;
         s_mouseExclusive = FALSE;
         UpdateRelativeMouse();
     }
 }
 
-// closes the pads
 void diRelease()
 {
     for (unsigned int i = 0; i < 2; i++)
@@ -328,7 +308,6 @@ void diRelease()
     }
 }
 
-// a pad into the first free of the two slots
 bool OpenPad(SDL_JoystickID id)
 {
     for (unsigned int i = 0; i < 2; i++)
@@ -369,7 +348,7 @@ long initPads()
     }
     SDL_free(pads);
 
-    return PSGLOBAL(m_field20) ? 0 : 1;
+    return PSGLOBAL(joy1) ? 0 : 1;
 }
 
 // from sdl's key events in place of WM_KEYDOWN's virtual keys. The keypad's keys are always the keypad's, as
@@ -588,6 +567,11 @@ bool gtaTranslateKey(RsKeyCodes* ck, SDL_Scancode scancode, SDL_Keycode key)
             *ck = rsSCROLL_LOCK;
             return true;
 
+        // the console's by its place, the layouts have other characters there
+        case SDL_SCANCODE_GRAVE:
+            *ck = (RsKeyCodes)'`';
+            return true;
+
         case SDL_SCANCODE_BACKSPACE:
             *ck = rsBACKSP;
             return true;
@@ -670,7 +654,6 @@ extern "C" void gtaTranslateShiftKey(RsKeyCodes* ck, int down)
     }
 }
 
-// the open pads' details into AllValidWinJoys
 void FillPadInfo()
 {
     for (unsigned int i = 0; i < 2; i++)
@@ -681,7 +664,6 @@ void FillPadInfo()
         if (!pad)
             continue;
         AllValidWinJoys.JoyStickNum[i].bJoyAttachedToPort = true;
-        // diPadSetRanges': sdl's pads have both right stick axes
         AllValidWinJoys.JoyStickNum[i].bZAxisPresent = true;
         AllValidWinJoys.JoyStickNum[i].bZRotPresent = true;
         AllValidWinJoys.JoyStickNum[i].wVendorID = SDL_GetGamepadVendor(pad);
@@ -700,21 +682,20 @@ void diPadInit()
 
     initPads();
 
-    if (PSGLOBAL(m_field20))
+    if (PSGLOBAL(joy1))
     {
-        SDL_Gamepad* pad = (SDL_Gamepad*)PSGLOBAL(m_field20);
+        SDL_Gamepad* pad = (SDL_Gamepad*)PSGLOBAL(joy1);
 
         AllValidWinJoys.JoyStickNum[0].bJoyAttachedToPort = true;
-        // diPadSetRanges': sdl's pads have both right stick axes
         AllValidWinJoys.JoyStickNum[0].bZAxisPresent = true;
         AllValidWinJoys.JoyStickNum[0].bZRotPresent = true;
         AllValidWinJoys.JoyStickNum[0].wVendorID = SDL_GetGamepadVendor(pad);
         AllValidWinJoys.JoyStickNum[0].wProductID = SDL_GetGamepadProduct(pad);
     }
 
-    if (PSGLOBAL(m_field24))
+    if (PSGLOBAL(joy2))
     {
-        SDL_Gamepad* pad = (SDL_Gamepad*)PSGLOBAL(m_field24);
+        SDL_Gamepad* pad = (SDL_Gamepad*)PSGLOBAL(joy2);
 
         AllValidWinJoys.JoyStickNum[1].bZAxisPresent = true;
         AllValidWinJoys.JoyStickNum[1].bZRotPresent = true;

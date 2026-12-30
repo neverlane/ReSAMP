@@ -2,7 +2,6 @@
 
 #include "../Core/Templates/PtrList.h"
 
-// CWorld::ms_aSectors is 120 x 120 of them
 class CSector
 {
 protected:
@@ -20,7 +19,6 @@ public:
     }
 };
 
-// CWorld::ms_aRepeatSectors is 16 x 16 of them
 class CRepeatSector
 {
 protected:

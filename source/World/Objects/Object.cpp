@@ -5,6 +5,7 @@
 #include "../../Collision/ColPoint.h"
 #include "../../Collision/ColStore.h"
 #include "../../Collision/ColTriangle.h"
+#include "../../Collision/CollisionGrid.h"
 #include "../../Core/General.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Templates/PtrList.h"
@@ -18,16 +19,10 @@
 #include "../../Peds/PedIntelligence.h"
 #include "../../Peds/Player.h"
 #include "../../Peds/PlayerPed.h"
+#include "../../Renderer/Pipes/CarFXRenderer.h"
 #include "../../Renderer/Pipes/CustomBuildingRenderer.h"
 #include "../../Renderer/RwStuff/Handy.h"
 #include "../../Renderer/RwStuff/TxdStore.h"
-#include "../../Renderer/World/Effects/Fx.h"
-#include "../../Renderer/World/Effects/FxManager.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
-#include "../../Renderer/World/Effects/FxUtils.h"
-#include "../../Renderer/World/Effects/SpecialFX.h"
-#include "../../Renderer/World/Shadows.h"
-#include "../../Renderer/World/VisibilityPlugins.h"
 #include "../../Vehicles/Automobile.h"
 #include "../../Vehicles/Floater.h"
 #include "../../Vehicles/Train.h"
@@ -39,6 +34,13 @@
 #include "../Garages.h"
 #include "../Pools.h"
 #include "../Ropes.h"
+#include "../Scene/Effects/Fx.h"
+#include "../Scene/Effects/FxManager.h"
+#include "../Scene/Effects/FxSystem.h"
+#include "../Scene/Effects/FxUtils.h"
+#include "../Scene/Effects/SpecialFX.h"
+#include "../Scene/Shadows.h"
+#include "../Scene/VisibilityPlugins.h"
 #include "../Streaming/Streaming.h"
 #include "../Water/WaterCreatures.h"
 #include "../Weather/TimeCycle.h"
@@ -56,7 +58,7 @@ static TweakFloat BOMB_TAIL_FORCEMULT = -0.05f;
 static TweakFloat BOMB_TAIL_DAMPMULT = 0.2f;
 static TweakFloat OBJECT_AUTO_ATTACH_SPEED = 0.0001f;
 static TweakFloat OBJECT_AUTO_ATTACH_ROTSPEED = 0.0001f;
-static TweakFloat DOOR_MIN_OPEN_ANGLE = 0.5235988f; // PI / 6
+static TweakFloat DOOR_MIN_OPEN_ANGLE = 0.5235988f;            // PI / 6
 
 float CObject::fDistToNearestTree = 999999.9f;
 uint16 CObject::nNoTempObjects;
@@ -139,17 +141,7 @@ CObject::~CObject()
         m_pFire->Extinguish();
 }
 
-void* CObject::operator new(size_t nSize, int32 index)
-{
-    return CPools::GetObjectPool().New(index);
-}
-
 void CObject::operator delete(void* pVoid)
-{
-    CPools::GetObjectPool().Delete((CObject*)pVoid);
-}
-
-void CObject::operator delete(void* pVoid, int32 index)
 {
     CPools::GetObjectPool().Delete((CObject*)pVoid);
 }
@@ -217,6 +209,7 @@ void CObject::Init()
     m_nObjectFlags.bCalculateLighting = false;
     m_nObjectFlags.bEnableDisabledAttractors = false;
     m_nObjectFlags.bDoPreRenderButDontRender = false;
+    m_nObjectFlags.bOnlyCarried = false;
 
     if (m_nModelIndex != -1)
     {
@@ -254,6 +247,7 @@ void CObject::Init()
     ObjectMessage = 0;
     ObjectMessageAmount = 0;
     m_colour1 = m_colour2 = 0;
+    m_dirtLevel = 0;
     m_nParentModelIndex = -1;
     m_Garage = -1;
     LastDamagedWeaponType = -1;
@@ -375,12 +369,16 @@ void CObject::ProcessControl()
 
     if (!GetIsStuck() && !GetIsStatic() && !m_nPhysicalFlags.bDoorPhysics && !m_nPhysicalFlags.bHangingPhysics && !m_nPhysicalFlags.bPoolBallPhysics)
     {
-        m_vecAverageMoveSpeed = (m_vecAverageMoveSpeed + m_vecMoveSpeed) / 2.0f;
-        m_vecAverageTurnSpeed = (m_vecAverageTurnSpeed + m_vecTurnSpeed) / 2.0f;
-        if (m_vecAverageMoveSpeed.MagnitudeSqr() < CMaths::Sqr(0.003f * CTimer::GetTimeStep()) &&
-            m_vecAverageTurnSpeed.MagnitudeSqr() < CMaths::Sqr(0.003f * CTimer::GetTimeStep()))
+        // averaged, limited and counted as at 30 fps, as the cars: per frame an object could stop in the middle of a
+        // fall at a high frame rate, or never come under the limit
+        float fAverageShare = 1.0f - CMaths::Pow(0.5f, CTimer::GetTimeStepRatio30());
+        m_vecAverageMoveSpeed += (m_vecMoveSpeed - m_vecAverageMoveSpeed) * fAverageShare;
+        m_vecAverageTurnSpeed += (m_vecTurnSpeed - m_vecAverageTurnSpeed) * fAverageShare;
+        if (m_vecAverageMoveSpeed.MagnitudeSqr() < CMaths::Sqr(0.003f * TIMER_STEP_AT_30FPS) && m_vecAverageTurnSpeed.MagnitudeSqr() < CMaths::Sqr(0.003f * TIMER_STEP_AT_30FPS) &&
+            // and not just hit: the averages take a while to show it, at 30 fps they'd have half of it by now
+            m_vecMoveSpeed.MagnitudeSqr() < CMaths::Sqr(2.0f * 0.003f * TIMER_STEP_AT_30FPS) && m_vecTurnSpeed.MagnitudeSqr() < CMaths::Sqr(2.0f * 0.003f * TIMER_STEP_AT_30FPS))
         {
-            m_nNoOfStaticFrames++;
+            m_nNoOfStaticFrames += (uint8)MIN(CTimer::GetTicks30(), 10u);
             if (m_nNoOfStaticFrames > PHYSICAL_MAX_STATIC_FRAMES && !GetNeverGoStatic())
             {
                 m_nNoOfStaticFrames = PHYSICAL_MAX_STATIC_FRAMES;
@@ -599,7 +597,7 @@ void CObject::PreRender()
         if (m_nObjectFlags.bFadeOut)
         {
             int32 alpha = CVisibilityPlugins::GetClumpAlpha((rw::Clump*)GetRwObject());
-            alpha -= OBJECT_FADE_OUT_STEP;
+            alpha -= OBJECT_FADE_OUT_STEP * (int32)CTimer::GetTicks30();
             if (alpha < 0)
                 alpha = 0;
 
@@ -645,24 +643,30 @@ void CObject::Render()
 
         // silentpatch: the colours were set but never put on the part's materials, and its inside shows
         CVehicleModelInfo::ClearLightFlags();
-        if (GetRwObject()->type == rw::Atomic::ID)
-            CVehicleModelInfo::SetEditableMaterials((rw::Atomic*)GetRwObject());
-        else
-            CVehicleModelInfo::SetEditableMaterials((rw::Clump*)GetRwObject());
+        CVehicleModelInfo::SetDirtTexture(CCarFXRenderer::GetDirtTexture(m_dirtLevel));
+        pModelInfo->SetEditableMaterials();
         cullMode = rw::GetRenderState(rw::CULLMODE);
         rw::SetRenderState(rw::CULLMODE, rw::CULLNONE);
     }
 
-    bool bNetMaterials = ObjectMaterialRenderBegin(this); // sa-mp: object materials
+    bool bNetMaterials = ObjectMaterialRenderBegin(this);
     CEntity::Render();
     if (bNetMaterials)
         ObjectMaterialRenderEnd(this);
 
     if (bCarPart)
     {
-        CVehicleModelInfo::ResetEditableMaterials(NULL);
+        CVehicleModelInfo::ResetEditableMaterials();
         rw::SetRenderState(rw::CULLMODE, cullMode);
     }
+}
+
+void CObject::SetNoCollisionWith(CPhysical* pPhysical)
+{
+    if (m_pNOCollisionVehicle == pPhysical)
+        return;
+    m_pNOCollisionVehicle = pPhysical;
+    CCollisionGrid::ObjectChanged(this);
 }
 
 void CObject::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingShift, bool& bSkipTestEntirely, bool& bSkipCol, bool& bForceBuildingCol, bool& bForceSoftCol)
@@ -702,7 +706,7 @@ void CObject::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingSh
     {
         bSkipCol = true;
         if (pPhysical->GetIsTypeVehicle())
-            m_pNOCollisionVehicle = pPhysical;
+            SetNoCollisionWith(pPhysical);
     }
     else if (pPhysical->GetIsTypeVehicle())
     {
@@ -729,7 +733,7 @@ void CObject::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingSh
                     if (vecCentre.z < pPhysical->GetPosition().z)
                     {
                         bSkipCol = true;
-                        m_pNOCollisionVehicle = pPhysical;
+                        SetNoCollisionWith(pPhysical);
                     }
                     else
                     {
@@ -737,7 +741,7 @@ void CObject::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingSh
                         if ((matInv * vecCentre).z < 0.0f)
                         {
                             bSkipCol = true;
-                            m_pNOCollisionVehicle = pPhysical;
+                            SetNoCollisionWith(pPhysical);
                         }
                     }
                 }
@@ -830,6 +834,26 @@ uint8 CObject::SpecialEntityCalcCollisionSteps(bool& bDoPreCheckAtFullSpeed, boo
     }
 
     return nNumChecks;
+}
+
+// optimisation: an attached object never goes static, but one that doesn't test the world itself (sa-mp's) is only put
+// where what it's attached to is. there's nothing to process till it's hit or gets into water. its speed is kept as it is
+// and doesn't move it
+bool CObject::IsOnlyCarried() const
+{
+    if (!m_pAttachToEntity || !m_nPhysicalFlags.bDontProcessCollisionOurSelves || GetIsStatic())
+        return false;
+    if (m_nPhysicalFlags.bDoorPhysics || m_nPhysicalFlags.bHangingPhysics || m_nPhysicalFlags.bPoolBallPhysics || m_nPhysicalFlags.bIsInWater ||
+        (m_pAttachToEntity->GetIsPhysical() && ((CPhysical*)m_pAttachToEntity)->m_nPhysicalFlags.bIsInWater))
+        return false;
+    if (m_nPhysicalFlags.bCollidedThisFrame || GetHasContacted() || GetHasHitWall() || !GetIsInSafePosition() || m_nNoOfCollisionRecords || m_fDamageImpulseMagnitude != 0.0f ||
+        m_nObjectFlags.bLandedOnMovingCol || m_nObjectFlags.bHasExploded)
+        return false;
+    if (m_vecMoveFriction.x != 0.0f || m_vecMoveFriction.y != 0.0f || m_vecMoveFriction.z != 0.0f || m_vecTurnFriction.x != 0.0f || m_vecTurnFriction.y != 0.0f ||
+        m_vecTurnFriction.z != 0.0f)
+        return false;
+    // it may have an animation
+    return !m_pRwObject || m_pRwObject->type != rw::Clump::ID;
 }
 
 void CObject::SetIsStatic(bool bIsStatic)
@@ -942,7 +966,7 @@ void CObject::ObjectDamage(float fImpulse, CVector* colPos, CVector* colNormal, 
 
     LastDamagedWeaponType = WeaponUsed;
 
-    bool nForceSwitch = false; // always false
+    bool nForceSwitch = false;
     int32 fxSystemHitType = 0;
 
     if (fImpulse * m_pObjectInfo->m_fCollisionDamageMultiplier > OBJECT_DAMAGE_IMPULSE || nForceSwitch || m_fHealth == 0.0f)
@@ -1339,7 +1363,7 @@ void CObject::CleanUpThisObject(CObject* pObj)
         if (pObj->ObjectCreatedBy == MISSION_OBJECT || pObj->ObjectCreatedBy == MISSION_BRAIN_OBJECT)
         {
             pObj->ObjectCreatedBy = TEMP_OBJECT;
-            pObj->m_nEndOfLifeTime = CTimer::GetTimeInMilliseconds() + 20000000; // about five and a half hours
+            pObj->m_nEndOfLifeTime = CTimer::GetTimeInMilliseconds() + 20000000;            // about five and a half hours
             pObj->m_nParentModelIndex = -1;
             pObj->m_nObjectFlags.bParentIsACar = FALSE;
             nNoTempObjects++;

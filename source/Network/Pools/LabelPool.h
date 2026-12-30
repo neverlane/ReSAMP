@@ -21,5 +21,5 @@ public:
 
     void New(uint16 wLabelID, const char* szText, uint32 dwColor, CVector vecPos, float fDrawDistance, bool bUseLOS, uint16 wAttachedToPlayerID, uint16 wAttachedToVehicleID);
     bool Delete(uint16 wLabelID);
-    void Draw();
+    void BeforeRender();
 };

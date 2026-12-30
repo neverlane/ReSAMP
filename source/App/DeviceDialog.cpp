@@ -1,5 +1,3 @@
-// the device selection dialog (gta_sa.rc's 104), windows only
-// windows' types and messages, which the gui takes (windows.h itself on windows)
 #include "../Core/Platform/platform.h"
 #include "../FrontEnd/Frontend.h"
 #include "../GUI/DXUT/DXUTGui.h"
@@ -12,7 +10,6 @@
 
 #include <stdio.h>
 
-// the device dialog's list of modes (win32 only, as the dialog)
 static void Resolutions(HWND wnd)
 {
     int32 numModes = rw::Engine::getNumVideoModes();
@@ -26,7 +23,6 @@ static void Resolutions(HWND wnd)
 
         if (0 != (vm.flags & rw::VIDEOMODEEXCLUSIVE) && vm.width >= 640 && vm.height >= 480)
         {
-            // the resolution alone, the modes are all 32 bit
             StrPrintf(text, "%dx%d", vm.width, vm.height);
 
             int32 index = (int32)SendMessageA(wnd, CB_ADDSTRING, 0, (LPARAM)text);
@@ -36,12 +32,10 @@ static void Resolutions(HWND wnd)
     }
 }
 
-// the device selection dialog (gta_sa.rc's 104), win32's
 static void DialogInitDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
     HWND hWndDevice = GetDlgItem(hDlg, 1000);
     HWND hWndVM = GetDlgItem(hDlg, 1001);
-    // the subsystems are sdl's displays, named by sdl (the monitor's model where windows has it)
     for (int32 i = 0; i < monitorCount; i++)
     {
         SendMessageA(hWndDevice, CB_ADDSTRING, 0, (LPARAM)subsystemInfo[i].name);
@@ -129,7 +123,6 @@ INT_PTR CALLBACK DialogFunc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
             }
             SendMessageA(hDlg, WM_SETICON, ICON_SMALL, (LPARAM)LoadIconA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(100)));
             AddRememberChoiceTooltip(hDlg);
-            // always on top, the game's window covered it
             SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
             SetForegroundWindow(hDlg);
             return FALSE;
@@ -155,12 +148,8 @@ INT_PTR CALLBACK DialogFunc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
                 case IDOK:
                     if (HIWORD(wParam) == BN_CLICKED)
                     {
-                        // silentpatch: the adapter is saved with the settings, the next start picks it from there
                         if (IsDlgButtonChecked(hDlg, 1003) == BST_CHECKED)
-                        {
                             RememberDeviceSelection(true);
-                            gbSaveDialogMode = TRUE;
-                        }
                         HWND hWndVM = GetDlgItem(hDlg, 1001);
                         int32 selection = (int32)SendMessageA(hWndVM, CB_GETCURSEL, 0, 0);
 
@@ -170,7 +159,6 @@ INT_PTR CALLBACK DialogFunc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
 
                     return TRUE;
 
-                // silentpatch: escape and the close button cancel as well
                 case IDCANCEL:
                 case 1002:
                     if (HIWORD(wParam) == BN_CLICKED)

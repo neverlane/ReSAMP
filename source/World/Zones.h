@@ -15,7 +15,6 @@ enum eZoneType
     ZONE_MAP,
 };
 
-// CZoneInfo's RadarMode
 enum
 {
     RADARMODE_OFF,
@@ -23,7 +22,6 @@ enum
     RADARMODE_FLASHING,
 };
 
-// CZoneInfo's gang and dealer strengths and radar colour
 class CZoneInfo
 {
 public:
@@ -37,7 +35,6 @@ public:
     uint8 bNoCops : 1;
 };
 
-// 0x20 bytes: CGangWars::AddKillToProvocation reads ZoneInfoIndex from NavigationZoneArray at that stride
 class CZone
 {
 public:
@@ -55,7 +52,6 @@ public:
     GxtChar* GetTranslatedName();
 };
 
-// CTheZones' navigation, zone-info, and map-zone tables (info.zon's).
 #define MAX_NAVIGATION_ZONES 380
 #define MAX_ZONE_INFOS 380
 #define MAX_MAP_ZONES 39

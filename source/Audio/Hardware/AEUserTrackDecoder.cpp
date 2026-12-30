@@ -1,4 +1,3 @@
-// the user tracks' mp3, flac and wav decoder (AEUserTrackDecoder.h): dr_libs reading the track's data stream
 #include "AEUserTrackDecoder.h"
 
 #include "AEDataStream.h"
@@ -19,7 +18,6 @@
 // the streaming channel's frequencies are 16-bit (CAEAudioChannel::SetFrequency)
 #define MAX_SAMPLE_RATE 65535
 
-// the data stream's callbacks, shared by the three libraries
 static size_t StreamRead(void* pUserData, void* pBuffer, size_t numBytes)
 {
     return ((CAEDataStream*)pUserData)->FillBuffer(pBuffer, numBytes);

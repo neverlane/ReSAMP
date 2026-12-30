@@ -1,4 +1,3 @@
-// the plugins' input and drawing
 #include "../App/App.h"
 #include "../App/Input/Keyboard.h"
 #include "../App/Skeleton.h"

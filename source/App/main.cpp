@@ -1,9 +1,4 @@
-// the game's start, its main loop and what renderware's skeleton asks of the platform
-// windows' types and messages, which the gui takes (windows.h itself on windows)
 #include "../GUI/WinTypes.h"
-#ifdef RW_METAL
-#include <src/metal/overlay.h>
-#endif
 
 #include <SDL3/SDL.h>
 // WinMain is the game's own, sdl only registers the window class
@@ -12,19 +7,25 @@
 #include "../Audio/Hardware/AEAudioHardware.h"
 #include "../Audio/Hardware/AEAudioMixer.h"
 #include "../Core/Archive/ArchiveFiles.h"
+#include "../Core/Console.h"
 #include "../Core/Exceptions.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Log.h"
 #include "../Core/MemoryMgr.h"
 #include "../Core/Platform/platform.h"
+#include "../Core/Threading/JobManager.h"
 #include "../FrontEnd/Frontend.h"
 #include "../FrontEnd/LoadingScreen.h"
+#include "../FrontEnd/MenuSettings.h"
 #include "../FrontEnd/Text.h"
+#include "../GUI/ClientConfig.h"
 #include "../GUI/DXUT/DXUTGui.h"
+#include "../GUI/Gui.h"
 #include "../GUI/Menu/ExtraSettings.h"
 #include "../GUI/Menu/ImGuiMenu.h"
 #include "../GUI/Screenshot.h"
-#include "../GUI/Windows/Console.h"
+#include "../GUI/Windows/ConsoleWindow.h"
+#include "../GUI/Windows/DebugOverlay.h"
 #include "../ModLoader/ModFiles.h"
 #include "../ModLoader/ModLoader.h"
 #include "../Network/NetGame.h"
@@ -34,11 +35,12 @@
 #include "../Plugins/PluginManager.h"
 #include "../Renderer/Gamma.h"
 #include "../Renderer/RwStuff/Setup.h"
-#include "../Renderer/World/PostEffects.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Game.h"
+#include "../World/Scene/PostEffects.h"
 #include "App.h"
 #include "Frame.h"
+#include "Input/Binds.h"
 #include "Internal.h"
 #include "Skeleton.h"
 #include "StartupLog.h"
@@ -51,7 +53,6 @@
 
 extern bool anisotropySupported;
 
-rw::bool32 gbSaveDialogMode; // the device dialog chose a new mode
 static const char* AppClassName = "Grand theft auto San Andreas";
 
 rw::bool32 ForegroundApp = TRUE;
@@ -59,6 +60,9 @@ rw::bool32 ForegroundApp = TRUE;
 psGlobalType PsGlobal;
 
 uint32 gGameState;
+
+static CConVar s_multiprocess("cl_multiprocess", false, "Several copies of the game run at once", CVAR_SAVE | CVAR_OPTION | CVAR_RESTART);
+static bool s_bAutoexec;
 
 rw::bool32 bRWInitialised;
 
@@ -75,11 +79,8 @@ rw::bool32 RsCameraBeginUpdate(rw::Camera* pCamera)
 void RsCameraShowRaster(rw::Camera* camera)
 {
     ZoneScopedN("RsCameraShowRaster");
-    // sa-mp takes the f8 screenshot at the start of Present
     ClientProcessScreenshot();
-    // the imgui menu's frame, the show draws it over this one
     CImGuiMenu::Frame();
-    // no vsync, the frame limiter caps by time
     camera->showRaster(0);
 }
 
@@ -125,23 +126,21 @@ rw::Image* RsGrabScreen(rw::Camera* camera)
     return image;
 }
 
-rw::bool32 isAlreadyRunning()
+static void ShowRunningCopy()
 {
-    if (AcquireSingleInstance(AppClassName))
-        return FALSE;
-
 #if defined(PLATFORM_WINDOWS)
-    // the other copy's window to the front (sdl's window class is registered under AppClassName)
-    if (HWND window = FindWindowA(AppClassName, "GTA:SA:MP"))
+    // the other copy's window to the front, sdl registers its class under this name
+    if (HWND window = FindWindowA(AppClassName, NULL))
+    {
+        if (IsIconic(window))
+            ShowWindow(window, SW_RESTORE);
         SetForegroundWindow(window);
+    }
 #endif
-
-    return TRUE;
 }
 
 void isAnisotropySupported()
 {
-    // gl3 filters anisotropically where the driver has the extension
     anisotropySupported = TRUE;
 }
 
@@ -164,7 +163,6 @@ static int SDLCALL ListDisplayModes(void*)
 }
 #endif
 
-// the window size and frame limit before the video mode changes them
 #define RS_DEFAULT_SCREEN_WIDTH 640
 #define RS_DEFAULT_SCREEN_HEIGHT 480
 #define RS_DEFAULT_MAX_FPS 30
@@ -173,22 +171,22 @@ rw::bool32 RsInitialize()
 {
     RsGlobal.appName = "GTA: San Andreas";
     RsSetScreenSize(RS_DEFAULT_SCREEN_WIDTH, RS_DEFAULT_SCREEN_HEIGHT);
-    RsGlobal.maxFPS = RS_DEFAULT_MAX_FPS;
+    if (!CMenuSettings::HasFpsLimit())
+        RsGlobal.maxFPS = RS_DEFAULT_MAX_FPS;
     RsGlobal.quit = FALSE;
 
     PsGlobal.lastMousePos.y = 0.0f;
     PsGlobal.lastMousePos.x = 0.0f;
     PsGlobal.fullScreen = FALSE;
-    PsGlobal.m_field1c = NULL;
-    PsGlobal.m_field20 = NULL;
-    PsGlobal.m_field24 = NULL;
+    PsGlobal.mouse = NULL;
+    PsGlobal.joy1 = NULL;
+    PsGlobal.joy2 = NULL;
     RsGlobal.ps = &PsGlobal;
 
-    // the window, input and timers are sdl's (the original's were win32 and directinput)
     SDL_SetMainReady();
 #if defined(PLATFORM_WINDOWS)
-    // the window class keeps the original's name (isAlreadyRunning finds the other copy by it) and its icon
-    SDL_RegisterApp(AppClassName, 0, NULL); // sdl takes the exe's module for NULL
+    // the window class keeps the original's name (ShowRunningCopy finds the other copy by it) and its icon
+    SDL_RegisterApp(AppClassName, 0, NULL);            // sdl takes the exe's module for NULL
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "100");
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "100");
 #endif
@@ -201,28 +199,6 @@ rw::bool32 RsInitialize()
     // fullscreen is the game's own, sdl mustn't minimize the window on focus loss for it
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 #endif
-#if defined(__APPLE__) && defined(RW_GL3)
-    char gameDir[GAME_MAX_PATH];
-    const bool haveDir = GetWorkingDirectory(gameDir, sizeof(gameDir));
-    const std::string angleDir = haveDir ? std::string(gameDir) + "/angle/" : "";
-    const std::string egl = angleDir + "libEGL.dylib";
-    const std::string gles = angleDir + "libGLESv2.dylib";
-    const bool haveAngle = haveDir && PathExists(egl.c_str()) && PathExists(gles.c_str());
-    const bool angleMetal = SDL_GetHintBoolean("RESAMP_ANGLE_METAL", haveAngle);
-    if (angleMetal)
-    {
-        if (!haveAngle)
-        {
-            ShowMessageBox(RsGlobal.appName, "Missing ANGLE libraries in angle/", MESSAGEBOX_ERROR);
-            return FALSE;
-        }
-        SDL_SetHint("LIBRW_ANGLE_METAL", "1");
-        SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, gles.c_str());
-        SDL_SetHint(SDL_HINT_EGL_LIBRARY, egl.c_str());
-        SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
-        SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_GETDISPLAY_FALLBACK, "0");
-    }
-#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         CLog::Print("! sdl video didn't start: %s", SDL_GetError());
@@ -230,24 +206,6 @@ rw::bool32 RsInitialize()
         return FALSE;
     }
 
-#if defined(__APPLE__) && defined(RW_GL3)
-    if (angleMetal)
-    {
-        constexpr int platformAngle = 0x3202;
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-        SDL_GL_SetAttribute(SDL_GL_EGL_PLATFORM, platformAngle);
-        SDL_EGL_SetAttributeCallbacks([](void*) -> SDL_EGLAttrib* {
-            constexpr SDL_EGLAttrib angleType = 0x3203, metal = 0x3489, end = 0x3038;
-            const SDL_EGLAttrib values[] = {angleType, metal, end};
-            auto* attrs = static_cast<SDL_EGLAttrib*>(SDL_malloc(sizeof(values)));
-            if (attrs)
-                SDL_memcpy(attrs, values, sizeof(values));
-            return attrs;
-        }, nullptr, nullptr, nullptr);
-    }
-#endif
 #if defined(PLATFORM_WINDOWS)
     s_displayModesThread = SDL_CreateThread(ListDisplayModes, "ListDisplayModes", NULL);
 #endif
@@ -259,21 +217,18 @@ rw::bool32 RsInitialize()
         return FALSE;
     }
 
+    CJobManager::Initialise();
     CFileMgr::Initialise();
     // mod loader: before the game loads anything, its files can come from the mods
     CModLoader::Init();
     ArchiveSetFileReplace(CModFiles::ResolveOpen);
-    // makes the folders
     CFileMgr::GetUserDirectory();
     InitialiseLanguage();
 
     gGameState = GS_START_UP;
 
     FrontEndMenuManager.LoadSettings();
-    // extra graphics settings: extrasettings.ini, before the device needs them
-    CExtraSettings::Load();
-
-    // no directsound check for a sound card (WIN_NSC), the audio's own start reports its failure
+    CExtraSettings::Init();
 
     TheText.Unload();
 
@@ -283,7 +238,6 @@ rw::bool32 RsInitialize()
 #if defined(PLATFORM_WINDOWS)
 static STICKYKEYS s_savedStickyKeys;
 
-// the screen saver, the monitor's power saving and the sticky keys hotkey off while the game runs
 static void DisableSystemSettings()
 {
     STICKYKEYS stickyKeys;
@@ -312,22 +266,39 @@ static void RestoreSystemSettings()
 }
 #endif
 
-// the frame limiter's cap in fps, 0 for none: the menu's sa-mp /fpslimit (RsGlobal.maxFPS), off is uncapped. the menu
-// runs at the refresh rate at most, windowed in the background at 60, except when profiled
+class CFpsVar : public CConVar<int32>
+{
+public:
+    using CConVar::CConVar;
+
+protected:
+    void SetValue(int32 value) override
+    {
+        CConVar::SetValue(value > 0 && value < MIN_FPS_LIMIT ? MIN_FPS_LIMIT : value);
+    }
+};
+
+static CFpsVar s_fpsMaxMenu("cl_fps_max_menu", 0, 0, 1000, "The most frames a second in the menu, from 20, 0 for the display's refresh rate", CVAR_SAVE);
+static CFpsVar s_fpsMaxUnfocused("cl_fps_max_unfocused", 60, 0, 1000, "The most frames a second when another window has the focus, from 20, 0 for no limit of its own", CVAR_SAVE);
+
+// the lower of the two, 0 is none
+static float LowerLimit(float a, float b)
+{
+    return a <= 0.0f || (b > 0.0f && b < a) ? b : a;
+}
+
+// the frame limiter's cap in fps, 0 for none: the menu's sa-mp /fpslimit (RsGlobal.maxFPS), off is uncapped, and the
+// menu's and the background's own. the last one not when profiled
 static float GetFrameLimit()
 {
     float fps = 0.0f;
     if (FrontEndMenuManager.m_PrefsFrameLimiter == FRAME_LIMITER_FPSLIMIT)
         fps = (float)RsGlobal.maxFPS;
-    if (FrontEndMenuManager.IsField5cSet())
-    {
-        float refresh = GetDisplayRefreshRate();
-        if (refresh > 0.0f && (fps <= 0.0f || fps > refresh))
-            fps = refresh;
-    }
+    if (FrontEndMenuManager.IsMenuActive())
+        fps = LowerLimit(fps, s_fpsMaxMenu.Get() ? (float)s_fpsMaxMenu.Get() : GetDisplayRefreshRate());
 #ifndef TRACY_ENABLE
-    if (IsWindowedMode() && !WindowHasFocus() && (fps <= 0.0f || fps > 60.0f))
-        fps = 60.0f;
+    if (IsWindowedMode() && !WindowHasFocus())
+        fps = LowerLimit(fps, (float)s_fpsMaxUnfocused.Get());
 #endif
     return fps;
 }
@@ -336,14 +307,10 @@ static float GetFrameLimit()
 // in place of the limiter. false if it didn't sleep, the limiter goes on as without it
 static bool ReflexSleep()
 {
-#ifdef RW_VULKAN
     int32 mode = CExtraSettings::Get(EXTRA_SETTING_REFLEX);
     float fps = GetFrameLimit();
     rw::vk::setReflexMode(mode, fps > 0.0f ? (uint32)(1000000.0f / fps) : 0);
     return mode != rw::vk::REFLEX_OFF && rw::vk::reflexSleep();
-#else
-    return false;
-#endif
 }
 
 // a start that failed, the mod loader's watcher thread mustn't outlive it
@@ -356,29 +323,33 @@ static int StartFailed()
 #if defined(PLATFORM_WINDOWS)
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, int cmdShow)
 #else
-// WinMain off windows (main is below): no instance, the command line is main's arguments
 static int GameMain(void* instance)
 #endif
 {
-    int argc;
-    char** argv;
-    rw::V2d pos;
-    int i;
-
 #if defined(PLATFORM_WINDOWS)
     SystemParametersInfoA(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, 0, SPIF_SENDCHANGE);
 #endif
     // 1ms sleeps for the frame limiter: sdl holds the 1ms timer period from its start
 
-    // console.ini, before the single instance check its multiprocess option skips and the log its start opens
-    CConsole::Init();
-    // sampfuncs' multiprocess lets another copy run
-    if (!CConsole::GetOption(CONSOLE_MULTIPROCESS) && isAlreadyRunning())
+    // console.cfg, before the single instance check cl_multiprocess skips and the log its start opens
+    CConsole::Init((std::string(CFileMgr::GetUserDirectory()) + PATH_SEPARATOR_STRING).c_str());
+    CConsoleWindow::Init();
+    CDebugOverlay::Init();
+    ControlsManager.Init();
+    CBinds::Init();
+    GuiInitCommands();
+    NetInitCommands();
+    CConsole::LoadConfig();
+    // sampfuncs' multiprocess lets another copy run. this one is counted either way, a later copy may have it off
+    bool bFirst = AcquireSingleInstance(AppClassName);
+    if (!bFirst && !s_multiprocess.Get())
     {
+        ShowRunningCopy();
         CLog::Print("! the game is already running, this copy quits");
         return FALSE;
     }
-    CConsole::Start();
+    StartLog();
+    CConsole::HookStreams();
 
     if (RsEventHandler(rsINITIALIZE, NULL) == rsEVENTERROR)
     {
@@ -386,16 +357,16 @@ static int GameMain(void* instance)
         return StartFailed();
     }
 
-    argv = GetCommandLineArgs(&argc);
+    int argc;
+    char** argv = GetCommandLineArgs(&argc);
     LogStartup(argc, argv);
 
-    for (i = 1; i < argc; i++)
+    for (int i = 1; i < argc; i++)
     {
         if (strcmp(argv[i], "-w") == 0)
             gbStartWindowed = TRUE;
     }
-    // sampfuncs' window mode
-    if (CConsole::GetOption(CONSOLE_WINDOW_MODE))
+    if (IsWindowModeOption())
         gbStartWindowed = TRUE;
 
     if (NetIsNetworkLaunch() && !NetCheckClientFiles())
@@ -416,9 +387,9 @@ static int GameMain(void* instance)
     // mod loader: a merged data file starts from samp.saa's version (its gta.dat has sa-mp's images, ides and ipl)
     CModLoader::InitData();
 
-    PSGLOBAL(m_field0) = InitInstance(instance);
+    PSGLOBAL(window) = InitInstance(instance);
 
-    if (!PSGLOBAL(m_field0))
+    if (!PSGLOBAL(window))
     {
         std::string error = SDL_GetError();
         CLog::Print("! the window couldn't be created: %s", error.c_str());
@@ -426,15 +397,18 @@ static int GameMain(void* instance)
         return StartFailed();
     }
 
-    PSGLOBAL(m_field4) = instance;
+    PSGLOBAL(instance) = instance;
 
-    ControlsManager.MakeControllerActionsBlank();
-    ControlsManager.InitDefaultControlConfiguration();
+    if (!CBinds::HasSaved())
+    {
+        if (CBinds::GetAll().empty())
+            CBinds::AddGameDefaults();
+        CBinds::AddClientDefaults();
+        CBinds::Save();
+    }
 
     DInput_InitMouseDevice(false);
     diPadInit();
-    if (PSGLOBAL(m_field20))
-        ControlsManager.InitDefaultControlConfigJoyPad(32);
 #if defined(PLATFORM_WINDOWS)
     SDL_SetWindowsMessageHook(SizeMoveHook, NULL);
 #endif
@@ -442,32 +416,20 @@ static int GameMain(void* instance)
     // the gui's typing: sdl's text input, on for as long as the game runs as TranslateMessage's WM_CHARs were
     SDL_StartTextInput(gWindow);
 
-    ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp(), FrontEndMenuManager.m_ControlMethod == CONTROL_METHOD_MOUSE_KEYBOARD);
-
 #if defined(PLATFORM_WINDOWS)
     SDL_WaitThread(s_displayModesThread, NULL);
     s_displayModesThread = NULL;
 #endif
-    if (!RsEventHandler(rsRWINITIALIZE, PSGLOBAL(m_field0)))
+    if (!RsEventHandler(rsRWINITIALIZE, PSGLOBAL(window)))
     {
-        // the driver's reason from librw, empty when the failure came after the device started
         const char* reason = rw::getErrorText();
-#ifdef RW_VULKAN
-        const char* api = "Vulkan 1.3";
-#elif defined(RW_METAL)
-        const char* api = "Metal";
-#else
-        const char* api = "OpenGL 3.3";
-#endif
-        CLog::Print("! renderer failed to start (%s): %s", api, *reason ? reason : "unknown error");
+        CLog::Print("! renderer failed to start (Vulkan 1.3): %s", *reason ? reason : "unknown error");
         char message[1024];
-        snprintf(message, sizeof(message), "Couldn't start the renderer.\n\nThe game needs a graphics card and driver with %s support, update your graphics driver.\n\n%s", api,
+        snprintf(message, sizeof(message), "Couldn't start the renderer.\n\nThe game needs a graphics card and driver with Vulkan 1.3 support, update your graphics driver.\n\n%s",
                  *reason ? reason : "");
+        ExceptionsMinimizeWindow();
         ShowMessageBox(RsGlobal.appName, message, MESSAGEBOX_ERROR);
         ExceptionsSetWindow(NULL);
-        // the render backend's threads and its surface go before the window they use, a thread
-        // left joinable terminates the process in its destructor at exit
-        RsRwTerminate();
         SDL_DestroyWindow(gWindow);
         gWindow = NULL;
         RsEventHandler(rsTERMINATE, NULL);
@@ -476,13 +438,12 @@ static int GameMain(void* instance)
 
     CImGuiMenu::Init(gWindow);
 
-    // WS_POPUP's
     if (!bMultipleMonitors || PSGLOBAL(fullScreen))
     {
         SDL_SetWindowBordered(gWindow, false);
         SDL_SetWindowResizable(gWindow, false);
     }
-    // the exclusive mode RwD3D9's device creation took, which the gl3 device leaves to the window
+    // the exclusive mode RwD3D9's device creation took, which librw's device leaves to the window
     // with -w or under a debugger the game goes windowed right away, the latter so a crash leaves the debugger reachable
     rw::bool32 bStartWindowed = DebuggerAttached() || gbStartWindowed;
 
@@ -510,21 +471,7 @@ static int GameMain(void* instance)
         SDL_ShowWindow(gWindow);
     SDL_HideCursor();
 
-    FILE* file = CFileMgr::OpenFile(CFileMgr::GetUserPath("gta_sa.set").c_str(), "rb", true);
-
-    if (file)
-    {
-        if (!ControlsManager.LoadSettings(file))
-        {
-            ControlsManager.ReinitControls();
-        }
-
-        CFileMgr::CloseFile(file);
-    }
-
-    if (gbSaveDialogMode)
-        FrontEndMenuManager.SaveSettings();
-
+    rw::V2d pos;
     pos.x = RsGlobal.screenWidth * 0.5f;
     pos.y = RsGlobal.screenHeight * 0.5f;
 
@@ -535,14 +482,13 @@ static int GameMain(void* instance)
     GammaTable.init();
     CPluginManager::Initialise();
 
-    // boot goes straight from engine init to the world, no frontend or restart
-    auto runFrame = [&]() {
+    while (!RsGlobal.quit)
+    {
         if (bStartWindowed && bRWInitialised && Scene.camera)
         {
             bStartWindowed = FALSE;
             if (!IsWindowedMode())
                 ToggleWindowedMode();
-            // no windowed mode to go to: the fullscreen start the toggle skipped
             if (!IsWindowedMode())
             {
                 ApplyVideoMode(GcurSelVM);
@@ -552,12 +498,12 @@ static int GameMain(void* instance)
 
         // nvidia reflex: the playing game's frame waits before its events are pumped. the menu's and the background's
         // frames are the limiter's: the driver doesn't hold the menu to the cap, nor wake the background in time
-        bool bReflexPaced = bRWInitialised && gGameState == GS_PLAYING_GAME && ForegroundApp && !FrontEndMenuManager.IsField5cSet() && ReflexSleep();
+        bool bReflexPaced = bRWInitialised && gGameState == GS_PLAYING_GAME && ForegroundApp && !FrontEndMenuManager.IsMenuActive() && ReflexSleep();
 
         ProcessEvents();
         if (RsGlobal.quit)
         {
-            return;
+            break;
         }
         // sa-mp's window mode patches ForegroundApp's clear out (windowmode.cpp SetKeepRunning), fullscreen still stops
         else if (ForegroundApp || RunsInBackground())
@@ -565,12 +511,10 @@ static int GameMain(void* instance)
             switch (gGameState)
             {
                 case GS_START_UP:
-                    // sa-mp: remove startup movies and logo playback
                     gGameState = GS_INIT_ONCE;
                     break;
 
                 case GS_INIT_ONCE:
-                    // sa-mp: no loading title during startup
                     CLog::Print("* init: essentials");
                     if (!CGame::InitialiseEssentialsAfterRW())
                     {
@@ -583,8 +527,8 @@ static int GameMain(void* instance)
 
                     isAnisotropySupported();
 
-                    FrontEndMenuManager.m_field33 = false;
-                    FrontEndMenuManager.m_field5c = false;
+                    FrontEndMenuManager.m_bWantsToOpenMenu = false;
+                    FrontEndMenuManager.m_bMenuActive = false;
                     FrontEndMenuManager.DoSettingsBeforeStartingAGame();
                     CPluginManager::NewGame();
 
@@ -600,6 +544,9 @@ static int GameMain(void* instance)
                     CLog::Print("* init: done");
                     gGameState = GS_PLAYING_GAME;
                     AudioEngine.InitialisePostLoading();
+                    if (!s_bAutoexec && CConsole::ExecuteFile("autoexec.cfg"))
+                        CLog::Print("* autoexec.cfg ran");
+                    s_bAutoexec = true;
                     break;
 
                 case GS_PLAYING_GAME:
@@ -612,7 +559,6 @@ static int GameMain(void* instance)
 
                     if (bRWInitialised)
                     {
-                        // the menu frame limiter, reflex's sleep caps instead when it paced the frame
                         float fps = bReflexPaced ? 0.0f : GetFrameLimit();
                         float period = fps > 0.0f ? 1000.0f / fps : 0.0f;
                         if (period <= ms)
@@ -633,7 +579,6 @@ static int GameMain(void* instance)
                             }
                             gMouseCentred = FALSE;
                         }
-                        // wait out the rest of the period instead of spinning the last ms
                         else
                             SDL_DelayPrecise((uint64_t)((period - ms) * 1000000.0f));
                     }
@@ -656,15 +601,11 @@ static int GameMain(void* instance)
 
             SDL_Delay(100);
         }
-    };
-    while (!RsGlobal.quit)
-#ifdef RW_METAL
-        rw::metal::withAutoreleasePool(runFrame);
-#else
-        runFrame();
-#endif
+    }
 
     bRWInitialised = FALSE;
+
+    StopDrawing();
 
     FrontEndMenuManager.UnloadTextures();
 
@@ -676,9 +617,12 @@ static int GameMain(void* instance)
     }
 
     AudioEngine.Shutdown();
+    CJobManager::Shutdown();
     FreeVideoModeList();
     CImGuiMenu::Shutdown();
+    CConsoleWindow::Shutdown();
     CConsole::Shutdown();
+    CLog::Close();
     RsEventHandler(rsRWTERMINATE, NULL);
     ExceptionsSetWindow(NULL);
     SDL_DestroyWindow(gWindow);
@@ -688,7 +632,7 @@ static int GameMain(void* instance)
 #if defined(PLATFORM_WINDOWS)
     RestoreSystemSettings();
 #endif
-    CModLoader::Shutdown(); // mod loader
+    CModLoader::Shutdown();
     SDL_Quit();
 #if defined(PLATFORM_WINDOWS)
     SDL_UnregisterApp();
@@ -698,7 +642,7 @@ static int GameMain(void* instance)
 }
 
 #if !defined(PLATFORM_WINDOWS)
-static int RunGame(int argc, char** argv)
+int main(int argc, char** argv)
 {
     SetCommandLineArgs(argc, argv);
 #if defined(PLATFORM_MACOS)
@@ -707,25 +651,11 @@ static int RunGame(int argc, char** argv)
     const char* folder = SDL_GetBasePath();
     if (folder && !PathExists("models/gta3.img") && !PathExists("models/gta3.img.zst"))
         SetWorkingDirectory(folder);
-#ifdef RW_VULKAN
     // vulkan is moltenvk's, next to the game; without it sdl looks for an installed one
     std::string vulkan = std::string(folder ? folder : "./") + "libMoltenVK.dylib";
     if (PathExists(vulkan.c_str()))
         SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, vulkan.c_str());
 #endif
-#endif
     return GameMain(NULL);
-}
-
-int main(int argc, char** argv)
-{
-#ifdef RW_METAL
-    // cocoa's objects live for the whole run, they need a pool that outlasts them
-    int result;
-    rw::metal::withAutoreleasePool([&] { result = RunGame(argc, argv); });
-    return result;
-#else
-    return RunGame(argc, argv);
-#endif
 }
 #endif

@@ -45,12 +45,13 @@ int CPedGeometryAnalyser::ComputePedShotSide(const CPed& ped, const CVector& Sho
 
     angle += PI / 4.0f;
 
-    if (angle < 0.0f)
+    // a remote player's heading isn't kept within pi
+    while (angle < 0.0f)
         angle += TWOPI;
 
     int quadrant = angle / HALFPI;
 
-    return quadrant;
+    return quadrant % 4;
 }
 
 int CPedGeometryAnalyser::ComputeEntityHitSide(const CVector& vPos, const CVector* segmentplane_normals, const float* segmentplane_ds)
@@ -225,13 +226,13 @@ int CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox(const CPed& ped, co
         CColSphere sphere;
         ComputeEntityBoundingSphere(ped, entity, sphere);
 
-        CVector w = vTargetPos - vStartPos;
+        w = vTargetPos - vStartPos;
         w.z = 0.0f;
         if (w.Magnitude() == 0.0f)
             return 0;
 
         w.Normalise();
-        CVector v = vStartPos;
+        v = vStartPos;
         if (!sphere.IntersectRay(v, w, vPos1, vPos2))
             return 0;
     }
@@ -553,7 +554,6 @@ bool CPedGeometryAnalyser::ComputeEntityBoundingBoxCornersUncached(const float f
             float ped_top = fHeight + 1.0f;
             CVector wld_min, wld_max;
             CVector sphere_min, sphere_max;
-            int i;
 
             for (i = 0; i < pColData->m_nNoOfBoxes; i++)
             {
@@ -775,8 +775,7 @@ int CPedGeometryAnalyser::ComputePedHitSide(const CPed& ped, const CVector& vHit
     ComputeEntityDirs(ped, vPedDirs);
 
     float fBestDot = -1.0f;
-    // left uninitialised on purpose (read unassigned when the first test fails)
-    int iDir;
+    int iDir = 0;            // stays for a speed that isn't a number
     int i;
     for (i = 0; i < 4; i++)
     {

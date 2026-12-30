@@ -1,4 +1,3 @@
-// the bank loader (CAEBankLoader and CAEMP3BankLoader)
 #include "../../Core/CdStream.h"
 #include "../../Core/Exceptions.h"
 #include "../../Core/FileMgr.h"
@@ -12,6 +11,7 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <algorithm>
 #include <string.h>
 #include <vector>
 
@@ -21,7 +21,7 @@ static constexpr int32 MOD_BANK_FLUSH_TIMEOUT = 5000;
 CAEBankLoader::CAEBankLoader()
 {
     m_bInitialised = false;
-    field_66a = 4;
+    m_nStreamChannel = CDSTREAM_AUDIO_CHANNEL;
 }
 
 CAEBankLoader::~CAEBankLoader()
@@ -32,9 +32,9 @@ CAEBankLoader::~CAEBankLoader()
     if (m_bInitialised)
     {
         delete[] m_pBankSlotData;
-        CMemoryMgr::Free(field_1c);
+        CMemoryMgr::Free(m_pBankBuffer);
         delete[] m_pBankLookupData;
-        delete[] field_20;
+        delete[] m_pPakFileHandles;
         delete[] m_pSfxPakSizes;
     }
 }
@@ -43,16 +43,16 @@ void CAEBankLoader::InitialiseBankRequests()
 {
     for (int i = 0; i < 50; i++)
     {
-        field_24[i].Bank = -1;
-        field_24[i].BankSlot = -1;
-        field_24[i].Sound = -1;
-        field_24[i].pBankSlot = NULL;
-        field_24[i].pBuffer = NULL;
-        field_24[i].Status = 0;
+        m_aRequests[i].Bank = -1;
+        m_aRequests[i].BankSlot = -1;
+        m_aRequests[i].Sound = -1;
+        m_aRequests[i].pBankSlot = NULL;
+        m_aRequests[i].pBuffer = NULL;
+        m_aRequests[i].Status = 0;
     }
 
-    field_664 = 0;
-    field_668 = 0;
+    m_nOldestRequest = 0;
+    m_nNextRequest = 0;
 }
 
 void CAEBankLoader::CalculateBankSlotAddresses()
@@ -135,14 +135,14 @@ bool CAEBankLoader::LoadSFXPakLookupFile()
         return false;
     }
 
-    field_20 = new int32[m_nSfxPakCount];
+    m_pPakFileHandles = new int32[m_nSfxPakCount];
     m_pSfxPakSizes = new int64[m_nSfxPakCount]();
 
     if (g_pAEModFiles->HasBankFiles())
     {
         // mod loader: the mods' packs and waves are read by the mods' reader, not the cd stream
         g_pAEModFiles->SetSfxPaks(m_pSfxPakLookupData, m_nSfxPakCount);
-        memset(field_20, 0, sizeof(int32) * m_nSfxPakCount);
+        memset(m_pPakFileHandles, 0, sizeof(int32) * m_nSfxPakCount);
     }
     else
     {
@@ -154,7 +154,7 @@ bool CAEBankLoader::LoadSFXPakLookupFile()
             int32 lsn = CdStream::Open(Filename);
             if (lsn < 0)
                 CFileMgr::LogError("sound pack couldn't be opened: %s", Filename);
-            field_20[i] = lsn < 0 ? 0 : lsn;
+            m_pPakFileHandles[i] = lsn < 0 ? 0 : lsn;
             m_pSfxPakSizes[i] = lsn < 0 ? 0 : CdStream::GetImageSize(lsn);
         }
     }
@@ -188,7 +188,7 @@ void CAEBankLoader::FinishEmptyRequest(tBankRequest* pRequest)
     memset(pSlot->Sounds, 0, sizeof(pSlot->Sounds));
     pSlot->Bank = pRequest->Bank;
     pSlot->NumSounds = 0;
-    field_66c[pRequest->BankSlot] = pRequest->Sound;
+    m_aBankSlotSounds[pRequest->BankSlot] = pRequest->Sound;
 
     CMemoryMgr::Free(pRequest->pBuffer);
     pRequest->Bank = -1;
@@ -202,36 +202,39 @@ void CAEBankLoader::readAudioStreams()
 {
     ZoneScopedN("CAEBankLoader::readAudioStreams");
 
+    std::unique_lock<std::recursive_mutex> lock(m_lock);
     // always on, the sdl cd stream's timing hits the race on every start
     // fix: the requests share one CD stream channel, so two for one bank slot could end out of order (the original's
     // race, hanging InitialisePostLoading). The status is read once per pass and requests are served oldest first
     // mod loader: with the mods' banks, the mods' reader stands in for the channel, one read at a time as well
     bool bModBanks = g_pAEModFiles->HasBankFiles();
-    int ChannelStatus = bModBanks ? g_pAEModFiles->GetBankReadStatus() : CdStream::GetStatus(field_66a);
+    int ChannelStatus = bModBanks ? g_pAEModFiles->GetBankReadStatus() : CdStream::GetStatus(m_nStreamChannel);
 
     for (int Age = 0; Age < 50; Age++)
     {
-        int i = (field_668 + Age) % 50;
-        tBankRequest* pRequest = &field_24[i];
+        int i = (m_nNextRequest + Age) % 50;
+        tBankRequest* pRequest = &m_aRequests[i];
 
         switch (pRequest->Status)
         {
             case 3:
                 if (ChannelStatus == 0 && pRequest->Sound != -1)
                 {
+                    lock.unlock();
                     memcpy(GetBankSlotMemory(pRequest->BankSlot, pRequest->NumBytes), pRequest->pData, pRequest->NumBytes);
+                    lock.lock();
                     m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
                     m_pBankSlotData[pRequest->BankSlot].Sounds[pRequest->Sound].BankOffset = 0;
                     m_pBankSlotData[pRequest->BankSlot].Sounds[(pRequest->Sound + 1) % SFX_BANK_MAX_SOUNDS].BankOffset = pRequest->NumBytes;
-                    field_66c[pRequest->BankSlot] = pRequest->Sound;
+                    m_aBankSlotSounds[pRequest->BankSlot] = pRequest->Sound;
                     CMemoryMgr::Free(pRequest->pBuffer);
                     pRequest->Bank = -1;
                     pRequest->BankSlot = -1;
                     pRequest->Sound = -1;
                     pRequest->pBuffer = NULL;
                     pRequest->Status = 0;
-                    if (field_664 == i)
-                        field_664 = (field_664 + 1) % 50;
+                    if (m_nOldestRequest == i)
+                        m_nOldestRequest = (m_nOldestRequest + 1) % 50;
                 }
                 break;
             case 2:
@@ -242,11 +245,13 @@ void CAEBankLoader::readAudioStreams()
                         FinishEmptyRequest(pRequest);
                     else if (pRequest->Sound == -1)
                     {
+                        lock.unlock();
                         memcpy(GetBankSlotMemory(pRequest->BankSlot, pRequest->NumBytes), pRequest->pData + sizeof(tBankHeader), pRequest->NumBytes);
+                        lock.lock();
                         memcpy(m_pBankSlotData[pRequest->BankSlot].Sounds, ((tBankHeader*)pRequest->pData)->Sounds, sizeof(tSound) * SFX_BANK_MAX_SOUNDS);
                         m_pBankSlotData[pRequest->BankSlot].Bank = pRequest->Bank;
                         m_pBankSlotData[pRequest->BankSlot].NumSounds = ((tBankHeader*)pRequest->pData)->NumSounds;
-                        field_66c[pRequest->BankSlot] = -1;
+                        m_aBankSlotSounds[pRequest->BankSlot] = -1;
                         CMemoryMgr::Free(pRequest->pBuffer);
                         pRequest->Bank = -1;
                         pRequest->BankSlot = -1;
@@ -259,7 +264,7 @@ void CAEBankLoader::readAudioStreams()
                         memcpy(m_pBankSlotData[pRequest->BankSlot].Sounds, ((tBankHeader*)pRequest->pData)->Sounds, sizeof(tSound) * SFX_BANK_MAX_SOUNDS);
                         m_pBankSlotData[pRequest->BankSlot].Bank = -1;
                         m_pBankSlotData[pRequest->BankSlot].NumSounds = -1;
-                        field_66c[pRequest->BankSlot] = -1;
+                        m_aBankSlotSounds[pRequest->BankSlot] = -1;
 
                         tBankHeader* pHeader = (tBankHeader*)pRequest->pData;
                         tSound* pSound;
@@ -285,7 +290,7 @@ void CAEBankLoader::readAudioStreams()
                         if (bModBanks)
                             g_pAEModFiles->ReadBank(pRequest->Bank, pRequest->Offset - m_pBankLookupData[pRequest->Bank].FileOffset, pRequest->pData, pRequest->NumBytes);
                         else
-                            CdStream::Read(field_66a, pRequest->pBuffer, field_20[pRequest->PackFile] | (Sector & 0xffffff), NumSectors);
+                            CdStream::Read(m_nStreamChannel, pRequest->pBuffer, m_pPakFileHandles[pRequest->PackFile] | (Sector & 0xffffff), NumSectors);
                         pRequest->Status = 3;
                         ChannelStatus = CDSTREAM_STATUS_READING;
                     }
@@ -310,13 +315,12 @@ void CAEBankLoader::readAudioStreams()
 
                     pRequest->pBuffer = CMemoryMgr::Malloc(NumSectors << 11, 0);
                     pRequest->pData = (char*)pRequest->pBuffer + (pRequest->Offset - (Sector << 11));
-                    // a failed read leaves the header empty
                     memset(pRequest->pData, 0, sizeof(tBankHeader));
                     if (bModBanks)
                         g_pAEModFiles->ReadBank(pRequest->Bank, pRequest->Offset - m_pBankLookupData[pRequest->Bank].FileOffset, pRequest->pData,
                                                 pRequest->Sound == -1 ? pRequest->NumBytes + sizeof(tBankHeader) : sizeof(tBankHeader));
                     else
-                        CdStream::Read(field_66a, pRequest->pBuffer, field_20[pRequest->PackFile] | (Sector & 0xffffff), NumSectors);
+                        CdStream::Read(m_nStreamChannel, pRequest->pBuffer, m_pPakFileHandles[pRequest->PackFile] | (Sector & 0xffffff), NumSectors);
                     pRequest->Status = 2;
                     ChannelStatus = CDSTREAM_STATUS_READING;
                 }
@@ -327,13 +331,14 @@ void CAEBankLoader::readAudioStreams()
 
 char* CAEBankLoader::GetBankSlotMemory(int16 BankSlotID, uint32 NumBytes)
 {
-    char* pMemory = m_pBankSlotData[BankSlotID].SRAMAddress + field_1c;
+    const tBankSlot& slot = m_pBankSlotData[BankSlotID];
+    std::vector<char>& large = m_largeSlots[BankSlotID];
 
-    // mod loader: the mods' banks can outgrow BankSlot.dat's slots
-    if (g_pAEModFiles->HasBankFiles())
-        return g_pAEModFiles->GetBankSlotMemory(BankSlotID, NumBytes, pMemory, m_pBankSlotData[BankSlotID].NumBytes);
+    // fix: the original wrote a bank larger than its slot over the next ones: repacked sounds muted the menu's
+    if (NumBytes > std::max<size_t>(slot.NumBytes, large.size()))
+        large.resize(NumBytes);
 
-    return pMemory;
+    return large.empty() ? m_pBankBuffer + slot.SRAMAddress : large.data();
 }
 
 tBankLookup* CAEBankLoader::GetBankLookup(uint16 BankID)
@@ -352,6 +357,7 @@ float CAEBankLoader::GetSoundHeadroom(uint16 SoundID, int16 BankSlotID)
     if (!m_bInitialised)
         return 0.0f;
 
+    std::lock_guard<std::recursive_mutex> lock(m_lock);
     return m_pBankSlotData[BankSlotID].Sounds[SoundID].Headroom / 100.0f;
 }
 
@@ -360,6 +366,7 @@ bool CAEMP3BankLoader::IsSoundBankLoaded(uint16 BankID, int16 BankSlotID)
     if (!m_bInitialised)
         return false;
 
+    std::lock_guard<std::recursive_mutex> lock(m_lock);
     return m_pBankSlotData[BankSlotID].Bank == BankID;
 }
 
@@ -379,7 +386,7 @@ void* CAEMP3BankLoader::GetSoundBuffer(uint16 SoundID, int16 BankSlotID, uint32*
     short Bank = m_pBankSlotData[BankSlotID].Bank;
 
     if (Bank == -1 || (m_pBankSlotData[BankSlotID].NumSounds != -1 && m_pBankSlotData[BankSlotID].NumSounds <= SoundID) ||
-        (m_pBankSlotData[BankSlotID].NumSounds == -1 && field_66c[BankSlotID] != SoundID))
+        (m_pBankSlotData[BankSlotID].NumSounds == -1 && m_aBankSlotSounds[BankSlotID] != SoundID))
         return NULL;
 
     if ((SoundID < SFX_BANK_MAX_SOUNDS && m_pBankSlotData[BankSlotID].NumSounds == -1) || SoundID < m_pBankSlotData[BankSlotID].NumSounds - 1)
@@ -402,7 +409,8 @@ int CAEMP3BankLoader::GetLoopOffset(uint16 SoundID, int16 BankSlotID)
 
 bool CAEMP3BankLoader::IsSoundLoaded(uint16 BankID, uint16 SoundID, int16 BankSlotID)
 {
-    if (m_bInitialised && m_pBankSlotData[BankSlotID].Bank == BankID && field_66c[BankSlotID] == SoundID)
+    std::lock_guard<std::recursive_mutex> lock(m_lock);
+    if (m_bInitialised && m_pBankSlotData[BankSlotID].Bank == BankID && m_aBankSlotSounds[BankSlotID] == SoundID)
         return true;
 
     return false;
@@ -420,7 +428,6 @@ void CAEBankLoader::UpdateVirtualChannels(tVirtualChannelSettings* pSettings, in
 {
     ZoneScopedN("CAEBankLoader::UpdateVirtualChannels");
 
-    // a dead debug block, folded away with no code
     bool bDebug = false;
     if (bDebug)
     {
@@ -512,7 +519,6 @@ void CAEBankLoader::UpdateVirtualChannels(tVirtualChannelSettings* pSettings, in
                                 LoopStartOffset, m_pBankSlotData[pSettings->BankSlotIDs[VirtualChannel]].Sounds[pSettings->SoundIDs[VirtualChannel]].Frequency, 1);
                         }
 
-                        // a dead store, overwritten below
                         pLoopTimes[VirtualChannel] = LoopStartOffset;
                         pSoundLengths[VirtualChannel] = SoundLength;
                         pLoopTimes[VirtualChannel] = LoopStartTime;
@@ -569,8 +575,9 @@ bool CAEBankLoader::LoadBankSlotFile()
 
     CalculateBankSlotAddresses();
 
-    field_18 = m_pBankSlotData[m_nBankSlotCount - 1].SRAMAddress + m_pBankSlotData[m_nBankSlotCount - 1].NumBytes;
-    field_1c = (char*)CMemoryMgr::Malloc(field_18, 0);
+    m_nBankBufferSize = m_pBankSlotData[m_nBankSlotCount - 1].SRAMAddress + m_pBankSlotData[m_nBankSlotCount - 1].NumBytes;
+    m_pBankBuffer = (char*)CMemoryMgr::Malloc(m_nBankBufferSize, 0);
+    m_largeSlots.resize(m_nBankSlotCount);
 
     return true;
 }
@@ -585,28 +592,33 @@ void CAEMP3BankLoader::LoadSoundBank(uint16 BankID, int16 BankSlotID)
     if (BankID >= m_nBankCount || BankSlotID < 0 || BankSlotID >= m_nBankSlotCount)
         return;
 
+    std::lock_guard<std::recursive_mutex> lock(m_lock);
     if (IsSoundBankLoaded(BankID, BankSlotID))
         return;
 
     int i = 0;
     while (i < 50)
     {
-        if (field_24[i].Bank == BankID && field_24[i].BankSlot == BankSlotID)
+        if (m_aRequests[i].Bank == BankID && m_aRequests[i].BankSlot == BankSlotID)
             return;
         i++;
     }
 
+    // fix: with all of them waiting the original wrote over the oldest, being read maybe. Who needs it asks again
+    if (m_aRequests[m_nNextRequest].Status)
+        return;
+
     tBankLookup* pLookup = GetBankLookup(BankID);
 
-    field_24[field_668].Bank = BankID;
-    field_24[field_668].BankSlot = BankSlotID;
-    field_24[field_668].Sound = -1;
-    field_24[field_668].pBankSlot = &m_pBankSlotData[BankSlotID];
-    field_24[field_668].PackFile = pLookup->PackFile;
-    field_24[field_668].Offset = pLookup->FileOffset;
-    field_24[field_668].NumBytes = pLookup->NumBytes;
-    field_24[field_668].Status = 1;
-    field_668 = (field_668 + 1) % 50;
+    m_aRequests[m_nNextRequest].Bank = BankID;
+    m_aRequests[m_nNextRequest].BankSlot = BankSlotID;
+    m_aRequests[m_nNextRequest].Sound = -1;
+    m_aRequests[m_nNextRequest].pBankSlot = &m_pBankSlotData[BankSlotID];
+    m_aRequests[m_nNextRequest].PackFile = pLookup->PackFile;
+    m_aRequests[m_nNextRequest].Offset = pLookup->FileOffset;
+    m_aRequests[m_nNextRequest].NumBytes = pLookup->NumBytes;
+    m_aRequests[m_nNextRequest].Status = 1;
+    m_nNextRequest = (m_nNextRequest + 1) % 50;
 }
 
 void CAEMP3BankLoader::LoadSound(uint16 BankID, uint16 SoundID, int16 BankSlotID)
@@ -619,27 +631,31 @@ void CAEMP3BankLoader::LoadSound(uint16 BankID, uint16 SoundID, int16 BankSlotID
     if (SoundID >= SFX_BANK_MAX_SOUNDS || BankID >= m_nBankCount || BankSlotID < 0 || BankSlotID >= m_nBankSlotCount)
         return;
 
+    std::lock_guard<std::recursive_mutex> lock(m_lock);
     if (IsSoundLoaded(BankID, SoundID, BankSlotID))
         return;
 
     int i = 0;
     while (i < 50)
     {
-        if (field_24[i].Sound == SoundID && field_24[i].Bank == BankID && field_24[i].BankSlot == BankSlotID)
+        if (m_aRequests[i].Sound == SoundID && m_aRequests[i].Bank == BankID && m_aRequests[i].BankSlot == BankSlotID)
             return;
         i++;
     }
 
+    if (m_aRequests[m_nNextRequest].Status)
+        return;
+
     tBankLookup* pLookup = GetBankLookup(BankID);
 
-    field_24[field_668].Bank = BankID;
-    field_24[field_668].BankSlot = BankSlotID;
-    field_24[field_668].Sound = SoundID;
-    field_24[field_668].pBankSlot = &m_pBankSlotData[BankSlotID];
-    field_24[field_668].PackFile = pLookup->PackFile;
-    field_24[field_668].Offset = pLookup->FileOffset;
-    field_24[field_668].Status = 1;
-    field_668 = (field_668 + 1) % 50;
+    m_aRequests[m_nNextRequest].Bank = BankID;
+    m_aRequests[m_nNextRequest].BankSlot = BankSlotID;
+    m_aRequests[m_nNextRequest].Sound = SoundID;
+    m_aRequests[m_nNextRequest].pBankSlot = &m_pBankSlotData[BankSlotID];
+    m_aRequests[m_nNextRequest].PackFile = pLookup->PackFile;
+    m_aRequests[m_nNextRequest].Offset = pLookup->FileOffset;
+    m_aRequests[m_nNextRequest].Status = 1;
+    m_nNextRequest = (m_nNextRequest + 1) % 50;
 }
 
 void CAEMP3BankLoader::ReloadModBanks(void (*pStopSounds)(int16 BankSlotID))
@@ -653,7 +669,7 @@ void CAEMP3BankLoader::ReloadModBanks(void (*pStopSounds)(int16 BankSlotID))
         readAudioStreams();
         bool bBusy = g_pAEModFiles->GetBankReadStatus() != 0;
         for (int32 i = 0; i < 50 && !bBusy; i++)
-            bBusy = field_24[i].Status != 0;
+            bBusy = m_aRequests[i].Status != 0;
         if (!bBusy)
             break;
         if (waited >= MOD_BANK_FLUSH_TIMEOUT)
@@ -675,9 +691,9 @@ void CAEMP3BankLoader::ReloadModBanks(void (*pStopSounds)(int16 BankSlotID))
 
         // a looping sound reads the slot's memory as it plays
         pStopSounds(slot);
-        int16 sound = field_66c[slot];
+        int16 sound = m_aBankSlotSounds[slot];
         m_pBankSlotData[slot].Bank = -1;
-        field_66c[slot] = -1;
+        m_aBankSlotSounds[slot] = -1;
         if (sound == -1)
             LoadSoundBank(bank, slot);
         else
@@ -703,7 +719,7 @@ bool CAEBankLoader::Initialise()
 
     // mod loader: the banks with the mods' waves in, and their reader
     if (g_pAEModFiles->HasBankFiles())
-        g_pAEModFiles->BuildBanks(m_pBankLookupData, m_nBankCount, m_nBankSlotCount);
+        g_pAEModFiles->BuildBanks(m_pBankLookupData, m_nBankCount);
 
     return true;
 }

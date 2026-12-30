@@ -2,8 +2,6 @@ add_executable(gta_sa WIN32
 	Network/Checkpoints.cpp
 	Core/Archive/ArchiveFiles.cpp
 	Core/Archive/ArchiveFS.cpp
-	Core/Archive/CryptoContext.cpp
-	Core/Archive/Hasher.cpp
 	Core/Archive/KeyPair.cpp
 	Core/Archive/Signer.cpp
 	Core/Archive/TinyEncrypt.cpp
@@ -13,6 +11,8 @@ add_executable(gta_sa WIN32
 	Network/LocalPlayer.cpp
 	Network/Pools/MenuPool.cpp
 	Network/NetGame.cpp
+	Network/CustomModels/CustomModels.cpp
+	Network/CustomModels/ModelFile.cpp
 	Network/Offline.cpp
 	Network/NetRPC.cpp
 	Animation/PedAnims.cpp
@@ -28,9 +28,12 @@ add_executable(gta_sa WIN32
 	Network/Pools/PickupPool.cpp
 	Network/Pools/PlayerPool.cpp
 	Network/RemotePlayer.cpp
-	Network/RakHook.cpp
-	Network/RPCIDs.cpp
+	Network/Transport/NetClient.cpp
+	Network/Transport/NetMessages.cpp
+	Network/Transport/NetSend.cpp
+	Network/RpcQueue.cpp
 	Network/ScriptRPC.cpp
+	Network/SyncRecord.cpp
 	Network/Pools/TextDrawPool.cpp
 	Network/Pools/VehiclePool.cpp
 	Animation/AnimBlendAssocGroup.cpp
@@ -91,6 +94,7 @@ add_executable(gta_sa WIN32
 	Collision/ColLine.cpp
 	Collision/ColLoader.cpp
 	Collision/Collision.cpp
+	Collision/CollisionCrowd.cpp
 	Collision/CollisionGrid.cpp
 	Collision/CollisionPlugin.cpp
 	Collision/ColModel.cpp
@@ -136,10 +140,13 @@ add_executable(gta_sa WIN32
 	Core/FileMgr.cpp
 	World/Fire.cpp
 	World/Game.cpp
-	Core/General.cpp
 	Core/KeyGen.cpp
 	Core/StbImage.cpp
+	Core/Console.cpp
+	Core/IniFile.cpp
 	Core/Log.cpp
+	Core/SHA1.cpp
+	Core/CRC32.cpp
 	App/Frame.cpp
 	Peds/Input/Pad.cpp
 	World/Entity/Physical.cpp
@@ -148,30 +155,33 @@ add_executable(gta_sa WIN32
 	World/Pools.cpp
 	Core/Templates/PtrList.cpp
 	Core/Templates/QuadTree.cpp
+	Core/Threading/JobManager.cpp
+	Core/Threading/Thread.cpp
 	World/References.cpp
-	Renderer/World/Renderer.cpp
+	World/Scene/Renderer.cpp
 	World/Ropes.cpp
 	Peds/Stats.cpp
 	Collision/SurfaceTable.cpp
 	World/Weather/TimeCycle.cpp
 	Core/Timer.cpp
 	World/World.cpp
+	World/WorldTick.cpp
 	World/Zones.cpp
 	World/Camera/ScriptCamera.cpp
-	Renderer/World/Effects/Fx.cpp
-	Renderer/World/Effects/FxEmitter.cpp
-	Renderer/World/Effects/FxInfo.cpp
-	Renderer/World/Effects/FxInterp.cpp
+	World/Scene/Effects/Fx.cpp
+	World/Scene/Effects/FxEmitter.cpp
+	World/Scene/Effects/FxInfo.cpp
+	World/Scene/Effects/FxInterp.cpp
 	Core/Templates/ItemList.cpp
-	Renderer/World/Effects/FxLoad.cpp
-	Renderer/World/Effects/FxManager.cpp
-	Renderer/World/Effects/FxMem.cpp
-	Renderer/World/Effects/FxPrim.cpp
-	Renderer/World/Effects/FxSystem.cpp
-	Renderer/World/Effects/FxUtils.cpp
-	Renderer/World/Effects/Skidmarks.cpp
-	Renderer/World/Effects/SpecialFX.cpp
-	Renderer/World/Effects/WaterCannon.cpp
+	World/Scene/Effects/FxLoad.cpp
+	World/Scene/Effects/FxManager.cpp
+	World/Scene/Effects/FxMem.cpp
+	World/Scene/Effects/FxPrim.cpp
+	World/Scene/Effects/FxSystem.cpp
+	World/Scene/Effects/FxUtils.cpp
+	World/Scene/Effects/Skidmarks.cpp
+	World/Scene/Effects/SpecialFX.cpp
+	World/Scene/Effects/WaterCannon.cpp
 	Peds/Events/EventHandler.cpp
 	Peds/Events/EventGroup.cpp
 	Peds/Events/Events.cpp
@@ -180,6 +190,7 @@ add_executable(gta_sa WIN32
 	FrontEnd/Hud.cpp
 	FrontEnd/LoadingScreen.cpp
 	FrontEnd/Menus.cpp
+	FrontEnd/MenuSettings.cpp
 	FrontEnd/MenuSystem.cpp
 	FrontEnd/Radar.cpp
 	ModLoader/DataMerge.cpp
@@ -189,7 +200,6 @@ add_executable(gta_sa WIN32
 	ModLoader/ModLoader.cpp
 	ModLoader/ModRefresh.cpp
 	ModLoader/ModStreaming.cpp
-	ModLoader/ModLoaderIni.cpp
 	ModLoader/ModLoaderMenu.cpp
 	Plugins/PluginApi.cpp
 	Plugins/PluginCamera.cpp
@@ -220,6 +230,8 @@ add_executable(gta_sa WIN32
 	ModelInfo/BaseModelInfo.cpp
 	ModelInfo/ClumpModelInfo.cpp
 	ModelInfo/LodAtomicModelInfo.cpp
+	ModelInfo/CustomModelSlots.cpp
+	ModelInfo/ModelCheck.cpp
 	ModelInfo/ModelInfo.cpp
 	ModelInfo/PedModelInfo.cpp
 	ModelInfo/VehicleModelInfo.cpp
@@ -257,34 +269,35 @@ add_executable(gta_sa WIN32
 	Peds/IK/IKChain.cpp
 	World/2dEffect.cpp
 	World/Birds.cpp
-	Renderer/World/Clouds.cpp
-	Renderer/World/Coronas.cpp
-	Renderer/CustomCarPlateMgr.cpp
+	World/Scene/Clouds.cpp
+	World/Scene/Coronas.cpp
+	World/Scene/CustomCarPlateMgr.cpp
+	World/Scene/DebugDraw.cpp
 	Renderer/CustomRoadsignMgr.cpp
 	Renderer/Draw.cpp
 	World/Fluff.cpp
 	Renderer/Font.cpp
 	World/Glass.cpp
-	Renderer/World/Frame.cpp
-	Renderer/World/GpuScene.cpp
-	Renderer/Im2dCache.cpp
+	World/Scene/Frame.cpp
+	World/Scene/GpuScene.cpp
 	Renderer/Gamma.cpp
 	Renderer/MBlur.cpp
-	Renderer/World/Occlusion.cpp
-	Renderer/World/PointLights.cpp
-	Renderer/World/PostEffects.cpp
-	Renderer/World/CloudLayer.cpp
-	Renderer/World/RealSkybox.cpp
-	Renderer/World/RealTimeShadow.cpp
-	Renderer/World/RtShadows.cpp
-	Renderer/World/Shadows.cpp
+	World/Scene/Occlusion.cpp
+	World/Scene/PointLights.cpp
+	World/Scene/PostEffects.cpp
+	World/Scene/CloudLayer.cpp
+	World/Scene/RealSkybox.cpp
+	World/Scene/RealTimeShadow.cpp
+	World/Scene/RtShadows.cpp
+	World/Scene/Shadows.cpp
 	Renderer/Sprite.cpp
 	Renderer/Sprite2d.cpp
-	Renderer/World/StencilShadows.cpp
+	World/Scene/StencilShadows.cpp
 	World/Streaming/Streaming.cpp
+	World/Streaming/StreamingThread.cpp
 	World/Weather/Weather.cpp
 	World/Weather/WindModifiers.cpp
-	Renderer/World/WorldScan.cpp
+	World/Scene/WorldScan.cpp
 	World/ZoneCull.cpp
 	World/Streaming/StreamingUtil.cpp
 	Renderer/RwStuff/Handy.cpp
@@ -293,11 +306,11 @@ add_executable(gta_sa WIN32
 	Renderer/RwStuff/NodeNamePlugin.cpp
 	Renderer/RwStuff/PipelinePlugin.cpp
 	Renderer/RwStuff/RwCam.cpp
-	Renderer/RwStuff/RwPlugins.cpp
+	App/RwPlugins.cpp
 	Renderer/RwStuff/TexDb.cpp
 	Renderer/RwStuff/TxdLoad.cpp
 	Renderer/RwStuff/TxdStore.cpp
-	Renderer/World/VisibilityPlugins.cpp
+	World/Scene/VisibilityPlugins.cpp
 	Renderer/RwStuff/WindPlugin.cpp
 	Peds/Tasks/Task.cpp
 	Peds/Tasks/TaskAnims.cpp
@@ -315,6 +328,7 @@ add_executable(gta_sa WIN32
 	FrontEnd/Messages.cpp
 	FrontEnd/Text.cpp
 	Core/Charset.cpp
+	Core/CpuInfo.cpp
 	Vehicles/Automobile.cpp
 	Vehicles/Bike.cpp
 	Vehicles/Bmx.cpp
@@ -346,6 +360,7 @@ add_executable(gta_sa WIN32
 	App/main.cpp
 	App/StartupLog.cpp
 	App/Window.cpp
+	App/Input/Binds.cpp
 	App/Input/Input.cpp
 	App/Events.cpp
 	App/Input/Keyboard.cpp
@@ -357,6 +372,7 @@ add_executable(gta_sa WIN32
 	Audio/ScriptAudioStream.cpp
 	GUI/Labels/ChatBubble.cpp
 	GUI/Windows/ChatWindow.cpp
+	GUI/Windows/DownloadWindow.cpp
 	GUI/Windows/CmdProcs.cpp
 	GUI/ClientConfig.cpp
 	GUI/Windows/CmdWindow.cpp
@@ -364,13 +380,13 @@ add_executable(gta_sa WIN32
 	GUI/Windows/Dialog.cpp
 	GUI/DXUT/DXUTGui.cpp
 	GUI/DXUT/DXUTIME.cpp
-	GUI/Windows/DownloadWindow.cpp
 	GUI/DXUT/FontFace.cpp
 	GUI/DXUT/FontRender.cpp
 	GUI/Menu/GraphicsMenu.cpp
 	GUI/Gui.cpp
 	GUI/Menu/ImGuiMenu.cpp
-	GUI/Windows/Console.cpp
+	GUI/Windows/ConsoleWindow.cpp
+	GUI/Windows/DebugOverlay.cpp
 	GUI/DXUT/GuiBase.cpp
 	GUI/Windows/HelpDialog.cpp
 	GUI/Labels/Label.cpp
@@ -388,21 +404,22 @@ add_executable(gta_sa WIN32
 )
 
 if(WIN32)
-	target_sources(gta_sa PRIVATE App/gta_sa.rc App/DeviceDialog.cpp Core/Platform/windows.cpp)
+	target_sources(gta_sa PRIVATE App/gta_sa.rc App/DeviceDialog.cpp $<$<BOOL:${MSVC}>:Core/Platform/CrashWindow.cpp> Core/Platform/windows.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_sources(gta_sa PRIVATE Core/Platform/posix.cpp Core/Platform/linux.cpp)
 elseif(APPLE)
 	target_sources(gta_sa PRIVATE Core/Platform/posix.cpp Core/Platform/macos.cpp)
-	if(GTA_RENDERER STREQUAL "METAL")
-		target_sources(gta_sa PRIVATE GUI/ImGuiMenuMetal.mm)
-		set_source_files_properties(GUI/ImGuiMenuMetal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-	endif()
 else()
 	message(FATAL_ERROR "no platform layer for ${CMAKE_SYSTEM_NAME}")
 endif()
 # the system's headers have names of the game's
 set_source_files_properties(Core/Platform/windows.cpp Core/Platform/posix.cpp Core/Platform/linux.cpp Core/Platform/macos.cpp
 	PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+# Core/Maths/SIMD.h's functions inlined in a debug build too
+if(MSVC)
+	set_source_files_properties(Core/Maths/Matrix.cpp Core/Maths/Vector.cpp Collision/Collision.cpp Renderer/Pipes/CustomBuildingDNPipeline.cpp
+		PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:/Ob1>")
+endif()
 
 # the commit, branch and day of the build for the console's start, looked at on each build
 find_package(Git QUIET)
@@ -417,20 +434,40 @@ target_include_directories(gta_sa PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 set_target_properties(gta_sa PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_precompile_headers(gta_sa PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${GTA_SRC_DIR}/stdafx.h>)
+# these don't know the game: base.h in place of the precompiled header, that has the game in it
+get_target_property(BASE_SOURCES gta_sa SOURCES)
+list(FILTER BASE_SOURCES INCLUDE REGEX "^(Core|Network/Transport|Renderer)/.*\\.cpp$")
+list(FILTER BASE_SOURCES EXCLUDE REGEX "^Core/Platform/")
+set_source_files_properties(${BASE_SOURCES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_property(SOURCE ${BASE_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/FIbase.h,-includebase.h>")
 
 target_include_directories(gta_sa PRIVATE
 	${GTA_SRC_DIR}
 	${CMAKE_SOURCE_DIR}/include
 	${THIRDPARTY_DIR}
 	${THIRDPARTY_DIR}/dr_libs)
-target_compile_definitions(gta_sa PRIVATE $<$<CONFIG:Debug>:_DEBUG> $<$<NOT:$<CONFIG:Debug>>:NDEBUG>)
-target_link_libraries(gta_sa PRIVATE librw librwgta RakNet SDL3::SDL3 CURL::libcurl Freetype::Freetype Vorbis::vorbisfile OpenAL::OpenAL Tracy::TracyClient imgui zstd)
+target_compile_definitions(gta_sa PRIVATE $<UPPER_CASE:$<CONFIG>>_BUILD)
+# the hash alone, without its file and text helpers
+target_compile_definitions(gta_sa PRIVATE SHA1_NO_UTILITY_FUNCTIONS SHA1_NO_STL_FUNCTIONS)
+# a printf whose arguments don't fit its text doesn't compile
+if(MSVC)
+	target_compile_options(gta_sa PRIVATE /we4473 /we4474 /we4477)
+else()
+	target_compile_options(gta_sa PRIVATE -Werror=format -Wno-format-zero-length)
+	# a text longer than its buffer is just cut, only gcc checks it with the rest
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		target_compile_options(gta_sa PRIVATE -Wno-format-truncation -Wno-error=format-overflow)
+	endif()
+endif()
+target_link_libraries(gta_sa PRIVATE librw RakNet::RakNet SDL3::SDL3 CURL::libcurl Freetype::Freetype Vorbis::vorbisfile OpenAL::OpenAL Tracy::TracyClient imgui zstd lzma)
 
 if(WIN32)
-	target_compile_definitions(gta_sa PRIVATE WIN32 _WINDOWS _WINSOCKAPI_ CURL_STATICLIB)
-	target_link_libraries(gta_sa PRIVATE iconv winmm ws2_32 crypt32 secur32 bcrypt iphlpapi imm32 setupapi version cfgmgr32 psapi comctl32 dbghelp)
+	target_compile_definitions(gta_sa PRIVATE WIN32 _WINDOWS _WINSOCKAPI_)
+	target_link_libraries(gta_sa PRIVATE iconv winmm ws2_32 crypt32 secur32 bcrypt iphlpapi imm32 setupapi version cfgmgr32 psapi comctl32 dbghelp $<$<BOOL:${MSVC}>:BugTrap>)
 	if(MSVC)
-		target_compile_options(gta_sa PRIVATE /W3)
+		target_compile_options(gta_sa PRIVATE ${GTA_MSVC_WARNINGS})
+		# the symbols' name alone goes into the binary, not the path it was built at
+		target_link_options(gta_sa PRIVATE /PDBALTPATH:$<TARGET_PDB_FILE_NAME:gta_sa>)
 		# silentpatch's: the device dialog with the system's visual styles, common controls 6
 		target_link_options(gta_sa PRIVATE "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'")
 	endif()
@@ -443,7 +480,4 @@ else()
 	find_package(Threads REQUIRED)
 	target_compile_definitions(gta_sa PRIVATE HAVE_FONTCONFIG)
 	target_link_libraries(gta_sa PRIVATE Fontconfig::Fontconfig Threads::Threads ${CMAKE_DL_LIBS})
-	if(APPLE)
-		target_link_libraries(gta_sa PRIVATE iconv)
-	endif()
 endif()

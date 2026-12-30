@@ -3,11 +3,15 @@
 #include "Platform/platform.h"
 #include "_crt_extensions.h"
 
+#include <atomic>
 #include <iconv.h>
 #include <mutex>
 
 #include <errno.h>
+#include <set>
+#include <stdio.h>
 #include <string.h>
+#include <string>
 #include <wchar.h>
 
 bool CharsetExists(const char* charset)
@@ -21,24 +25,26 @@ bool CharsetExists(const char* charset)
 
 #define MAX_CHARSET_NAME 64
 
-// empty for the system's
-static char s_serverCharset[MAX_CHARSET_NAME];
+// null for the system's. the network's thread reads it, the names stay where they are
+static std::atomic<const char*> s_pServerCharset;
+static std::set<std::string> s_serverCharsets;
 
 const char* GetServerCharset()
 {
-    return s_serverCharset[0] ? s_serverCharset : GetSystemCharset();
+    const char* pCharset = s_pServerCharset;
+    return pCharset ? pCharset : GetSystemCharset();
 }
 
 bool SetServerCharset(const char* charset)
 {
     if (!charset || !*charset)
     {
-        s_serverCharset[0] = '\0';
+        s_pServerCharset = nullptr;
         return true;
     }
-    if (strlen(charset) >= sizeof(s_serverCharset) || !CharsetExists(charset))
+    if (strlen(charset) >= MAX_CHARSET_NAME || !CharsetExists(charset))
         return false;
-    StrCopy(s_serverCharset, charset);
+    s_pServerCharset = s_serverCharsets.insert(charset).first->c_str();
     return true;
 }
 
@@ -165,6 +171,19 @@ size_t Utf8ToServer(const char* text, char* out, size_t outSize)
     return ConvertCharset("UTF-8", GetServerCharset(), text, out, outSize);
 }
 
+size_t SystemToUtf8(const char* text, char* out, size_t outSize)
+{
+    const char* end = text;
+    while (end && *end && (unsigned char)*end < 0x80)
+        end++;
+    if (end && *end)
+        return ConvertCharset(GetSystemCharset(), "UTF-8", text, out, outSize);
+    if (outSize == 0)
+        return 0;
+    snprintf(out, outSize, "%s", text ? text : "");
+    return strlen(out);
+}
+
 size_t Utf8CharLength(const char* text)
 {
     // the terminator doesn't continue a character, so the length left isn't needed
@@ -289,7 +308,7 @@ int Utf8Encode(uint32_t codepoint, char* out)
 uint32_t WideDecode(const wchar_t*& text, const wchar_t* end)
 {
     uint32_t c = (uint32_t)*text++;
-    if (sizeof(wchar_t) == 2)
+    if constexpr (sizeof(wchar_t) == 2)
     {
         c &= 0xffff;
         if (c >= 0xd800 && c <= 0xdbff && text < end && ((uint32_t)*text & 0xfc00) == 0xdc00)

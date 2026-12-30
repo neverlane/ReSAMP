@@ -3,7 +3,6 @@
 #include "../Collision/ColModel.h"
 #include "../Collision/ColPoint.h"
 #include "../Collision/Collision.h"
-#include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
 #include "../FrontEnd/Messages.h"
@@ -18,13 +17,13 @@
 #include "../Peds/Tasks/TaskCar.h"
 #include "../Peds/Tasks/TaskGoTo.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Planes.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/ShotInfo.h"
 #include "../World/Objects/Object.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Shadows.h"
 #include "../World/World.h"
 #include "Commands.h"
 #include "Script.h"
@@ -72,8 +71,11 @@ void CRunningScript::DoDeatharrestCheck()
             while (StackDepth > 1)
                 StackDepth--;
 
-            StackDepth--;
-            PCPointer = PCStack[StackDepth];
+            // not inside a gosub: the mission's script ends
+            if (StackDepth == 1)
+                PCPointer = PCStack[--StackDepth];
+            else
+                PCPointer = CTheScripts::GetMainScriptAddress(0);
 
             CMessages::ClearSmallMessagesOnly();
 
@@ -356,9 +358,9 @@ void CRunningScript::LocateCharCommand(int32 CurrCommand)
 {
     CPed* pPed;
     CVector CharPos;
-    float TargetX, TargetY, TargetZ;
-    float TargetWidth, TargetDepth, TargetHeight;
-    bool LatestCmpFlagResult;
+    float TargetX, TargetY, TargetZ = 0.0f;
+    float TargetWidth, TargetDepth, TargetHeight = 0.0f;
+    bool LatestCmpFlagResult = FALSE;
     bool Do3dCheck;
     bool IsWithinRange = FALSE;
     bool SkipRestOfCheck = FALSE;
@@ -495,7 +497,7 @@ void CRunningScript::LocateCharCharCommand(int32 CurrCommand)
     CVector FirstCharPos;
     CPed* pTargetPed;
     CVector TargetCharPos;
-    float WidthFromTarget, DepthFromTarget, HeightFromTarget;
+    float WidthFromTarget, DepthFromTarget, HeightFromTarget = 0.0f;
     bool LatestCmpFlagResult;
     bool Do3dCheck;
     bool IsWithinRange = FALSE;
@@ -605,7 +607,7 @@ void CRunningScript::LocateCharCarCommand(int32 CurrCommand)
     CVector FirstCharPos;
     CVehicle* pTargetVehicle;
     CVector TargetVehiclePos;
-    float WidthFromTarget, DepthFromTarget, HeightFromTarget;
+    float WidthFromTarget, DepthFromTarget, HeightFromTarget = 0.0f;
     bool LatestCmpFlagResult;
     bool Do3dCheck;
     bool IsWithinRange = FALSE;
@@ -713,7 +715,7 @@ void CRunningScript::LocateCharObjectCommand(int32 CurrCommand)
     CVector FirstCharPos;
     CObject* pTargetObj;
     CVector TargetObjectPos;
-    float WidthFromTarget, DepthFromTarget, HeightFromTarget;
+    float WidthFromTarget, DepthFromTarget, HeightFromTarget = 0.0f;
     bool LatestCmpFlagResult;
     bool Do3dCheck;
     bool IsWithinRange = FALSE;
@@ -819,9 +821,9 @@ void CRunningScript::LocateCarCommand(int32 CurrCommand)
 {
     CVehicle* pVehicle;
     CVector VehiclePos;
-    float TargetX, TargetY, TargetZ;
-    float TargetWidth, TargetDepth, TargetHeight;
-    bool LatestCmpFlagResult;
+    float TargetX, TargetY, TargetZ = 0.0f;
+    float TargetWidth, TargetDepth, TargetHeight = 0.0f;
+    bool LatestCmpFlagResult = FALSE;
     bool Do3dCheck;
     bool SkipRestOfCheck = FALSE;
     int32 HighlightArea;
@@ -913,8 +915,8 @@ void CRunningScript::LocateObjectCommand(int32 CurrCommand)
 {
     CObject* pObj;
     CVector ObjectPos;
-    float TargetX, TargetY, TargetZ;
-    float TargetWidth, TargetDepth, TargetHeight;
+    float TargetX, TargetY, TargetZ = 0.0f;
+    float TargetWidth, TargetDepth, TargetHeight = 0.0f;
     bool LatestCmpFlagResult;
     bool Do3dCheck;
     int32 HighlightArea;
@@ -991,8 +993,8 @@ void CRunningScript::CharInAngledAreaCheckCommand(int32 CurrCommand)
     CPed* pPed;
     CVector CharPos;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float TargetX3, TargetY3;
     float TargetX4, TargetY4;
 
@@ -1000,7 +1002,7 @@ void CRunningScript::CharInAngledAreaCheckCommand(int32 CurrCommand)
 
     bool SkipRestOfCheck = FALSE;
     bool Do3dCheck;
-    bool LatestCmpFlagResult;
+    bool LatestCmpFlagResult = FALSE;
     bool IsWithinRange = FALSE;
 
     int32 HighlightArea;
@@ -1081,7 +1083,7 @@ void CRunningScript::CharInAngledAreaCheckCommand(int32 CurrCommand)
         HighlightArea = ScriptParams[6];
     }
 
-    RadiansBetweenFirstTwoPoints = CGeneral::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
+    RadiansBetweenFirstTwoPoints = CMaths::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
     RadiansBetweenPoints1and4 = RadiansBetweenFirstTwoPoints + HALFPI;
 
     while (RadiansBetweenPoints1and4 < 0.0f)
@@ -1181,8 +1183,8 @@ void CRunningScript::ObjectInAngledAreaCheckCommand(int32 CurrCommand)
     CObject* pObject;
     CVector ObjectPos;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float TargetX3, TargetY3;
     float TargetX4, TargetY4;
 
@@ -1248,7 +1250,7 @@ void CRunningScript::ObjectInAngledAreaCheckCommand(int32 CurrCommand)
         HighlightArea = ScriptParams[6];
     }
 
-    RadiansBetweenFirstTwoPoints = CGeneral::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
+    RadiansBetweenFirstTwoPoints = CMaths::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
     RadiansBetweenPoints1and4 = RadiansBetweenFirstTwoPoints + HALFPI;
 
     while (RadiansBetweenPoints1and4 < 0.0f)
@@ -1315,8 +1317,8 @@ void CRunningScript::FlameInAngledAreaCheckCommand(int32 CurrCommand)
     CVector FlamePos;
     uint16 FlameLoop;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float TargetX3, TargetY3;
     float TargetX4, TargetY4;
 
@@ -1380,7 +1382,7 @@ void CRunningScript::FlameInAngledAreaCheckCommand(int32 CurrCommand)
         HighlightArea = ScriptParams[5];
     }
 
-    RadiansBetweenFirstTwoPoints = CGeneral::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
+    RadiansBetweenFirstTwoPoints = CMaths::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
     RadiansBetweenPoints1and4 = RadiansBetweenFirstTwoPoints + HALFPI;
 
     while (RadiansBetweenPoints1and4 < 0.0f)
@@ -1454,13 +1456,13 @@ void CRunningScript::CharInAreaCheckCommand(int32 CurrCommand)
     CPed* pPed;
     CVector CharPos;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float temp_float;
 
     bool SkipRestOfCheck = FALSE;
     bool Do3dCheck;
-    bool LatestCmpFlagResult;
+    bool LatestCmpFlagResult = FALSE;
     bool IsWithinRange = FALSE;
 
     int32 HighlightArea;
@@ -1612,13 +1614,13 @@ void CRunningScript::CarInAreaCheckCommand(int32 CurrCommand)
     CVehicle* pVehicle;
     CVector VehiclePos;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float temp_float;
 
     bool SkipRestOfCheck = FALSE;
     bool Do3dCheck;
-    bool LatestCmpFlagResult;
+    bool LatestCmpFlagResult = FALSE;
 
     int32 HighlightArea;
     float CentreZ;
@@ -1730,8 +1732,8 @@ void CRunningScript::ObjectInAreaCheckCommand(int32 CurrCommand)
     CObject* pObj;
     CVector ObjectPos;
 
-    float TargetX1, TargetY1, TargetZ1;
-    float TargetX2, TargetY2, TargetZ2;
+    float TargetX1, TargetY1, TargetZ1 = 0.0f;
+    float TargetX2, TargetY2, TargetZ2 = 0.0f;
     float temp_float;
 
     bool Do3dCheck;

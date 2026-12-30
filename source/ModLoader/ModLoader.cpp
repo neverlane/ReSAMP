@@ -1,14 +1,12 @@
-// Mod Loader built into the game: the folder, its settings, the profile and the mods (the original's loader.cpp,
-// config.cpp, folder.cpp, profiles.cpp and logging.cpp). Mods aren't loaded from here
 #include "ModLoader.h"
 
 #include "../App/Input/Keyboard.h"
+#include "../Core/IniFile.h"
 #include "../Core/Platform/platform.h"
 #include "../Core/_stl_extensions.h"
 #include "DataMerge.h"
 #include "ModAudio.h"
 #include "ModFiles.h"
-#include "ModLoaderIni.h"
 #include "ModLoaderMenu.h"
 
 #include <mutex>
@@ -27,8 +25,8 @@
 #define MODLOADER_DEFAULT_PRIORITY 50
 #define MODLOADER_DEFAULT_PRIORITY_LIMIT 100
 #define MODLOADER_DEFAULT_PROFILE "Default"
-#define MODLOADER_DEFAULT_MAX_LOG_SIZE 5242880 // 5 MiB
-#define MODLOADER_DEFAULT_REFRESH_KEY 0x73     // VK_F4
+#define MODLOADER_DEFAULT_MAX_LOG_SIZE 5242880            // 5 MiB
+#define MODLOADER_DEFAULT_REFRESH_KEY 0x73                // VK_F4
 // profiles inherit from each other, this many levels at most (a loop in Parents stops there)
 #define MODLOADER_MAX_PROFILE_DEPTH 16
 // modloader folders in mods, this many levels deep at most
@@ -50,12 +48,12 @@ struct CModLoaderProfile
 {
     CModLoaderFolder* pFolder = NULL;
     std::string name;
-    std::string iniPath; // the file it came from, where its changes go (modloader.ini for one made)
+    std::string iniPath;            // the file it came from, where its changes go (modloader.ini for one made)
     bool bIgnoreAllSet = false;
     bool bIgnoreAll = false;
     bool bExcludeAllSet = false;
     bool bExcludeAll = false;
-    std::vector<std::string> parentNames; // Parents', lowered ("$current", "$none")
+    std::vector<std::string> parentNames;            // Parents', lowered ("$current", "$none")
     std::map<std::string, int32> priorities;
     std::vector<std::string> ignoreMods;
     std::vector<std::string> ignoreFiles;
@@ -80,13 +78,13 @@ static std::string s_rootPath;
 static std::vector<std::unique_ptr<CModLoaderFolder>> s_folders;
 static std::vector<std::unique_ptr<CMod>> s_mods;
 static std::unordered_map<const CMod*, CModLoaderFolder*> s_modFolders;
-static std::vector<CMod*> s_modsByName; // the game's folder's
+static std::vector<CMod*> s_modsByName;            // the game's folder's
 static std::vector<CMod*> s_activeMods;
 
 static std::mutex s_logMutex;
 static FILE* s_pLogFile;
 static uint32 s_logBytes;
-static bool s_bLogOpened; // this run has written the log, so opening it again appends
+static bool s_bLogOpened;            // this run has written the log, so opening it again appends
 
 // the original's to_bool: one character is false only as '0', anything longer only as "false"
 static bool ToBool(const std::string& text)
@@ -180,12 +178,10 @@ static void CopyTemplate(const std::string& templatePath, const std::string& pat
 {
     if (GetPathType(path.c_str()) != PATH_NONE)
         return;
-    CModLoaderIni ini;
+    CIniFile ini;
     if (ini.Load(templatePath.c_str()) && !ini.Save(path.c_str()))
         CModLoader::Log("Warning: Failed to create \"%s\" from its template.", path.c_str());
 }
-
-// profiles
 
 // the profile's own list and its parents' (not theirs), as the original's CallHierarchy
 static bool IsOnList(const CModLoaderProfile& profile, const std::string& name, std::vector<std::string> CModLoaderProfile::* pList)
@@ -314,17 +310,17 @@ static int32 ClampPriority(const CModLoaderFolder& folder, int32 priority)
     return std::max(0, std::min(priority, folder.priorityLimit));
 }
 
-static void ReadList(const CModLoaderIni& ini, const CModLoaderProfile& profile, const char* pType, std::vector<std::string>& list)
+static void ReadList(const CIniFile& ini, const CModLoaderProfile& profile, const char* pType, std::vector<std::string>& list)
 {
-    CModLoaderIni::KeyList keys;
+    CIniFile::KeyList keys;
     ini.GetKeys(GetProfileSection(profile, pType).c_str(), keys);
     for (const auto& key : keys)
         list.push_back(ToLower(key.first));
 }
 
-static void ReadProfile(CModLoaderProfile& profile, const CModLoaderIni& ini)
+static void ReadProfile(CModLoaderProfile& profile, const CIniFile& ini)
 {
-    CModLoaderIni::KeyList keys;
+    CIniFile::KeyList keys;
 
     ini.GetKeys(GetProfileSection(profile, "Config").c_str(), keys);
     for (const auto& key : keys)
@@ -404,7 +400,7 @@ static void ResolveParents(CModLoaderProfile& profile)
 
 // the profiles of an ini, the [Profiles.Name.Type] sections' names. A name the folder has already is the first one's,
 // the one in modloader.ini or in the .profiles ini first by name
-static void ReadProfiles(CModLoaderFolder& folder, const CModLoaderIni& ini, const std::string& path)
+static void ReadProfiles(CModLoaderFolder& folder, const CIniFile& ini, const std::string& path)
 {
     std::vector<std::string> sections;
     ini.GetSections(sections);
@@ -473,7 +469,7 @@ static void LoadFolderConfig(CModLoaderFolder& folder)
     folder.profiles.clear();
     folder.priorityLimit = MODLOADER_DEFAULT_PRIORITY_LIMIT;
 
-    CModLoaderIni ini;
+    CIniFile ini;
     std::string profileName = MODLOADER_DEFAULT_PROFILE;
     if (ini.Load(path.c_str()))
     {
@@ -491,7 +487,7 @@ static void LoadFolderConfig(CModLoaderFolder& folder)
     GetProfileFiles(folder, files);
     for (const std::string& file : files)
     {
-        CModLoaderIni profileIni;
+        CIniFile profileIni;
         if (profileIni.Load(file.c_str()))
             ReadProfiles(folder, profileIni, file);
         else
@@ -573,8 +569,6 @@ static void ScanFolder(CModLoaderFolder& folder, bool bParentEnabled, int32 dept
         ScanFolder(child, pMod->enabled, depth + 1);
     }
 }
-
-// CModLoader
 
 bool CModLoader::IsActive()
 {
@@ -700,18 +694,16 @@ void CModLoader::Scan()
     Log("%d mods found, %d enabled.", (int)s_mods.size(), (int)s_activeMods.size());
 }
 
-// settings
-
 void CModLoader::LoadBasicConfig()
 {
     std::string path = GetBasicConfigPath();
     CopyTemplate(path + ".0", path);
 
-    CModLoaderIni ini;
+    CIniFile ini;
     if (!ini.Load(path.c_str()))
         return;
 
-    CModLoaderIni::KeyList keys;
+    CIniFile::KeyList keys;
     ini.GetKeys("Config", keys);
     for (const auto& key : keys)
     {
@@ -741,7 +733,7 @@ void CModLoader::SaveBasicConfig()
     MakeDirectory(JoinPath(s_rootPath, ".data").c_str());
 
     // the file as it is, its keys changed
-    CModLoaderIni ini;
+    CIniFile ini;
     ini.Load(path.c_str());
     ini.Set("Config", "EnableMenu", BoolText(ms_bEnableMenu));
     ini.Set("Config", "EnablePlugins", BoolText(ms_bEnablePlugins));
@@ -770,8 +762,6 @@ void CModLoader::LoadProfiles()
     LoadFolderConfig(GetRootFolder());
 }
 
-// the menu's: the game's folder's profile
-
 bool CModLoader::IsModOnIgnoreList(const std::string& name)
 {
     return s_bPresent && IsOnList(*GetRootFolder().pProfile, ToLower(name), &CModLoaderProfile::ignoreMods);
@@ -799,7 +789,7 @@ void CModLoader::SetModIgnored(const std::string& name, bool bIgnored)
     std::string section = GetProfileSection(profile, "IgnoreMods");
     // the file the profile came from, as it is
     const std::string& path = profile.iniPath;
-    CModLoaderIni ini;
+    CIniFile ini;
     ini.Load(path.c_str());
 
     if (bIgnored)
@@ -828,9 +818,8 @@ void CModLoader::SetModPriority(const std::string& name, int32 priority)
     CModLoaderProfile& profile = *GetRootFolder().pProfile;
     std::string lowered = ToLower(name);
     std::string section = GetProfileSection(profile, "Priority");
-    // the file the profile came from, as it is
     const std::string& path = profile.iniPath;
-    CModLoaderIni ini;
+    CIniFile ini;
     ini.Load(path.c_str());
 
     // the default priority isn't written
@@ -848,11 +837,8 @@ void CModLoader::SetModPriority(const std::string& name, int32 priority)
 
     if (!ini.Save(path.c_str()))
         Log("Warning: Failed to save profile into file \"%s\"", path.c_str());
-    // the menu takes it when it's left
     IgnoreOwnChanges();
 }
-
-// the log
 
 void CModLoader::OpenLog()
 {

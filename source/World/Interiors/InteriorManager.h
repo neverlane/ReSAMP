@@ -14,7 +14,6 @@ class CVector;
 class InteriorGroup_c;
 class Interior_c;
 
-// the interior manager's interiors and groups, an interior effect's 2d effects, and the effects InteriorManager_c::Update looks at
 #define MAX_INTERIORS 8
 #define MAX_INTERIOR_GROUPS 8
 #define MAX_INTERIOR_EFFECT_PARTS 8
@@ -32,7 +31,6 @@ typedef struct
 
 class InteriorManager_c
 {
-    // the groups read the ped lists
     friend class InteriorGroup_c;
     friend class Interior_c;
 
@@ -63,5 +61,4 @@ private:
     void PruneVisibleEffects(InteriorEffectInfo_t* pInteriorEffectInfos, int32 numInfos, int32 reqdNumInfos, float maxDist);
 };
 
-// defined in InteriorManager.cpp
 extern InteriorManager_c g_interiorMan;

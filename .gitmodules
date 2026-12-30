@@ -15,10 +15,7 @@
 	url = https://github.com/nothings/stb.git
 [submodule "third-party/librw"]
 	path = third-party/librw
-	url = https://github.com/neverlane/librw.git
-[submodule "third-party/librwgta"]
-	path = third-party/librwgta
-	url = https://github.com/aap/librwgta.git
+	url = https://github.com/1therealcloud/librw.git
 [submodule "third-party/curl"]
 	path = third-party/curl
 	url = https://github.com/curl/curl.git
@@ -44,3 +41,9 @@
 [submodule "third-party/zstd"]
 	path = third-party/zstd
 	url = https://github.com/facebook/zstd
+[submodule "third-party/BugTrap"]
+	path = third-party/BugTrap
+	url = https://github.com/OpenXRay/BugTrap.git
+[submodule "third-party/7zip"]
+	path = third-party/7zip
+	url = https://github.com/ip7z/7zip

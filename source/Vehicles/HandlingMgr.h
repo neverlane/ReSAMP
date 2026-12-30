@@ -4,19 +4,17 @@
 #include "../Core/_types.h"
 #include "Transmission.h"
 
-static const uint8 MAX_KEYWORD_LENGTH = 14; // a handling.cfg vehicle name's size (VehicleNames' rows)
+static const uint8 MAX_KEYWORD_LENGTH = 14;            // a handling.cfg vehicle name's size (VehicleNames' rows)
 
-// handling.cfg's units
 static const float HEADER_CONST_3_6 = 3.6f;
 static const float HEADER_CONST_50 = 50.0f;
 static const float HEADER_CONST_1_50 = 1.0f / HEADER_CONST_50;
 static const float HEADER_CONST_100_3_6 = 100.0f / HEADER_CONST_3_6;
-static const float GAME_ACCELERATION_CONST = 1.0f / (HEADER_CONST_50 * HEADER_CONST_50); // handling.cfg's accelerations to game units
+static const float GAME_ACCELERATION_CONST = 1.0f / (HEADER_CONST_50 * HEADER_CONST_50);            // handling.cfg's accelerations to game units
 static const float G_fGravity = GAME_ACCELERATION_CONST * 10.0f;
 static const float GAME_VELOCITY_CONST = 0.277778f / HEADER_CONST_50;
 static const float GAME_AIR_RESISTANCE_MASS = 1000.0f;
-// handling.cfg's collision damage multipliers are for a car of this mass, and the game's scale with 1 / mass
-#define HANDLING_COLLISION_DAMAGE_MASS 2000.0f
+#define HANDLING_COLLISION_DAMAGE_MASS 2000.0f            // handling.cfg's collision damage is for a car of this mass
 
 typedef enum
 {
@@ -233,10 +231,8 @@ typedef enum
     VT_MAX,
 } tVehicleType;
 
-// defined in HandlingMgr.cpp: handling.cfg's vehicle names
 extern char VehicleNames[VT_MAX][MAX_KEYWORD_LENGTH];
 
-// cHandlingDataMgr::m_aResistanceTable's indices
 enum
 {
     RT_AIR,
@@ -322,7 +318,6 @@ enum VehModelFlags
     MF_IS_HATCHBACK = INT32_MIN,
 };
 
-// 0xe0 bytes, the transmission at 0x2c, fCollisionDamageMultiplier at 0xc8
 struct tHandlingData
 {
     tVehicleType nVehicleID;
@@ -349,7 +344,6 @@ struct tHandlingData
     float fSuspensionAntiDive;
     float fCollisionDamageMultiplier;
     uint32 nMonetaryValue;
-    // a bit is tested through a bool here (CCarEnterExit::ComputeTargetDoorToExit's shr); these go by VehModelFlags
     union
     {
         uint32 mFlags;
@@ -374,7 +368,6 @@ struct tHandlingData
     uint8 AnimGroup;
 };
 
-// 0x40 bytes
 struct tBikeHandlingData
 {
     tVehicleType nVehicleID;
@@ -395,7 +388,6 @@ struct tBikeHandlingData
     float fFrontBalanceMult;
 };
 
-// 0x58 bytes
 struct tFlyingHandlingData
 {
     tVehicleType nVehicleID;
@@ -418,7 +410,6 @@ struct tFlyingHandlingData
     CVector vecSpeedRes;
 };
 
-// 0x3c bytes
 struct tBoatHandlingData
 {
     tVehicleType nVehicleID;
@@ -434,14 +425,12 @@ struct tBoatHandlingData
     CVector vecTurnResistance;
 };
 
-#define FIRST_BIKE_HANDLING 162 // the bikes' handling ids follow the cars'
-// cHandlingDataMgr's bike, flying and boat data: one entry for each handling id from VT_BIKE to VT_FREEWAY, from
-// VT_SEAPLANE to VT_RCRAIDER and from VT_PREDATOR to VT_SEAPLANE (the seaplane is in both)
+#define FIRST_BIKE_HANDLING 162            // the bikes' handling ids follow the cars'
+// one for each handling id of the kind, the seaplane is with both the planes and the boats
 #define NUM_BIKE_HANDLING_DATA 13
 #define NUM_FLYING_HANDLING_DATA 24
 #define NUM_BOAT_HANDLING_DATA 12
 
-// 0xc624 bytes: the handling data at 0x14, the bikes' at 0xb7d4, the planes' at 0xbb14 and the boats' at 0xc354
 class cHandlingDataMgr
 {
 public:

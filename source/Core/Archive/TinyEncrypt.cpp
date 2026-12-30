@@ -12,29 +12,12 @@
 
 #include "TinyEncrypt.h"
 
-#include "Obfuscator.h"
-
-#include <stdio.h>
 #include <string.h>
 
-uint32 CTinyEncrypt::ms_dwRounds = 32;
-uint32 CTinyEncrypt::ms_dwInitDelta = OBFUSCATE_DATA(0x9E3779B9);
-uint32 CTinyEncrypt::ms_dwInitSum = 0;
-bool CTinyEncrypt::ms_bInitDone = false;
+#define TEA_ROUNDS 32
+#define TEA_DELTA 0x9E3779B9
 
-CTinyEncrypt::CTinyEncrypt(void)
-{
-    if (!ms_bInitDone)
-    {
-        ms_dwInitDelta = UNOBFUSCATE_DATA(ms_dwInitDelta);
-        ms_dwInitSum = ms_dwInitDelta * ms_dwRounds;
-        ms_bInitDone = true;
-    }
-}
-
-CTinyEncrypt::~CTinyEncrypt(void) {}
-
-void CTinyEncrypt::SetKey(uint8* pbKey, uint8 bytXORKey)
+void CTinyEncrypt::SetKey(const uint8* pbKey, uint8 bytXORKey)
 {
     memcpy(m_pdwKey, pbKey, TEA_KEY_SIZE);
 
@@ -48,7 +31,6 @@ void CTinyEncrypt::SetKey(uint8* pbKey, uint8 bytXORKey)
 
 void CTinyEncrypt::DecryptData(uint32 dwLength, uint8* pbData)
 {
-    // whole 8 byte blocks only, the original's odd last word decrypted with the word past the data
     uint32 dwBlocks = dwLength / 8;
     for (uint32 i = 0; i < dwBlocks; i++)
     {
@@ -64,15 +46,15 @@ void CTinyEncrypt::DecryptData(uint32 dwLength, uint8* pbData)
 
 void CTinyEncrypt::DecryptBlock(uint32& dwV0, uint32& dwV1)
 {
-    uint32 dwSum = ms_dwInitSum;
+    uint32 dwSum = (uint32)TEA_DELTA * TEA_ROUNDS;
 
     uint32 dwV0old = dwV0;
     uint32 dwV1old = dwV1;
 
-    for (uint32 i = 0; i < ms_dwRounds; i++)
+    for (uint32 i = 0; i < TEA_ROUNDS; i++)
     {
         dwV1 -= ((dwV0 << 4 ^ dwV0 >> 5) + dwV0) ^ (dwSum + m_pdwKey[dwSum >> 11 & 3]);
-        dwSum -= ms_dwInitDelta;
+        dwSum -= TEA_DELTA;
         dwV0 -= ((dwV1 << 4 ^ dwV1 >> 5) + dwV1) ^ (dwSum + m_pdwKey[dwSum & 3]);
     }
 

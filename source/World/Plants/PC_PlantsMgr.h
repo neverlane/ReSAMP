@@ -4,26 +4,19 @@
 #include "../../Core/_types.h"
 #include "../../Renderer/Color.h"
 
-// the triangle skip mask that processes every triangle (else only those whose index & 7 equals the mask)
-#define PLANTMGR_PROCESS_ALL_TRIS 0xFAFAFAFA
-// the triangles are processed an eighth a frame: a triangle's index & this, against the frame's skip counter
-#define PLANTMGR_TRI_SKIP_MASK 7
+#define PLANTMGR_PROCESS_ALL_TRIS 0xFAFAFAFA            // processes every triangle, else only those whose index & 7 equals the mask
+#define PLANTMGR_TRI_SKIP_MASK 7                        // an eighth of the triangles a frame: the index & this against the frame's counter
 
-// CPlantMgr's arrays: the plant slots (each a list of close triangles, a texture set and a model set), the models and
-// textures of a set, the location triangles, the collision entity entries, and the plant types a triangle has
 #define NUM_PLANT_SLOTS 4
 #define NUM_PLANT_MODELS_PER_SET 4
 #define NUM_PLANT_TEXTURES_PER_SET 4
 #define MAX_NUM_PLANT_LOCTRIS 256
 #define MAX_NUM_PLANT_COLENTRIES 40
-#define NUM_PLANTS_PER_LOCTRI 3 // same as PLANTSURFPROP_NUM_PLANTS (PlantSurfPropMgr.h)
-// CPlantMgr::Update: the entities within this of the camera get their collision cached, and their triangles within the
-// nearer distance get plants
-#define PLANTMGR_COLENTITY_RANGE 340.0f
+#define NUM_PLANTS_PER_LOCTRI 3                    // same as PLANTSURFPROP_NUM_PLANTS (PlantSurfPropMgr.h)
+#define PLANTMGR_COLENTITY_RANGE 340.0f            // the entities within this of the camera get their collision cached
 #define PLANTMGR_LOCTRI_RANGE 100.0f
 #define PLANTMGR_COLENTITY_RANGE_SQR (PLANTMGR_COLENTITY_RANGE * PLANTMGR_COLENTITY_RANGE)
 #define PLANTMGR_LOCTRI_RANGE_SQR (PLANTMGR_LOCTRI_RANGE * PLANTMGR_LOCTRI_RANGE)
-// LoadPlantsDat's fields on a line of plants.dat
 #define NUM_PLANT_CONFIG_FIELDS 18
 
 class CAtomicModelInfo;
@@ -50,7 +43,6 @@ public:
     friend class CPlantMgr;
 };
 
-// sa-mp: only the plant triangles, the procedural objects' flags and list are cut
 class CPlantLocTri
 {
 public:

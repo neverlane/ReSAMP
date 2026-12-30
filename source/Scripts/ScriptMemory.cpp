@@ -1,4 +1,3 @@
-// the scripts' memory (ScriptMemory.h): blocks of host memory under made up 32-bit addresses
 #include "ScriptMemory.h"
 
 #include "../Core/Platform/platform.h"
@@ -28,7 +27,6 @@
 #define SCRIPT_LOCALS_OFFSET 0x3C
 #define SCRIPT_LOCALS_END (SCRIPT_LOCALS_OFFSET + NUM_LOCAL_VARIABLES * 4)
 
-// the entities' structs
 #define PED_STRUCT_BASE 0x7F100000
 #define VEHICLE_STRUCT_BASE 0x7F200000
 #define OBJECT_STRUCT_BASE 0x7F300000
@@ -131,8 +129,6 @@ static void RemoveBlock(uint32 address)
     s_Blocks.erase(it);
 }
 
-// script structs
-
 static uint32 CodeAddress(const tScriptRecord& record, const uint8* p)
 {
     if (!record.codeAddress || p < record.pCode || p > record.pCode + record.codeSize)
@@ -227,8 +223,6 @@ static void WriteScriptFields(CRunningScript* pScript, const uint8* pStruct)
     pScript->NotForLatestExpression = pStruct[0xD2] != 0;
 }
 
-// bytes
-
 static bool ReadByte(uint32 address, uint8* pValue)
 {
     uint32 start;
@@ -263,8 +257,6 @@ static bool WriteByte(uint32 address, uint8 value)
     pBlock->pHost[address - start] = value;
     return true;
 }
-
-// interface
 
 void ScriptMemoryReserve()
 {

@@ -82,7 +82,6 @@ private:
     }
 };
 
-// m_bitsFlag bits
 enum
 {
     ABA_FLAG_ISPLAYING = 0x1,
@@ -107,7 +106,6 @@ enum
     ABA_FLAG_FACIAL = 0x8000,
 };
 
-// UpdateTime's fade-out of an ABA_FLAG_ISFINISHAUTOREMOVE animation that has finished
 #define ANIM_FINISHED_BLEND_OUT_DELTA 4.0f
 #define ANIM_INSTANT_BLEND_DELTA 1000.0f
 class CAnimBlendAssociation
@@ -136,14 +134,14 @@ class CAnimBlendAssociation
             uint16 : 1;
             uint16 : 1;
             uint16 : 1;
-            uint16 : 1; // ABA_FLAG_CANEXTRACTVELOCITY
-            uint16 : 1; // ABA_FLAG_CANEXTRACTXVELOCITY
-            uint16 : 1; // ABA_FLAG_USER1
+            uint16 : 1;            // ABA_FLAG_CANEXTRACTVELOCITY
+            uint16 : 1;            // ABA_FLAG_CANEXTRACTXVELOCITY
+            uint16 : 1;            // ABA_FLAG_USER1
             uint16 : 1;
-            uint16 : 1; // ABA_FLAG_USER3
-            uint16 : 1; // ABA_FLAG_USER4
-            uint16 : 1; // ABA_FLAG_USER5
-            uint16 : 1; // ABA_FLAG_IGNORE_ROOT_TRANSLATION
+            uint16 : 1;            // ABA_FLAG_USER3
+            uint16 : 1;            // ABA_FLAG_USER4
+            uint16 : 1;            // ABA_FLAG_USER5
+            uint16 : 1;            // ABA_FLAG_IGNORE_ROOT_TRANSLATION
             uint16 : 1;
             uint16 : 1;
         };
@@ -244,7 +242,6 @@ public:
     void Start(float fStartTime);
     bool UpdateBlend(float fTimeStep);
     bool UpdateTime(float fTimeStep, float oneOverTotalTime);
-    // defined in AnimBlendUpdate.cpp
     void UpdateTimeStep(float fTimeStep, float oneOverTotalTime);
     void SetFinishCallback(CAnimBlendAssocationCallback cb, void* pData);
     void SetDeleteCallback(CAnimBlendAssocationCallback cb, void* pData);

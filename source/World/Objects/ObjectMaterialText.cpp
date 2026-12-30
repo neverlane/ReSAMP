@@ -3,13 +3,56 @@
 #include "../../GUI/DXUT/FontRender.h"
 #include "../../GUI/DXUT/GuiBase.h"
 
+#include <algorithm>
+#include <memory>
+#include <string>
 #include <vector>
 
 CObjectMaterialText* pObjectMaterialText;
 
+// optimisation: the fonts of the last texts, a server's signs share a few. opening one for every text took most of its time
+struct STextFont
+{
+    std::string face;
+    uint8 nSize;
+    bool bBold;
+    std::unique_ptr<CGuiFont> pFont;
+};
+static const size_t MOST_FONTS = 16;
+// a font has room for 16 pages of letters, one with fewer left is made anew
+static const int32 MOST_FONT_PAGES = 8;
+// the last used is the last one
+static std::vector<STextFont> s_aFonts;
+
+static CGuiFont* GetFont(const char* pFace, uint8 nSize, bool bBold)
+{
+    for (size_t i = 0; i < s_aFonts.size(); i++)
+    {
+        if (s_aFonts[i].nSize != nSize || s_aFonts[i].bBold != bBold || s_aFonts[i].face != pFace)
+            continue;
+        if (s_aFonts[i].pFont->GetNumPages() > MOST_FONT_PAGES)
+        {
+            s_aFonts.erase(s_aFonts.begin() + i);
+            break;
+        }
+        std::rotate(s_aFonts.begin() + i, s_aFonts.begin() + i + 1, s_aFonts.end());
+        return s_aFonts.back().pFont.get();
+    }
+    auto pFont = std::make_unique<CGuiFont>();
+    if (!pFont->Create(nSize, 0, bBold ? 700 : 400, FONT_CHARSET_DEFAULT, FONT_QUALITY_DEFAULT, pFace, false))
+        return nullptr;
+    if (s_aFonts.size() == MOST_FONTS)
+        s_aFonts.erase(s_aFonts.begin());
+    s_aFonts.push_back({pFace, nSize, bBold, std::move(pFont)});
+    return s_aFonts.back().pFont.get();
+}
+
 CObjectMaterialText::CObjectMaterialText() {}
 
-CObjectMaterialText::~CObjectMaterialText() {}
+CObjectMaterialText::~CObjectMaterialText()
+{
+    s_aFonts.clear();
+}
 
 bool CObjectMaterialText::GetMaterialSize(uint8 materialSize, int* width, int* height)
 {
@@ -26,8 +69,8 @@ bool CObjectMaterialText::GetMaterialSize(uint8 materialSize, int* width, int* h
 rw::Texture* CObjectMaterialText::Create(const char* text, const char* fontFace, uint8 fontSize, int width, int height, uint32 fontColor, uint32 backgroundColor, uint8 bold,
                                          uint8 align)
 {
-    CGuiFont font;
-    if (!font.Create(fontSize, 0, bold ? 700 : 400, FONT_CHARSET_DEFAULT, FONT_QUALITY_DEFAULT, fontFace))
+    CGuiFont* pFont = GetFont(fontFace, fontSize, bold != 0);
+    if (!pFont)
         return nullptr;
 
     // left and right stay at the top, only centre is centred vertically too
@@ -41,7 +84,7 @@ rw::Texture* CObjectMaterialText::Create(const char* text, const char* fontFace,
     // the cleared target (destblend blendfactor)
     std::vector<uint32> image((size_t)width * height, backgroundColor);
     RECT rect = {0, 0, width, height};
-    font.DrawTextToImage(text ? text : "", &rect, format, fontColor, image.data(), width, height, backgroundColor == 0);
+    pFont->DrawTextToImage(text ? text : "", &rect, format, fontColor, image.data(), width, height, backgroundColor == 0);
     if (backgroundColor)
         for (uint32& pixel : image)
             pixel |= 0xff000000;

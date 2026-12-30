@@ -7,7 +7,6 @@ class CEntity;
 class CObject;
 class CPhysical;
 
-// CRope::RopeType: the winches hanging from helicopters, the cranes' ropes and the others (the SWAT peds' ropes)
 enum
 {
     ROPETYPE_NONE,
@@ -21,7 +20,6 @@ enum
     ROPETYPE_OTHER,
 };
 
-// CRopes::PlayerControlsCrane: which crane the player is working
 enum
 {
     CONTROL_NONE,
@@ -31,9 +29,7 @@ enum
     CONTROL_QUARRYCRANE,
 };
 
-// a rope's points (aCoors, aSpeeds: point 0 is where it hangs from, the last one its end) and the ropes there can be
-// (CRopes::aRopes)
-#define ROPE_NUM_POINTS 32
+#define ROPE_NUM_POINTS 32            // point 0 is where it hangs from, the last one its end
 #define MAX_ROPES 8
 
 class CRope

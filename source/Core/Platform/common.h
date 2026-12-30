@@ -41,18 +41,8 @@
 
 #if defined(_M_X64) || defined(__x86_64__)
 #define ARCH_X64
-#elif defined(_M_IX86) || defined(__i386__)
-#define ARCH_X86
 #elif defined(_M_ARM64) || defined(__aarch64__)
 #define ARCH_ARM64
-#elif defined(_M_ARM) || defined(__arm__)
-#define ARCH_ARM
 #else
-#error "unknown architecture"
-#endif
-
-#if defined(ARCH_X64) || defined(ARCH_ARM64)
-#define ARCH_64BIT
-#else
-#define ARCH_32BIT
+#error "unknown architecture, the game is 64-bit only"
 #endif

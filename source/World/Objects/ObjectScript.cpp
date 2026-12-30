@@ -1,13 +1,12 @@
+#include "../../Collision/ColStore.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../ModelInfo/ModelInfo.h"
 #include "../World.h"
 #include "Object.h"
 #include "ObjectData.h"
 
-// sa-mp's CObject ctor: COMMAND_CREATE_OBJECT, a non zero draw distance as the model's lod distance
 CObject* CObject::CreateScriptObject(int iModel, const CVector& vecPos, const CVector& vecRot, float fDrawDistance)
 {
-    // COMMAND_CREATE_OBJECT
     CBaseModelInfo* pModel = CModelInfo::GetModelInfo(iModel);
     pModel->SetAlpha(255);
     // as sa-mp, a non zero draw distance becomes the object model's lod distance
@@ -30,10 +29,8 @@ CObject* CObject::CreateScriptObject(int iModel, const CVector& vecPos, const CV
     return pObject;
 }
 
-// sa-mp's CObject dtor
 void CObject::DestroyScriptObject(CObject* pObject)
 {
-    // COMMAND_DELETE_OBJECT
     if (pObject->m_pAttachToEntity)
         pObject->DettachEntityFromEntity(0.0f, 0.0f, 0.0f, false);
     CWorld::Remove(pObject);
@@ -41,7 +38,29 @@ void CObject::DestroyScriptObject(CObject* pObject)
     delete pObject;
 }
 
-// as sa-mp's CEntity::ApplyMatrix
+void CObject::ChangeModel(int iModel)
+{
+    CWorld::Remove(this);
+    if (m_nObjectFlags.bReferencedCollision)
+        CColStore::RemoveRef(CModelInfo::GetColModel(m_nModelIndex).GetLevel());
+    m_nObjectFlags.bReferencedCollision = false;
+    DeleteRwObject();
+    m_nModelIndex = -1;
+    CModelInfo::GetModelInfo(iModel)->SetAlpha(255);
+    SetModelIndex(iModel);
+    // as Init
+    CObjectData::SetObjectData(m_nModelIndex, *this);
+    CColModel& colModel = CModelInfo::GetColModel(m_nModelIndex);
+    if (colModel.m_hasCollisionVolumes)
+    {
+        CColStore::AddRef(colModel.GetLevel());
+        m_nObjectFlags.bReferencedCollision = true;
+    }
+    UpdateRwMatrix();
+    UpdateRwFrame();
+    CWorld::Add(this);
+}
+
 void CObject::ApplyScriptMatrix(const CMatrix& mat)
 {
     CWorld::Remove(this);
@@ -53,7 +72,6 @@ void CObject::ApplyScriptMatrix(const CMatrix& mat)
 
 void CObject::PlaceAt(const CVector& vecPos, const CVector& vecRot)
 {
-    // as COMMAND_SET_OBJECT_COORDINATES / COMMAND_SET_OBJECT_ROTATION, rotation in degrees
     CWorld::Remove(this);
     SetPosition(vecPos);
     SetOrientation(DEGTORAD(vecRot.x), DEGTORAD(vecRot.y), DEGTORAD(vecRot.z));
@@ -62,7 +80,6 @@ void CObject::PlaceAt(const CVector& vecPos, const CVector& vecRot)
     CWorld::Add(this);
 }
 
-// as sa-mp's CObject::Stop
 void CObject::StopMoving()
 {
     m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
@@ -94,14 +111,12 @@ void CObject::UpdateAttachRotation(const CVector& vecAttachRot)
     m_vecAttachTiltOffset = CVector(0.0f, 0.0f, 0.0f);
 }
 
-// COMMAND_ATTACH_OBJECT_TO_CAR, rotation in degrees
 void CObject::AttachToEntityDeg(CEntity* pParent, const CVector& vecOffset, const CVector& vecRotDeg)
 {
     CVector vecRot(DEGTORAD(vecRotDeg.x), DEGTORAD(vecRotDeg.y), DEGTORAD(vecRotDeg.z));
     AttachEntityToEntity(pParent, vecOffset, vecRot);
 }
 
-// sa-mp's CEntity::GetEulerInverted, degrees
 void CObject::GetEulerInverted(float* x, float* y, float* z)
 {
     CMatrix mat(GetMatrix());

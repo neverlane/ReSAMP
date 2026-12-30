@@ -1,6 +1,7 @@
 #include "AESmoothFadeThread.h"
 
 #include "../../Core/Maths/Maths.h"
+#include "../../Core/Threading/Thread.h"
 #include "AEAudioChannel.h"
 #include "AEAudioMixer.h"
 #include "AEAudioUtility.h"
@@ -35,7 +36,7 @@ void CAESmoothFadeThread::Start()
     // std::thread starts here, where the original resumed a thread made suspended in Initialise
     m_bActive = true;
     if (!m_Thread.joinable())
-        m_Thread = std::thread(SmoothFadeProc, this);
+        m_Thread = CThread::Start("Audio fades", THREADPRIORITY_NORMAL, SmoothFadeProc, this);
 }
 
 void CAESmoothFadeThread::Stop()
@@ -74,7 +75,7 @@ bool CAESmoothFadeThread::RequestFade(CAESoundBuffer* oalSource, float finishVol
 {
     bool foundSlot;
     float currentVol;
-    int slot;
+    int slot = 0;
     uint32 status;
 
     foundSlot = false;
@@ -267,7 +268,6 @@ bool CAESmoothFadeThread::Initialise()
 {
     InitialiseRequestSlots();
 
-    // the thread starts in Start
     m_bSmoothFadesDisabled = false;
     m_bInitialised = true;
     return true;

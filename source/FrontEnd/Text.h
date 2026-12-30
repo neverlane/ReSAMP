@@ -11,7 +11,7 @@
 // a gxt file's key as it's stored, the TKEY chunk is an array of them sorted by the hash
 struct CKeyEntry
 {
-    uint32 Offset; // in the TDAT chunk
+    uint32 Offset;
     uint32 TextHashKey;
 };
 
@@ -29,11 +29,9 @@ public:
     ~CText();
     void Load();
     void Unload();
-    // an empty string when there's no such text
-    char* Get(const char* Ident);
+    char* Get(const char* Ident);            // an empty string when there's no such text
 
-    // the plugins' own, ahead of the gxt. Keys are cut to 7 characters, in any case
-    void SetCustom(const char* pKey, const char* pText);
+    void SetCustom(const char* pKey, const char* pText);            // the plugins' own, ahead of the gxt. Keys are cut to 7 characters, in any case
     void RemoveCustom(const char* pKey);
     void ClearCustom();
 };
@@ -41,5 +39,5 @@ public:
 extern CText TheText;
 extern char gGxtString[GXT_STRING_LENGTH];
 char* GxtCharToAscii(const char* pInString);
-// the menu's and the keyboard's from the system's, then the texts again
 void InitialiseLanguage();
+int32 GetSystemLanguage();            // the user's in the system, a LANGUAGE

@@ -8,10 +8,8 @@ class CTask;
 template <class T>
 class SArray;
 
-// how many times ManageTasks looks again for an unfinished simplest task before giving up
-#define TASKMANAGER_MAX_SIMPLEST_TASK_TRIES 10
+#define TASKMANAGER_MAX_SIMPLEST_TASK_TRIES 10            // how many times ManageTasks looks again for an unfinished simplest task before giving up
 
-// task slots
 enum
 {
     TASK_PRIORITY_PHYSICAL_RESPONSE = 0,

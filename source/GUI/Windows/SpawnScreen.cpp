@@ -5,7 +5,6 @@
 
 CSpawnScreen* pSpawnScreen;
 
-// samp's control ids on the spawn dialog
 enum
 {
     ID_SPAWN = 4,
@@ -51,12 +50,16 @@ void CSpawnScreen::Show(bool show)
     if (!m_pDialog)
         return;
     if (show && !m_bEnabled)
-    {
-        // samp places it once, when the class selection starts: centred, 50 above the bottom
-        m_pDialog->SetLocation(GuiScreenWidth() / 2 - m_pDialog->GetWidth() / 2, GuiScreenHeight() - m_pDialog->GetHeight() - 50);
-    }
+        Recalc();
     m_bEnabled = show;
     m_pDialog->SetVisible(show != FALSE);
+}
+
+// samp places it once, when the class selection starts: centred, 50 above the bottom
+void CSpawnScreen::Recalc()
+{
+    if (m_pDialog)
+        m_pDialog->SetLocation(GuiScreenWidth() / 2 - m_pDialog->GetWidth() / 2, GuiScreenHeight() - m_pDialog->GetHeight() - 50);
 }
 
 // samp's spawn dialog MsgProc, it has no keyboard input and the caller ignores the result

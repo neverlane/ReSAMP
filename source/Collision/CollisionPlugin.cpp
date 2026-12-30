@@ -1,10 +1,8 @@
 #include "CollisionPlugin.h"
 
 #include "../Core/MemoryMgr.h"
-#include "../ModelInfo/ClumpModelInfo.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "ColLoader.h"
-#include "ColModel.h"
 
 #include <vector>
 
@@ -13,8 +11,7 @@
 
 #define COL_PLUGIN_MIN_BUFFER 16384
 
-// what RpClumpRegisterPlugin returns
-static CClumpModelInfo* gpCollisionModelInfo;
+static thread_local std::optional<CColModel>* s_pCollision;
 static int32 gPluginOffset;
 
 void* ClumpCollisionConstructor(void* pClump, int32 offset, int32 size)
@@ -39,19 +36,18 @@ static rw::Stream* ClumpCollisionStreamRead(rw::Stream* pStream, int32 len, void
     uint8* pBuffer = buffer.data();
     pStream->read8(pBuffer, len);
 
-    CColModel* pColModel = new CColModel;
+    if (!s_pCollision)
+        return pStream;
+    CColModel& colModel = s_pCollision->emplace();
 
     // a col file's record, or without its tag the first version's model alone
     tColHeader* pHeader = (tColHeader*)pBuffer;
     if (CColLoader::IsColTag(pHeader->tag))
-        CColLoader::LoadModel(pHeader->tag, pBuffer + sizeof(tColHeader), pHeader->size - COL_HEADER_SIZE_COUNTED, *pColModel);
+        CColLoader::LoadModel(pHeader->tag, pBuffer + sizeof(tColHeader), pHeader->size - COL_HEADER_SIZE_COUNTED, colModel);
     else
-        CColLoader::LoadModel(COL_FILE_TAG_COLL, pBuffer, len, *pColModel);
+        CColLoader::LoadModel(COL_FILE_TAG_COLL, pBuffer, len, colModel);
 
-    pColModel->MakeMultipleAlloc();
-
-    gpCollisionModelInfo->SetColModel(pColModel, true);
-    gpCollisionModelInfo->SetCollisionWasStreamedWithModel(true);
+    colModel.MakeMultipleAlloc();
 
     return pStream;
 }
@@ -75,7 +71,7 @@ bool CCollisionPlugin::PluginAttach()
     return true;
 }
 
-void CCollisionPlugin::SetModelInfo(CClumpModelInfo* pModelInfo)
+void CCollisionPlugin::ReadInto(std::optional<CColModel>* pCollision)
 {
-    gpCollisionModelInfo = pModelInfo;
+    s_pCollision = pCollision;
 }

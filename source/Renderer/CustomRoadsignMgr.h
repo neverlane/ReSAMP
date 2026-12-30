@@ -13,7 +13,7 @@ class CVector;
 // reference
 #define ROADSIGN_DRAW_DIST_SQR 250000.0f
 #define ROADSIGN_OPAQUE_DIST_SQR 1600.0f
-#define ROADSIGN_FADE_DIST_SQR 248400.0f // ROADSIGN_DRAW_DIST_SQR - ROADSIGN_OPAQUE_DIST_SQR
+#define ROADSIGN_FADE_DIST_SQR 248400.0f            // ROADSIGN_DRAW_DIST_SQR - ROADSIGN_OPAQUE_DIST_SQR
 #define ROADSIGN_FADE_MAX_ALPHA 254.0f
 #define ROADSIGN_ALPHA_REF 100
 // roadsignfont's characters: 8 x 16 pixels of 32 bits (32 bytes a row), four to the charset's row of 128 bytes, and
@@ -39,5 +39,4 @@ private:
     static rw::Texture* CreateRoadsignTexture(char* PlateText, int32 numLettersInLine);
     static rw::Atomic* CreateRoadsignAtomicA(float fRsWidth, float fRsHeight, int32 nNumLines, char* RoadsignText1, char* RoadsignText2, char* RoadsignText3, char* RoadsignText4,
                                              int32 nNumLettersInLine, uint8 nPalID);
-    static rw::Atomic* SetAtomicAlpha(rw::Atomic* pAtomic, uint8 alpha);
 };

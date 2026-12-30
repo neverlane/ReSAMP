@@ -48,7 +48,6 @@ struct SDownloadStatus
     bool bLast;
 };
 
-// a download's script and callback, main thread only
 struct SDownloadOwner
 {
     int32_t id;

@@ -1,4 +1,3 @@
-// the game's side of include/resamp_plugin.h
 #pragma once
 
 #include <resamp_plugin.h>
@@ -8,22 +7,16 @@
 class CEntity;
 
 IReSAMP* GetPluginApi();
-// before any plugin's loaded
-void PluginApiInitialise();
+void PluginApiInitialise();            // before any plugin's loaded
 
-// around the plugins' frame: from the first one on their commands run, the texts and rectangles they made are taken
-void PluginApiBeginFrame();
+void PluginApiBeginFrame();            // around the plugins' frame: from the first one on their commands run, the texts and rectangles they made are taken
 void PluginApiEndFrame();
-// and given back once the scripts cleared theirs
-void PluginApiSubmitDraws();
+void PluginApiSubmitDraws();            // and given back once the scripts cleared theirs
 
-// there's a player in the world
-bool PluginApiIsGameLoaded();
-// a plugin created it and may destroy it, all are forgotten with their game
-void PluginApiOwnEntity(eReSAMPEntity type, int32_t handle);
+bool PluginApiIsGameLoaded();                                           // there's a player in the world
+void PluginApiOwnEntity(eReSAMPEntity type, int32_t handle);            // a plugin created it and may destroy it, all are forgotten with their game
 void PluginApiForgetEntities();
-// NULL for a bad handle
-CEntity* PluginApiGetEntity(eReSAMPEntity type, int32_t handle);
+CEntity* PluginApiGetEntity(eReSAMPEntity type, int32_t handle);            // NULL for a bad handle
 IEntities* PluginApiGetEntities();
 IWorld* PluginApiGetWorld();
 IPeds* PluginApiGetPeds();
@@ -35,14 +28,10 @@ ISamp* PluginApiGetSamp();
 ISampScreen* PluginApiGetSampScreen();
 IGui* PluginApiGetGui();
 
-// sa-mp's raknet events and its gui to the plugins
-void PluginApiHookNet(bool bHook);
+void PluginApiHookNet(bool bHook);            // sa-mp's raknet events and its gui to the plugins
 void PluginApiHookGui(bool bHook);
-// each frame: the chat's commands and the dialog's answers
-void PluginApiProcessSamp();
-// the bit streams go with the scripts' memory
-void PluginApiFreeBitStreams();
+void PluginApiProcessSamp();               // each frame: the chat's commands and the dialog's answers
+void PluginApiFreeBitStreams();            // the bit streams go with the scripts' memory
 
-// between utf-8 and the server's charset, NULL is an empty text
-std::string PluginApiToUtf8(const char* text);
+std::string PluginApiToUtf8(const char* text);            // between utf-8 and the server's charset, NULL is an empty text
 std::string PluginApiFromUtf8(const char* text);

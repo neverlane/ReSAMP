@@ -1,10 +1,9 @@
 #include "ColStore.h"
 
+#include "../Core/FileMgr.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Vector2D.h"
 #include "../Core/Templates/QuadTree.h"
-#include "../Core/Timer.h"
-#include "../FrontEnd/Frontend.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../Peds/Ped.h"
 #include "../Peds/Player.h"
@@ -12,7 +11,6 @@
 #include "../Scripts/Script.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
-#include "../World/Camera/Camera.h"
 #include "../World/Entity/Entity.h"
 #include "../World/Game.h"
 #include "../World/Pools.h"
@@ -69,6 +67,14 @@ void CColStore::Shutdown()
 int32 CColStore::AddColSlot(const char* pName)
 {
     ColDef* pColDef = ms_pColPool->New();
+    VERIFY(pColDef, "no room for %s", pName);
+    // the pool has more places than there are resource numbers before the ipls'
+    if (ms_pColPool->GetJustIndex(pColDef) >= RESOURCE_ID_IPL - RESOURCE_ID_COL)
+    {
+        CFileMgr::LogError("collision file %s isn't added: there's room for %d of them", pName, RESOURCE_ID_IPL - RESOURCE_ID_COL);
+        ms_pColPool->Delete(pColDef);
+        return -1;
+    }
 
     pColDef->loaded = false;
     pColDef->required = false;
@@ -127,18 +133,17 @@ void CColStore::LoadCol(int32 index, const char* pFilename)
     pColDef->loaded = true;
 }
 
-bool CColStore::LoadCol(int32 index, uint8* pBuffer, int32 size)
+void CColStore::LoadCol(int32 index, std::vector<SColRecord>& aRecords)
 {
     ColDef* pColDef = ms_pColPool->GetSlot(index);
 
     if (pColDef->firstModel > pColDef->lastModel)
-        CColLoader::LoadFileFirstTime(pBuffer, size, index);
+        CColLoader::AddToModelsFirstTime(aRecords, index);
     else
-        CColLoader::LoadFile(pBuffer, size, index);
+        CColLoader::AddToModels(aRecords, index);
 
     CEntity::InvalidateAllBounds();
     pColDef->loaded = true;
-    return true;
 }
 
 void CColStore::RemoveCol(int32 index)
@@ -180,12 +185,14 @@ void CColStore::RemoveRef(int32 index)
 CRect& CColStore::GetBoundingBox(int32 index)
 {
     ColDef* pColDef = ms_pColPool->GetSlot(index);
+    ASSERT(pColDef, "no collision slot %d", index);
     return pColDef->bb;
 }
 
 void CColStore::IncludeModelIndex(int32 index, int32 modelIndex)
 {
     ColDef* pColDef = ms_pColPool->GetSlot(index);
+    ASSERT(pColDef, "no collision slot %d", index);
 
     if (modelIndex < pColDef->firstModel)
         pColDef->firstModel = modelIndex;
@@ -247,6 +254,8 @@ void CColStore::LoadCollision(CVector posn, bool bLoadScene)
         CVehicle* pVehicle = FindPlayerVehicle();
         if (pVehicle)
         {
+            // so what's here isn't taken away when that's far
+            SetCollisionRequired(posn, -1);
             CVector vel = pVehicle->GetMoveSpeed();
             posn.x += vel.x * COLSTORE_VEHICLE_LOOKAHEAD;
             posn.y += vel.y * COLSTORE_VEHICLE_LOOKAHEAD;
@@ -307,43 +316,6 @@ void CColStore::LoadCollision(CVector posn, bool bLoadScene)
 
     if (!bLoadScene)
         gCheckCollisionPosn = false;
-}
-
-void CColStore::EnsureCollisionIsInMemory(const CVector& posn)
-{
-    ZoneScopedN("CColStore::EnsureCollisionIsInMemory");
-    if (CStreaming::IsStreamingDisabled())
-        return;
-
-    int32 entityAreaCode;
-    CEntity* pPlayer = FindPlayerPed();
-    if (pPlayer)
-        entityAreaCode = FindPlayerPed()->GetAreaCode();
-    else
-        entityAreaCode = CGame::currArea;
-    if (entityAreaCode != CGame::currArea)
-        return;
-
-    SetCollisionRequired(posn, -1);
-
-    for (int32 i = 1; i < ms_nNumSlots; i++)
-    {
-        ColDef* pColDef = ms_pColPool->GetSlot(i);
-
-        if (pColDef && pColDef->required)
-        {
-            if (pColDef->bb.DoesIntersect(CVector2D(posn), COLDEF_LOAD_INSET) && !CStreaming::HasModelLoaded(i + RESOURCE_ID_COL))
-            {
-                CStreaming::RequestCollisionModels(i, STRFLAG_FORCE_LOAD | STRFLAG_PRIORITY_LOAD);
-                if (TheCamera.GetScreenFadeStatus() == 0)
-                    FrontEndMenuManager.MessageScreen((char*)"LOADCOL", false, false);
-                CTimer::Suspend();
-                CStreaming::LoadAllRequestedModels(true);
-                CTimer::Resume();
-            }
-            pColDef->required = false;
-        }
-    }
 }
 
 void CColStore::RequestCollision(const CVector& posn, int32 areaCode)

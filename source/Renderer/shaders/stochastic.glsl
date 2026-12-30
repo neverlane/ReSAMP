@@ -1,5 +1,5 @@
 // skygfx extended's stochastic sampling (heitz and neyret's): three randomly offset samples blended over a triangle
-// grid, so a tiled texture doesn't repeat in squares. Shared by the vulkan and opengl shaders, it samples with v
+// grid, so a tiled texture doesn't repeat in squares. It samples with v
 // flipped like their TEXCOORD
 
 vec2 StochasticHash(vec2 s)

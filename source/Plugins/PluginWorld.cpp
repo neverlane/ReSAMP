@@ -1,4 +1,3 @@
-// the plugins' entities and world
 #include "../Collision/ColPoint.h"
 #include "../Core/Maths/Quaternion.h"
 #include "../Core/Timer.h"
@@ -29,12 +28,11 @@
 
 extern bool gPlayerPedVisible;
 
-static_assert(ENTITY_TYPE_NOTHING == RESAMP_ENTITY_NONE && ENTITY_TYPE_BUILDING == RESAMP_ENTITY_BUILDING && ENTITY_TYPE_VEHICLE == RESAMP_ENTITY_VEHICLE &&
-              ENTITY_TYPE_PED == RESAMP_ENTITY_PED && ENTITY_TYPE_OBJECT == RESAMP_ENTITY_OBJECT && ENTITY_TYPE_DUMMY == RESAMP_ENTITY_DUMMY &&
-              ENTITY_TYPE_NOTINPOOLS == RESAMP_ENTITY_OTHER);
-static_assert(EXP_TYPE_GRENADE == RESAMP_EXPLOSION_GRENADE && EXP_TYPE_TINY == RESAMP_EXPLOSION_TINY);
+static_assert(ENTITY_TYPE_NOTHING == (int)RESAMP_ENTITY_NONE && ENTITY_TYPE_BUILDING == (int)RESAMP_ENTITY_BUILDING && ENTITY_TYPE_VEHICLE == (int)RESAMP_ENTITY_VEHICLE &&
+              ENTITY_TYPE_PED == (int)RESAMP_ENTITY_PED && ENTITY_TYPE_OBJECT == (int)RESAMP_ENTITY_OBJECT && ENTITY_TYPE_DUMMY == (int)RESAMP_ENTITY_DUMMY &&
+              ENTITY_TYPE_NOTINPOOLS == (int)RESAMP_ENTITY_OTHER);
+static_assert(EXP_TYPE_GRENADE == (int)RESAMP_EXPLOSION_GRENADE && EXP_TYPE_TINY == (int)RESAMP_EXPLOSION_TINY);
 
-// what the plugins created
 static std::vector<std::pair<eReSAMPEntity, int32>> s_owned;
 
 bool PluginApiIsGameLoaded()
@@ -273,7 +271,7 @@ public:
 
     const char* GetVehicleName(int32_t model) override
     {
-        CBaseModelInfo* pModelInfo = (uint32)model < NUM_MODEL_INFOS ? CModelInfo::GetModelInfo(model) : NULL;
+        CBaseModelInfo* pModelInfo = (uint32)model < NUM_STOCK_MODEL_INFOS ? CModelInfo::GetModelInfo(model) : NULL;
         return pModelInfo && pModelInfo->GetModelType() == MI_TYPE_VEHICLE ? ((CVehicleModelInfo*)pModelInfo)->GetGameName() : NULL;
     }
 
@@ -450,7 +448,7 @@ static sRadarTrace* GetTrace(int32 blip)
 // the menu's map keeps its blip
 static sRadarTrace* GetWaypointTrace()
 {
-    return FrontEndMenuManager.m_field2c ? GetTrace(FrontEndMenuManager.m_field2c) : NULL;
+    return FrontEndMenuManager.waypoint_blip ? GetTrace(FrontEndMenuManager.waypoint_blip) : NULL;
 }
 
 static bool MoveTrace(sRadarTrace* pTrace, const float* position)
@@ -516,18 +514,18 @@ public:
     bool SetWaypoint(const float* position) override
     {
         RemoveWaypoint();
-        FrontEndMenuManager.m_field2c = CRadar::SetCoordBlip(BLIPTYPE_COORDS, CVector(position[0], position[1], position[2]), 0, BLIPDISPLAY_BLIPONLY, NULL);
-        if (FrontEndMenuManager.m_field2c)
-            CRadar::SetBlipSprite(FrontEndMenuManager.m_field2c, RADAR_SPRITE_WAYPOINT);
-        return FrontEndMenuManager.m_field2c != 0;
+        FrontEndMenuManager.waypoint_blip = CRadar::SetCoordBlip(BLIPTYPE_COORDS, CVector(position[0], position[1], position[2]), 0, BLIPDISPLAY_BLIPONLY, NULL);
+        if (FrontEndMenuManager.waypoint_blip)
+            CRadar::SetBlipSprite(FrontEndMenuManager.waypoint_blip, RADAR_SPRITE_WAYPOINT);
+        return FrontEndMenuManager.waypoint_blip != 0;
     }
 
     bool RemoveWaypoint() override
     {
-        bool bHad = FrontEndMenuManager.m_field2c != 0;
+        bool bHad = FrontEndMenuManager.waypoint_blip != 0;
         if (bHad)
-            CRadar::ClearBlip(FrontEndMenuManager.m_field2c);
-        FrontEndMenuManager.m_field2c = 0;
+            CRadar::ClearBlip(FrontEndMenuManager.waypoint_blip);
+        FrontEndMenuManager.waypoint_blip = 0;
         return bHad;
     }
 
@@ -618,12 +616,12 @@ public:
 
     bool IsModelLoaded(int32_t model) override
     {
-        return model >= 0 && model < NUM_MODEL_INFOS && CStreaming::HasModelLoaded(model);
+        return model >= 0 && model < NUM_STOCK_MODEL_INFOS && CStreaming::HasModelLoaded(model);
     }
 
     void ReleaseModel(int32_t model) override
     {
-        if (model >= 0 && model < NUM_MODEL_INFOS && CModelInfo::GetModelInfo(model))
+        if (model >= 0 && model < NUM_STOCK_MODEL_INFOS && CModelInfo::GetModelInfo(model))
             CStreaming::SetMissionDoesntRequireModel(model);
     }
 };

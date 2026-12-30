@@ -1,4 +1,3 @@
-// what we add to the standard library
 #pragma once
 
 #include "_crt_extensions.h"

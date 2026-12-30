@@ -58,7 +58,6 @@ static int NitroHelpState;
 
 CarModEventHandler CCarMod::ms_EventHandler;
 
-// print_now
 static void PrintNow(const char* pKey, int Time, int Flag)
 {
     char* pString = TheText.Get(pKey);
@@ -130,8 +129,6 @@ static bool IsModelInList(int32 Model, const int32* pList, int Count)
     }
     return false;
 }
-
-// ---- opcode helpers: each the engine code of its handler ----
 
 static bool IsButtonPressed(int Button)
 {
@@ -301,7 +298,6 @@ static int32 GetVehicleModType(int32 ModelIndex)
     return ModelIndex;
 }
 
-// get_current_car_mod
 static int32 GetCurrentCarMod(CVehicle* pVehicle, int32 Type)
 {
     int32 ModelIndex = -1;
@@ -381,7 +377,6 @@ static void SetCarHeading(CVehicle* pVehicle, float fHeading)
     pVehicle->SetHeading(DEGTORAD(fHeading));
 }
 
-// request_collision and load_scene
 static void LoadSceneAt(const CVector& Pos)
 {
     CColStore::RequestCollision(CVector(Pos.x, Pos.y, 0.0f), CGame::currArea);
@@ -390,7 +385,6 @@ static void LoadSceneAt(const CVector& Pos)
     CTimer::Update();
 }
 
-// set_area_visible, set_char_area_visible and set_vehicle_area_visible for the player and his car
 static void SetAreaVisible(CPed* pPlayerPed, CVehicle* pVehicle, int32 Area)
 {
     CGame::currArea = Area;
@@ -434,7 +428,6 @@ static void CopyMenuLabel(char* pDest, const char* pLabel)
         strncpy(pDest, pLabel, 9);
 }
 
-// create_menu and create_menu_grid
 static uint8 CreateMenu(uint8 Type, const char* pTitle, float x, float y, float ColumnSize, int Columns, bool bInput, bool bBorder, int Orientation)
 {
     char Title[10];
@@ -484,16 +477,12 @@ static void DeleteMenu(uint8& Menu, bool& bFlag)
     }
 }
 
-// ---- the network commit point ----
-
 // the script's 09c6, a no-op in single player
 void CCarMod::CommitEvent(eCarModEvent Event, CVehicle* pVehicle, int32 Param1, int32 Param2)
 {
     if (ms_EventHandler && pVehicle)
         ms_EventHandler(Event, pVehicle, Param1, Param2);
 }
-
-// ---- trigger ----
 
 void CCarMod::Update()
 {
@@ -583,8 +572,6 @@ CCarMod::CCarMod()
 
 CCarMod::~CCarMod() {}
 
-// ---- gosubs ----
-
 int CCarMod::MenuY(int Language1Y, int OtherY) const
 {
     return m_Language == 1 || m_Language == 2 ? Language1Y : OtherY;
@@ -619,7 +606,6 @@ void CCarMod::DeleteMenusOnFoot()
     }
 }
 
-// 24183
 void CCarMod::CountAvailableMods()
 {
     CVehicleModelInfo* pModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(m_pCar->GetModelIndex());
@@ -632,7 +618,6 @@ void CCarMod::CountAvailableMods()
     }
 }
 
-// 16081
 void CCarMod::BuildMainMenu()
 {
     m_NumMainItems = 0;
@@ -675,7 +660,6 @@ void CCarMod::BuildMainMenu()
     PadItemList(m_NumMainItems);
 }
 
-// 21808
 void CCarMod::PadItemList(int From)
 {
     for (int i = From; i < NUM_MENU_ITEMS; i++)
@@ -734,7 +718,6 @@ void CCarMod::FindNumColourSlots()
         m_NumColourSlots = 2;
 }
 
-// 14650
 void CCarMod::CreateMainMenu()
 {
     if (m_bMainMenu)
@@ -749,7 +732,6 @@ void CCarMod::CreateMainMenu()
     m_bMainMenu = true;
 }
 
-// 15087
 void CCarMod::CreateItemMenu()
 {
     if (m_bItemMenu)
@@ -776,7 +758,6 @@ void CCarMod::CreateItemMenu()
     m_bItemMenu = true;
 }
 
-// 15740
 void CCarMod::CreateColourGrid()
 {
     if (m_bGridMenu)
@@ -785,7 +766,6 @@ void CCarMod::CreateColourGrid()
     m_bGridMenu = true;
 }
 
-// 21882
 void CCarMod::CreateColourSlotMenu()
 {
     if (m_bSlotMenu)
@@ -859,7 +839,6 @@ void CCarMod::BackToMainMenu()
     SetCamera(m_Cams[0]);
 }
 
-// 14285, which ends the script
 void CCarMod::CleanUp()
 {
     DeleteMenu(m_MainMenu, m_bMainMenu);
@@ -884,8 +863,6 @@ void CCarMod::CleanUp()
         CommitEvent(CARMOD_EVENT_COLOURS, pVehicle, pVehicle->m_colour1, pVehicle->m_colour2);
     }
 }
-
-// ---- the garages outside ----
 
 static const struct
 {
@@ -967,7 +944,7 @@ bool CCarMod::DetectGarage(int Garage, CPed* pPlayerPed)
     if (m_Step == 0)
     {
         SetPlayerControl(false);
-        AudioEngine.RetuneRadio(RS_CLASSIC_HIP_HOP); // sa-mp: no favourite station stat, its empty list gave this
+        AudioEngine.RetuneRadio(RS_CLASSIC_HIP_HOP);            // sa-mp: no favourite station stat, its empty list gave this
         m_DoorLockState = m_pCar->m_eDoorLockState;
         m_pCar->SetCarDoorLocks(CARLOCK_LOCKED_PLAYER_INSIDE);
         if (Garage == 2)
@@ -1052,9 +1029,6 @@ void CCarMod::SetUpCameras()
     m_Stage = 2;
 }
 
-// ---- buying ----
-
-// stage 5's cross on the buy box
 void CCarMod::Buy()
 {
     CPlayerInfo& Player = CWorld::Players[0];
@@ -1166,8 +1140,6 @@ void CCarMod::Buy()
     }
 }
 
-// ---- the script's loop ----
-
 bool CCarMod::Process()
 {
     CPlayerInfo& Player = CWorld::Players[0];
@@ -1200,7 +1172,6 @@ bool CCarMod::Process()
         return true;
     m_pCar = pPlayerPed->m_pMyVehicle;
 
-    // sa-mp's 09d3: only the driver shops
     if (m_pCar->pDriver != pPlayerPed)
         return false;
 
@@ -1223,7 +1194,6 @@ bool CCarMod::Process()
             m_Colour2 = m_pCar->m_colour2;
             m_Paintjob = m_pCar->GetRemapIndex();
             m_CarModel = m_pCar->GetModelIndex();
-            // reset_vehicle_hydraulics
             if ((m_pCar->hFlagsLocal & HF_HYDRAULICS_INSTALLED) && m_pCar->GetBaseVehicleType() == VEHICLE_TYPE_CAR)
                 ((CAutomobile*)m_pCar)->m_nSuspensionHydraulics = 0;
             CShopping::StoreVehicleMods();

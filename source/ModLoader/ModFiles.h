@@ -14,14 +14,14 @@ struct CMod;
 // what the game takes a mod's file as
 enum eModFileType : uint8
 {
-    MODFILE_GENERIC, // replaces the game's file of the same name, wherever it is (data files, fx, gxt, ped.ifp)
-    MODFILE_STREAM,  // goes into the streaming as an image's entry (dff, txd, col, binary ipl, nodes, ifp)
-    MODFILE_CLOTHES, // a player.img entry (in a player.img folder, or named as one of its items)
-    MODFILE_SPRITE,  // a script texture dictionary, models/txd (in a txd folder)
-    MODFILE_FXT,     // gxt keys, a text file
-    MODFILE_AUDIO,   // banks and streams, CModAudio's
-    MODFILE_IGNORED, // files the game doesn't use, or that the port leaves out (scm, rrr, cutscenes)
-    MODFILE_ARCHIVE, // an .img or .img.zst: its entries are files of their own, as if in a folder of its name
+    MODFILE_GENERIC,            // replaces the game's file of the same name, wherever it is (data files, fx, gxt, ped.ifp)
+    MODFILE_STREAM,             // goes into the streaming as an image's entry (dff, txd, col, binary ipl, nodes, ifp)
+    MODFILE_CLOTHES,            // a player.img entry (in a player.img folder, or named as one of its items)
+    MODFILE_SPRITE,             // a script texture dictionary, models/txd (in a txd folder)
+    MODFILE_FXT,                // gxt keys, a text file
+    MODFILE_AUDIO,              // banks and streams, CModAudio's
+    MODFILE_IGNORED,            // files the game doesn't use, or that the port leaves out (scm, rrr, cutscenes)
+    MODFILE_ARCHIVE,            // an .img or .img.zst: its entries are files of their own, as if in a folder of its name
 };
 
 struct SDL_IOStream;
@@ -29,15 +29,15 @@ struct SDL_IOStream;
 struct CModFile
 {
     const CMod* pMod;
-    std::string relPath; // inside the mod folder as on disk, '/' separated. a .img.zst without its .zst
-    std::string absPath; // an archive entry's is the archive's
-    std::string key;     // relPath lowercased
-    size_t nameOffset;   // where the file name starts in key
+    std::string relPath;            // inside the mod folder as on disk, '/' separated. a .img.zst without its .zst
+    std::string absPath;            // an archive entry's is the archive's
+    std::string key;                // relPath lowercased
+    size_t nameOffset;              // where the file name starts in key
     eModFileType type;
-    uint64 size;      // as the scan found it
-    uint64 writeTime; // the system's, only to compare
-    uint64 offset;    // an archive entry's start in absPath
-    bool bInArchive;  // an entry of a mod's .img (relPath "models/gta3.img/infernus.dff")
+    uint64 size;                 // as the scan found it
+    uint64 writeTime;            // the system's, only to compare
+    uint64 offset;               // an archive entry's start in absPath
+    bool bInArchive;             // an entry of a mod's .img (relPath "models/gta3.img/infernus.dff")
 
     const char* GetName() const
     {
@@ -48,8 +48,7 @@ struct CModFile
 class CModFiles
 {
 public:
-    // build the index from CModLoader::GetActiveMods()
-    static void Init();
+    static void Init();            // build the index from CModLoader::GetActiveMods()
     static void Rescan();
     static void Shutdown();
     // all files of active mods, in load order (later wins), an .img's entries left out. relPath = path inside the mod
@@ -81,13 +80,10 @@ public:
         return ms_bActive;
     }
 
-    // the streamed files (MODFILE_STREAM and MODFILE_CLOTHES), in load order. Main thread only
-    static const std::vector<const CModFile*>& GetStreamFiles();
-    // an archive or any other file by its absPath, a .img.zst as the .img it holds
-    static SDL_IOStream* OpenStream(const std::string& absPath);
+    static const std::vector<const CModFile*>& GetStreamFiles();            // the streamed files (MODFILE_STREAM and MODFILE_CLOTHES), in load order. Main thread only
+    static SDL_IOStream* OpenStream(const std::string& absPath);            // an archive or any other file by its absPath, a .img.zst as the .img it holds
     static bool IsPacked(const std::string& absPath);
-    // a string kept until the game ends, for the pointers handed out
-    static const char* KeepString(const std::string& text);
+    static const char* KeepString(const std::string& text);            // a string kept until the game ends, for the pointers handed out
     // the files the game takes by name, each with what tells it changed (its path, size and last write): "g:" and
     // the name for a replaced game file, "s:" for a script texture dictionary, "t:" for the texts. The refresh
     // compares them before and after a rescan

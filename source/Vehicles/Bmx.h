@@ -8,19 +8,18 @@ class CColModel;
 class CEntity;
 class CPed;
 
-// 0x838 bytes
 class CBmx : public CBike
 {
 public:
-    float m_fControlJump;     // 0x814
-    float m_fControlPedaling; // 0x818
-    float m_fSprintLeanAngle; // 0x81c
-    float m_fCrankAngle;      // 0x820
-    float m_fPedalAngleL;     // 0x824
-    float m_fPedalAngleR;     // 0x828
-    float m_fMidWheelDistY;   // 0x82c
-    float m_fMidWheelFracY;   // 0x830
-    bool m_bIsFreewheeling;   // 0x834
+    float m_fControlJump;
+    float m_fControlPedaling;
+    float m_fSprintLeanAngle;
+    float m_fCrankAngle;
+    float m_fPedalAngleL;
+    float m_fPedalAngleR;
+    float m_fMidWheelDistY;
+    float m_fMidWheelFracY;
+    bool m_bIsFreewheeling;
     CBmx(int, uint8);
     virtual ~CBmx();
     virtual void ProcessControl();

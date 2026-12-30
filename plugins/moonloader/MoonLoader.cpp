@@ -122,7 +122,6 @@ void CMoonLoader::Log(eMoonLogType type, CLuaScript* pScript, const char* format
     const char* tag = GetLogTag(type);
     const char* name = pScript ? pScript->m_name.c_str() : nullptr;
 
-    // the debug lines are the log's only
     if (type != MOON_LOG_DEBUG)
     {
         std::string line = std::string("[ml] (") + tag + ") ";
@@ -187,7 +186,6 @@ bool CMoonLoader::IsEventName(const char* name)
 
 bool CMoonLoader::DispatchEvent(const char* name, MoonEventArgsProc args, void* argsUser, MoonEventResultsProc results, void* resultsUser)
 {
-    // the scripts loaded meanwhile don't get it
     size_t numScripts = ms_scripts.size();
     for (size_t i = 0; i < numScripts; i++)
         if (!ms_scripts[i]->CallEvent(name, args, argsUser, results, resultsUser))
@@ -247,7 +245,6 @@ static CLuaScript* LoadScriptFile(const std::string& path)
     CMoonLoader::Log(MOON_LOG_DEBUG, nullptr, "New script: %p", (void*)pScript);
     if (!pScript->Load())
     {
-        // nothing knew of it yet
         if (!pScript->m_bLoaded)
         {
             auto it = std::find_if(ms_scripts.begin(), ms_scripts.end(), [&](auto& script) { return script.get() == pScript; });
@@ -280,7 +277,6 @@ CLuaScript* CMoonLoader::LoadScript(const char* name)
     return FindScriptFile(name, path) ? LoadScriptFile(path) : nullptr;
 }
 
-// the folder's scripts, by their names' order
 static void LoadAllScripts()
 {
     std::vector<std::string> names;
@@ -370,7 +366,6 @@ void CMoonLoader::Process()
     for (size_t i = 0; i < ms_scripts.size(); i++)
         ms_scripts[i]->Process();
 
-    // the scripts that ended this frame, each one's reload after
     for (size_t i = 0; i < ms_scripts.size();)
     {
         CLuaScript* pScript = ms_scripts[i].get();
@@ -403,7 +398,6 @@ void CMoonLoader::StartGame()
 {
     if (!ms_bInitialised)
         return;
-    // the first start's the one the scripts loaded for
     if (ms_bGameStarted)
     {
         std::vector<std::string> paths;

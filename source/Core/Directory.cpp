@@ -3,6 +3,7 @@
 #include "CdStream.h"
 #include "FileMgr.h"
 #include "KeyGen.h"
+#include "Maths/Maths.h"
 
 #include <SDL3/SDL_iostream.h>
 

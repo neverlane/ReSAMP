@@ -62,5 +62,4 @@ public:
     }
 };
 
-// defined in Floater.cpp
 extern cBuoyancy mod_Buoyancy;

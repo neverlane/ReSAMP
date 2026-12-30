@@ -8,6 +8,7 @@
 #include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/MemoryMgr.h"
+#include "../Core/Threading/JobManager.h"
 #include "../Core/Timer.h"
 #include "../FrontEnd/Radar.h"
 #include "../ModelInfo/BaseModelInfo.h"
@@ -17,12 +18,6 @@
 #include "../Peds/Ped.h"
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
 #include "../Vehicles/Vehicle.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Entity/Placeable.h"
@@ -30,6 +25,12 @@
 #include "../World/Objects/ObjectData.h"
 #include "../World/Objects/Projectile.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/FxUtils.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/RtShadows.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "Explosion.h"
@@ -95,6 +96,7 @@ void CProjectileInfo::RemoveNotAdd(CEntity* pProjOwner, eWeaponType ProjType, CV
 
 bool CProjectileInfo::AddProjectile(CEntity* pEntProjOwner, eWeaponType ProjType, CVector vecInitialPosition, float ThrowForce, CVector* pFireDirn, CEntity* pTargetEntity)
 {
+    ASSERT_NOT_IN_JOB();
     float fHeading;
     float fSpeed;
     CMatrix mat;
@@ -137,7 +139,7 @@ bool CProjectileInfo::AddProjectile(CEntity* pEntProjOwner, eWeaponType ProjType
 
             fHeading = pEntProjOwner->GetHeading();
             if (pEntProjOwner->GetIsTypeVehicle())
-                fHeading = CGeneral::LimitRadianAngle(fHeading + PI);
+                fHeading = CMaths::LimitRadianAngle(fHeading + PI);
 
             mat.SetTranslate(0.0f, 0.0f, 0.0f);
             mat.RotateZ(fHeading);
@@ -188,16 +190,15 @@ bool CProjectileInfo::AddProjectile(CEntity* pEntProjOwner, eWeaponType ProjType
             }
             else if (pEntProjOwner->GetIsTypePed() && ((CPed*)pEntProjOwner)->IsPlayer())
             {
-                int TempActiveCam;
                 CVector Right;
-                TempActiveCam = TheCamera.ActiveCam;
-                mat.xy = TheCamera.Cams[TempActiveCam].Front.x;
-                mat.xz = TheCamera.Cams[TempActiveCam].Up.x;
-                mat.yy = TheCamera.Cams[TempActiveCam].Front.y;
-                mat.yz = TheCamera.Cams[TempActiveCam].Up.y;
-                mat.zy = TheCamera.Cams[TempActiveCam].Front.z;
-                mat.zz = TheCamera.Cams[TempActiveCam].Up.z;
-                Right = CrossProduct(TheCamera.Cams[TempActiveCam].Up, TheCamera.Cams[TempActiveCam].Front);
+                const SPlayerAim aim = ((CPed*)pEntProjOwner)->GetAim();
+                mat.xy = aim.vecFront.x;
+                mat.xz = aim.vecUp.x;
+                mat.yy = aim.vecFront.y;
+                mat.yz = aim.vecUp.y;
+                mat.zy = aim.vecFront.z;
+                mat.zz = aim.vecUp.z;
+                Right = CrossProduct(aim.vecUp, aim.vecFront);
                 mat.xx = Right.x;
                 mat.yx = Right.y;
                 mat.zx = Right.z;
@@ -431,8 +432,6 @@ void CProjectileInfo::RemoveProjectile(CProjectileInfo* pProjInfo, CProjectile* 
     delete pProj;
 }
 
-// updates every active projectile: the elasticity damping, the teargas, the rockets' smoke trail, the timeout and each
-// type's own movement and collision tests (the heat seeker is a projectile type of its own with flare decoys)
 void CProjectileInfo::Update()
 {
     for (int32 i = 0; i < MAX_PROJECTILES; i++)
@@ -460,21 +459,19 @@ void CProjectileInfo::Update()
             {
                 CVector vecTestPos = pProj->GetPosition();
 
-                // sa-mp: no teargas choking, it only choked random peds
-
                 if (pProjInfo->m_eProjectileType == WEAPONTYPE_ROCKET || pProjInfo->m_eProjectileType == WEAPONTYPE_ROCKET_HS)
                 {
                     FxPrtMult_c fxMults(0.3f, 0.3f, 0.3f, 0.3f, 0.5f, 1.0f, 0.08f);
-                    CVector moveVec = pProj->m_vecMoveSpeed * CTimer::GetTimeStep();
+                    CVector moveVec = pProj->m_vecMoveSpeed * FxWheelEmitTimeStep();
                     float rocketSpeed = moveVec.Magnitude();
-                    int32 numParticles = MAX(1, (int32)rocketSpeed);
+                    int32 numParticles = CTimer::GetTicks30() ? MAX(1, (int32)rocketSpeed) : 0;
 
-                    for (int32 i = 0; i < numParticles; i++)
+                    for (int32 j = 0; j < numParticles; j++)
                     {
                         fxMults.m_red = fxMults.m_green = fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.25f, 0.5f);
                         fxMults.m_life = CGeneral::GetRandomNumberInRange(0.08f, 0.12f);
 
-                        CVector pos = pProj->GetPosition() - moveVec * (1.0f - (float)i / numParticles);
+                        CVector pos = pProj->GetPosition() - moveVec * (1.0f - (float)j / numParticles);
 
                         CVector vecRand;
                         vecRand.x = CGeneral::GetRandomNumberInRange(-1.0f, 1.0f);
@@ -527,7 +524,6 @@ void CProjectileInfo::Update()
                 }
                 else
                 {
-                    // tests rocket, flare, molotov and bomb, heat seeker, satchel
                     if (pProjInfo->m_eProjectileType == WEAPONTYPE_ROCKET)
                     {
                         pProj->m_vecMoveSpeed += CTimer::GetTimeStep() * PROJECTILE_ROCKET_ACCEL * pProj->GetMatrix().GetForward();
@@ -734,7 +730,6 @@ bool CProjectileInfo::IsProjectileInRange(float MinX, float MaxX, float MinY, fl
 
         if (pProjInfo->m_bProjectileActive)
         {
-            // the types one by one, from the last: 19, 20, 18, 17, 16
             if (pProjInfo->m_eProjectileType == WEAPONTYPE_ROCKET || pProjInfo->m_eProjectileType == WEAPONTYPE_ROCKET_HS || pProjInfo->m_eProjectileType == WEAPONTYPE_MOLOTOV ||
                 pProjInfo->m_eProjectileType == WEAPONTYPE_TEARGAS || pProjInfo->m_eProjectileType == WEAPONTYPE_GRENADE)
             {

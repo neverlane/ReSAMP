@@ -16,7 +16,6 @@ class CAEDataStream
     unsigned int m_size;
 
 public:
-    // public: the decoders' GetStreamID read it directly
     int m_ID;
 
 private:
@@ -28,8 +27,7 @@ public:
     ~CAEDataStream();
     size_t FillBuffer(void* dest, size_t destSize);
     long GetCurrentPosition();
-    // whence is SEEK_SET, SEEK_CUR or SEEK_END (FILE_BEGIN, FILE_CURRENT and FILE_END's values)
-    int Seek(long pos, int whence);
+    int Seek(long pos, int whence);            // whence is SEEK_SET, SEEK_CUR or SEEK_END (FILE_BEGIN, FILE_CURRENT and FILE_END's values)
     void Close();
     bool Initialise();
     int GetID()
@@ -37,7 +35,6 @@ public:
         return m_ID;
     }
 
-    // IUnknown's reference count, kept without the interface
     unsigned long AddRef();
     unsigned long Release();
 };

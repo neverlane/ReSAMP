@@ -53,7 +53,6 @@ static uint32 gSuspendDepth;
 static bool gTimerRunning;
 static uint64 oldTimerValue;
 static uint64 suspendTimerValue;
-// 0 until Initialise
 static uint32 cyclesPerMillisecond;
 
 void CTimer::Initialise()
@@ -104,7 +103,6 @@ void CTimer::Update()
         timeElapsed *= ms_fTimeScale;
 
     oldTimerValue = time;
-    // carry the fraction at any frame rate as at 30 fps
     m_snTimeInMillisecondsPauseMode += TakeWholeMs(gMsCarryPauseMode, (double)timeElapsed / cyclesPerMillisecond);
     // real-time 30 Hz ticks, capped as the game step is, for presentation at any frame rate as at 30 fps
     double realMs = (double)timeElapsed / cyclesPerMillisecond;
@@ -126,7 +124,6 @@ void CTimer::UpdateVariables(float timeElapsed)
 {
     float millisecondsElapsed = (timeElapsed / cyclesPerMillisecond);
 
-    // the clocks carry the fractional ms, so they advance at the real rate at any frame rate as at 30 fps
     m_snTimeInMillisecondsNonClipped += TakeWholeMs(gMsCarryNonClipped, millisecondsElapsed);
     ms_fTimeStepNonClipped = millisecondsElapsed / 20.0f;
 
@@ -142,7 +139,6 @@ void CTimer::UpdateVariables(float timeElapsed)
     // frame rate as at 30 fps
     ms_nTimeStepMs = TakeWholeMs(gStepMsCarry, (double)ms_fTimeStep / TIMER_STEPS_PER_SECOND * 1000.0);
     ms_nTimeStepMsNonClipped = TakeWholeMs(gStepMsCarryNonClipped, (double)ms_fTimeStepNonClipped / TIMER_STEPS_PER_SECOND * 1000.0);
-    // game-time 30 Hz ticks for per-frame events at any frame rate as at 30 fps
     ms_nTicks30 = TakeWholeMs(gTicks30Carry, (double)ms_fTimeStep / TIMER_STEP_AT_30FPS);
     m_FrameCounter30 += ms_nTicks30;
 }
@@ -206,7 +202,7 @@ void CTimer::EndUserPause()
     m_UserPause = false;
 }
 
-float CTimer::GetTimeAngle(float fRadiansPerMs)
+float CTimer::GetAngleAt(uint32 nTime, float fRadiansPerMs)
 {
-    return (float)fmod(m_snTimeInMilliseconds * (double)fRadiansPerMs, 6.283185307179586);
+    return (float)fmod(nTime * (double)fRadiansPerMs, 6.283185307179586);
 }

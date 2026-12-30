@@ -46,7 +46,7 @@ int32 CShopping::GetPriceSectionFromName(const char* pSectionName)
 uint32 CShopping::GetKey(const char* pTag, int32 section)
 {
     // a paint job's has no key
-    uint32 key = -1;
+    uint32 key = (uint32)-1;
 
     if (section == ClothesPrices || section == TattoosPrices || section == HaircutPrices)
         key = CKeyGen::GetUppercaseKey(pTag);
@@ -139,7 +139,7 @@ static bool IsValidModForVehicle(uint32 modelId, CVehicle* pVehicle)
 
         for (int32 i = 0; i < CVehicleModelInfo::GetNumWheelUpgrades(wheelClass); i++)
         {
-            if (CVehicleModelInfo::GetWheelUpgrade(wheelClass, i) == modelId)
+            if (CVehicleModelInfo::GetWheelUpgrade(wheelClass, i) == (int32)modelId)
                 return true;
         }
     }
@@ -154,7 +154,7 @@ static bool IsValidModForVehicle(uint32 modelId, CVehicle* pVehicle)
     {
         for (int32 i = 0; i < VEH_UPGRADE_MAX; i++)
         {
-            if (pVehicleModelInfo->GetVehicleUpgrade(i) == modelId)
+            if (pVehicleModelInfo->GetVehicleUpgrade(i) == (int32)modelId)
                 return true;
         }
     }

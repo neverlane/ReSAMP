@@ -19,10 +19,10 @@
 #include "../Renderer/RwStuff/TxdStore.h"
 #include "../Renderer/ScreenScale.h"
 #include "../Renderer/Sprite2d.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
 #include "../Scripts/Script.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
+#include "../Weapons/Weapon.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Entity/Entity.h"
 #include "../World/EntryExits.h"
@@ -30,6 +30,8 @@
 #include "../World/Objects/Object.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/FrameView.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "../World/Zones.h"
@@ -41,9 +43,9 @@
 #include <tracy/Tracy.hpp>
 
 #include <stdio.h>
+#include <vector>
 
 uint16 CRadar::MapLegendCounter;
-// slots in the txd store
 int32 gRadarTextures[RADAR_NUM_TILES * RADAR_NUM_TILES];
 
 // optimisation: the untextured blip shapes are gathered into one triangle list per pass of DrawBlips instead of a draw
@@ -185,6 +187,41 @@ int32 CRadar::airstrip_blip;
 uint8 CRadar::airstrip_location;
 CSprite2d CRadar::RadarBlipSprites[MAX_RADAR_SPRITE_BLIPS];
 
+struct SDrawnBlip
+{
+    sRadarTrace trace;
+    CVector vecPosition;            // outside
+    float fHeading;
+    float fSearchLightRadius;
+    uint32 nColour;
+};
+
+// the game's part of what's drawn, copied by TakeDrawn
+static struct
+{
+    std::vector<SDrawnBlip> aBlips;            // in ms_RadarTrace's order
+    bool bOutside;
+    bool bMap;            // the tiles, not only the blips
+    bool bOffTheMap;
+    int32 nRadarZoom;
+    bool bShowBlipOnAllLevels;
+    uint32 nRealTicks30;
+    uint8 nAirstrip;
+
+    CVector vecPlayer;
+    struct
+    {
+        bool bShown;
+        bool bHidden;
+        CVector vecPosition;
+        float fHeading;
+    } aPlayers[2];
+    bool bInVehicle;
+    bool bInPlane;
+    CVector vecVehicle;
+    float fHorizon;            // the plane's pitch, degrees
+} s_drawn;
+
 // the radar's size and position are given for a 640 x 448 screen (Skeleton.h's SCREEN_SCALE_X and SCREEN_SCALE_Y)
 
 void CRadar::DrawRadarMask()
@@ -269,11 +306,11 @@ void CRadar::AddBlipToLegendList(bool ArrowBlip, int32 BlipIndex)
         int8 type_of_blip = BlipIndex;
         if (ArrowBlip)
         {
-            switch (ms_RadarTrace[BlipIndex].BlipType)
+            switch (s_drawn.aBlips[BlipIndex].trace.BlipType)
             {
                 case BLIPTYPE_CAR:
                 case BLIPTYPE_CHAR:
-                    type_of_blip = ms_RadarTrace[BlipIndex].bFriendly ? LEGEND_ARROW_FRIEND : LEGEND_ARROW_ENEMY;
+                    type_of_blip = s_drawn.aBlips[BlipIndex].trace.bFriendly ? LEGEND_ARROW_FRIEND : LEGEND_ARROW_ENEMY;
                     break;
                 case BLIPTYPE_COORDS:
                     type_of_blip = LEGEND_ARROW_COORDS;
@@ -302,7 +339,8 @@ void CRadar::AddBlipToLegendList(bool ArrowBlip, int32 BlipIndex)
 
                 if (ArrowBlip)
                 {
-                    uint32 BlipColour = GetRadarTraceColour(ms_RadarTrace[BlipIndex].nColour, ms_RadarTrace[BlipIndex].bBright, ms_RadarTrace[BlipIndex].bFriendly);
+                    const sRadarTrace& trace = s_drawn.aBlips[BlipIndex].trace;
+                    uint32 BlipColour = GetRadarTraceColour(trace.nColour, trace.bBright, trace.bFriendly);
                     ArrowBlipColour[-type_of_blip] = CRGBA(BlipColour >> 24, (BlipColour >> 16) & 0xff, (BlipColour >> 8) & 0xff, 255);
                 }
             }
@@ -743,7 +781,8 @@ int32 CRadar::SetCoordBlip(eBlipType BlpType, CVector vecPosition, uint32 nColou
 {
     uint32 Index = 0;
 
-    while (ms_RadarTrace[Index].bTrackingBlip && Index < NUM_RADAR_TRACES)
+    // the limit first: read before it, the compiler takes the index as in range and leaves the limit out
+    while (Index < NUM_RADAR_TRACES && ms_RadarTrace[Index].bTrackingBlip)
         Index++;
 
     if (Index < NUM_RADAR_TRACES)
@@ -785,7 +824,8 @@ int32 CRadar::SetEntityBlip(eBlipType BlpType, int32 IndexInPool, uint32 nColour
 {
     uint32 Index = 0;
 
-    while (ms_RadarTrace[Index].bTrackingBlip && Index < NUM_RADAR_TRACES)
+    // the limit first: read before it, the compiler takes the index as in range and leaves the limit out
+    while (Index < NUM_RADAR_TRACES && ms_RadarTrace[Index].bTrackingBlip)
         Index++;
 
     if (Index < NUM_RADAR_TRACES)
@@ -823,7 +863,7 @@ void CRadar::ChangeBlipColour(int32 nIndex, uint32 nNewColour)
 
 bool CRadar::DisplayThisBlip(int32 nIndex, int8 force)
 {
-    if (CGame::currArea == AREA_MAIN_MAP && FindPlayerPed()->GetAreaCode() == AREA_MAIN_MAP)
+    if (s_drawn.bOutside)
     {
         switch (nIndex)
         {
@@ -859,7 +899,7 @@ bool CRadar::DisplayThisBlip(int32 nIndex, int8 force)
             case RADAR_SPRITE_GYM:
             case RADAR_SPRITE_IMPOUND:
             case RADAR_SPRITE_SPRAY:
-                if ((FrontEndMenuManager.m_field45[0] && force < 0) || force == 1)
+                if ((FrontEndMenuManager.m_bShowLegendGroup[0] && force < 0) || force == 1)
                     return true;
                 return false;
             case RADAR_SPRITE_BIG_SMOKE:
@@ -888,11 +928,11 @@ bool CRadar::DisplayThisBlip(int32 nIndex, int8 force)
             case RADAR_SPRITE_GANG_Y:
             case RADAR_SPRITE_GANG_N:
             case RADAR_SPRITE_GANG_G:
-                if ((FrontEndMenuManager.m_field45[1] && force < 0) || force == 3)
+                if ((FrontEndMenuManager.m_bShowLegendGroup[1] && force < 0) || force == 3)
                     return true;
                 return false;
             default:
-                if ((FrontEndMenuManager.m_field45[3] && force < 0) || force == 2)
+                if ((FrontEndMenuManager.m_bShowLegendGroup[3] && force < 0) || force == 2)
                     return true;
                 return false;
         }
@@ -1017,7 +1057,7 @@ void CRadar::ShowRadarTraceWithHeight(float fXPos, float fYPos, uint32 Size, uin
 
 uint32 CRadar::GetRadarTraceColour(uint32 nColourIndex, bool bBrightness, bool bFriend)
 {
-    if (pNetGame) // sa-mp: player colour table
+    if (pNetGame)            // sa-mp: player colour table
         return NetGetPlayerColor(nColourIndex);
     switch (nColourIndex)
     {
@@ -1101,7 +1141,7 @@ void CRadar::DrawYouAreHereSprite(float fXPos, float fYPos)
 
     if (ToDisplayPlayer)
     {
-        float new_dir2 = FindPlayerHeading(0) + PI;
+        float new_dir2 = s_drawn.aPlayers[0].fHeading + PI;
         float xa = fXPos + CMaths::Cos(new_dir2 + HALFPI) * 17.0f;
         float ya = fYPos - CMaths::Sin(new_dir2 + HALFPI) * 17.0f;
         DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_MAP_HERE], xa, ya, new_dir2, HUD_SCALE_SQUARE(25.0f), HUD_SCALE_Y(25.0f), CRGBA(255, 255, 255, 255));
@@ -1445,8 +1485,8 @@ void CRadar::SetMapCentreToPlayerCoords()
     x = 320.0f - radarPt.x * FrontEndMenuManager.NEW_MAP_SCALE;
     y = radarPt.y * FrontEndMenuManager.NEW_MAP_SCALE + 224.0f;
 
-    FrontEndMenuManager.m_field70 = playerPosn.x;
-    FrontEndMenuManager.m_field74 = playerPosn.y;
+    FrontEndMenuManager.MAP_AREA_X = playerPosn.x;
+    FrontEndMenuManager.MAP_AREA_Y = playerPosn.y;
     FrontEndMenuManager.MAP_OFFSET_X = x;
     FrontEndMenuManager.MAP_OFFSET_Y = y;
     FrontEndMenuManager.DisplayingMap = false;
@@ -1605,7 +1645,7 @@ void CRadar::DrawRadarSection(int32 x, int32 y)
     int32 yTemp = y;
     bool bOffMap = ClipRadarTileCoords(xTemp, yTemp);
 
-    if (!bOffMap && !ms_bPlayerIsOffTheMap)
+    if (!bOffMap && !s_drawn.bOffTheMap)
     {
         int32 tex = x + y * RADAR_NUM_TILES;
         if (gRadarTextures[tex] == -1)
@@ -1641,7 +1681,7 @@ void CRadar::DrawRadarSection(int32 x, int32 y)
         rw::SetRenderStatePtr(rw::TEXTURERASTER, nullptr);
         CSprite2d::SetVertices(num, (float*)sc, (float*)tc, CRGBA(111, 137, 170, 255));
     }
-    else if (ms_bPlayerIsOffTheMap)
+    else if (s_drawn.bOffTheMap)
     {
         rw::SetRenderStatePtr(rw::TEXTURERASTER, nullptr);
         CSprite2d::SetVertices(num, (float*)sc, (float*)tc, CRGBA(204, 204, 204, 255));
@@ -1684,6 +1724,26 @@ void CRadar::DrawRadarSectionMap(int32 x, int32 y, CRect Pos)
     }
 }
 
+static void GetRadarTile(int32& tileX, int32& tileY)
+{
+    CVector2D posn;
+    posn.x = CRadar::vec2DRadarOrigin.x + 3000.0f;
+    posn.y = CRadar::vec2DRadarOrigin.y + 3000.0f;
+
+    tileX = CMaths::Floor(posn.x / RADAR_TILE_SIZE);
+    tileY = CMaths::Ceil((RADAR_NUM_TILES - 1) - posn.y / RADAR_TILE_SIZE);
+}
+
+static bool IsPlane(CVehicle* pVehicle)
+{
+    return pVehicle && pVehicle->GetVehicleType() == VEHICLE_TYPE_PLANE && pVehicle->GetModelIndex() != MODEL_VORTEX;
+}
+
+static bool IsRadarMapDrawn()
+{
+    return CGame::currArea == AREA_MAIN_MAP && FindPlayerPed()->GetAreaCode() == AREA_MAIN_MAP && FrontEndMenuManager.m_PrefsRadarMode != 1;
+}
+
 void CRadar::DrawRadarMap()
 {
     {
@@ -1691,15 +1751,9 @@ void CRadar::DrawRadarMap()
         DrawRadarMask();
     }
 
-    CVector2D posn;
-    posn.x = vec2DRadarOrigin.x + 3000.0f;
-    posn.y = vec2DRadarOrigin.y + 3000.0f;
-
-    int32 tileX = CMaths::Floor(posn.x / RADAR_TILE_SIZE);
-    int32 tileY = CMaths::Ceil((RADAR_NUM_TILES - 1) - posn.y / RADAR_TILE_SIZE);
-
+    int32 tileX, tileY;
+    GetRadarTile(tileX, tileY);
     SetupRadarRect(tileX, tileY);
-    StreamRadarSections(tileX, tileY);
 
     rw::SetRenderState(rw::FOGENABLE, FALSE);
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDSRCALPHA);
@@ -1723,18 +1777,16 @@ void CRadar::DrawRadarMap()
         DrawRadarSection(tileX + 1, tileY + 1);
     }
 
-    if (FindPlayerVehicle() && FindPlayerVehicle()->GetVehicleType() == VEHICLE_TYPE_PLANE && FindPlayerVehicle()->GetModelIndex() != MODEL_VORTEX)
+    if (s_drawn.bInPlane)
     {
-        CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
+        const CVector& vecPlayer = s_drawn.vecPlayer;
 
         float tempSin = gTransformSin;
         float tempCos = gTransformCos;
         gTransformSin = CMaths::Sin(PI);
         gTransformCos = CMaths::Cos(PI);
 
-        float horizon = CMaths::ATan2(-FindPlayerVehicle()->GetMatrix().GetForward().z, FindPlayerVehicle()->GetMatrix().GetUp().z) * (180.0f / PI);
-
-        DrawAreaOnRadar(CRect(vec2Pheight.x - 1000.0f, vec2Pheight.y - horizon * 2.0f, vec2Pheight.x + 1000.0f, vec2Pheight.y + 2000.0f), CRGBA(20, 175, 20, 200), false);
+        DrawAreaOnRadar(CRect(vecPlayer.x - 1000.0f, vecPlayer.y - s_drawn.fHorizon * 2.0f, vecPlayer.x + 1000.0f, vecPlayer.y + 2000.0f), CRGBA(20, 175, 20, 200), false);
 
         gTransformSin = tempSin;
         gTransformCos = tempCos;
@@ -1742,21 +1794,22 @@ void CRadar::DrawRadarMap()
 
     {
         ZoneScopedN("radar gang zones");
-        NetDrawGangZones(false); // sa-mp: gang zones under the blips
+        NetDrawGangZones(false);            // sa-mp: gang zones under the blips
     }
 
     rw::SetRenderState(rw::ZTESTENABLE, FALSE);
 }
 
-void CRadar::DrawMap()
+void CRadar::UpdateMap()
 {
+    SetupAirstripBlips();
     CalculateCachedSinCos();
 
     if (FindPlayerVehicle())
     {
         float speed;
 
-        if (FindPlayerVehicle() && FindPlayerVehicle()->GetVehicleType() == VEHICLE_TYPE_PLANE && FindPlayerVehicle()->GetModelIndex() != MODEL_VORTEX)
+        if (IsPlane(FindPlayerVehicle()))
         {
             speed = FindPlayerVehicle()->GetPosition().z / 200.0f;
             if (speed < RADAR_ZOOM_OUT_START)
@@ -1792,323 +1845,369 @@ void CRadar::DrawMap()
 
     vec2DRadarOrigin = CVector2D::ConvertTo2D(FindPlayerCentreOfWorldForMap(0));
 
-    if (CGame::currArea == AREA_MAIN_MAP && FindPlayerPed()->GetAreaCode() == AREA_MAIN_MAP && FrontEndMenuManager.m_field24 != 1)
+    if (IsRadarMapDrawn())
+    {
+        int32 tileX, tileY;
+        GetRadarTile(tileX, tileY);
+        StreamRadarSections(tileX, tileY);
+    }
+}
+
+void CRadar::TakeDrawn()
+{
+    CPlayerPed* pPlayerPed = FindPlayerPed();
+    CVehicle* pPlayerVehicle = FindPlayerVehicle();
+
+    s_drawn.bOutside = CGame::currArea == AREA_MAIN_MAP && pPlayerPed->GetAreaCode() == AREA_MAIN_MAP;
+    s_drawn.bMap = IsRadarMapDrawn();
+    s_drawn.bOffTheMap = ms_bPlayerIsOffTheMap;
+    s_drawn.nRadarZoom = CTheScripts::RadarZoomValue;
+    s_drawn.bShowBlipOnAllLevels = CTheScripts::RadarShowBlipOnAllLevels;
+    s_drawn.nRealTicks30 = CTimer::ms_nRealTicks30;
+    s_drawn.nAirstrip = airstrip_location;
+
+    s_drawn.vecPlayer = FindPlayerCentreOfWorldForMap(0);
+    s_drawn.bInVehicle = pPlayerVehicle != NULL;
+    s_drawn.bInPlane = IsPlane(pPlayerVehicle);
+    if (pPlayerVehicle)
+    {
+        s_drawn.vecVehicle = pPlayerVehicle->GetPosition();
+        s_drawn.fHorizon = CMaths::ATan2(-pPlayerVehicle->GetMatrix().GetForward().z, pPlayerVehicle->GetMatrix().GetUp().z) * (180.0f / PI);
+    }
+    for (int32 Player = 0; Player < 2; Player++)
+    {
+        auto& player = s_drawn.aPlayers[Player];
+        CPlayerPed* pPed = FindPlayerPed(Player);
+        // a plane has the ring round the radar instead
+        player.bShown = pPed && !IsPlane(FindPlayerVehicle(Player));
+        if (pPed)
+        {
+            player.bHidden = pPed->IsHidden();
+            player.vecPosition = FindPlayerCentreOfWorldForMap(Player);
+            player.fHeading = FindPlayerHeading(Player);
+        }
+    }
+
+    s_drawn.aBlips.clear();
+    for (const sRadarTrace& trace : ms_RadarTrace)
+    {
+        if (!trace.bTrackingBlip || (trace.nBlipDisplayFlag != BLIPDISPLAY_BOTH && trace.nBlipDisplayFlag != BLIPDISPLAY_BLIPONLY))
+            continue;
+
+        CEntity* pEntity = NULL;
+        CVector vecPosition = trace.position;
+        float fSearchLightRadius = 0.0f;
+        switch (trace.BlipType)
+        {
+            case BLIPTYPE_CAR:
+                pEntity = CPools::GetVehiclePool().GetAt(trace.PoolIndex);
+                if (!pEntity)
+                    continue;
+                break;
+            case BLIPTYPE_CHAR:
+            {
+                CPed* pPed = CPools::GetPedPool().GetAt(trace.PoolIndex);
+                if (pPed)
+                    pEntity = pPed->m_nPedFlags.bInVehicle ? (CEntity*)pPed->m_pMyVehicle : pPed;
+                if (!pEntity)
+                    continue;
+                break;
+            }
+            case BLIPTYPE_OBJECT:
+                pEntity = CPools::GetObjectPool().GetAt(trace.PoolIndex);
+                if (!pEntity)
+                    continue;
+                break;
+            case BLIPTYPE_PICKUP:
+            {
+                int32 ActualPickupIndex = CPickups::GetActualPickupIndex(trace.PoolIndex);
+                if (ActualPickupIndex < 0)
+                    continue;
+                vecPosition = CPickups::aPickUps[ActualPickupIndex].GetCoors();
+                break;
+            }
+            case BLIPTYPE_SEARCHLIGHT:
+            {
+                int32 ActualSearchlightIndex = CTheScripts::GetActualScriptThingIndex(trace.PoolIndex, SCRIPT_THING_SEARCHLIGHT);
+                if (ActualSearchlightIndex < 0)
+                    continue;
+                const script_searchlight_struct& searchLight = CTheScripts::ScriptSearchLightArray[ActualSearchlightIndex];
+                vecPosition = searchLight.SearchLightPointAt;
+                fSearchLightRadius = searchLight.Radius;
+                break;
+            }
+        }
+
+        SDrawnBlip& blip = s_drawn.aBlips.emplace_back();
+        blip.trace = trace;
+        blip.trace.pEntryExit = NULL;
+        blip.fHeading = 0.0f;
+        blip.fSearchLightRadius = fSearchLightRadius;
+        blip.nColour = GetRadarTraceColour(trace.nColour, trace.bBright, trace.bFriendly);
+        if (pEntity)
+        {
+            vecPosition = pEntity->GetPosition();
+            blip.fHeading = pEntity->GetHeading();
+            if (pEntity->GetIsTypePed())
+            {
+                CEntryExit* pEE = ((CPed*)pEntity)->m_pLastEntryExit;
+                if (pEE)
+                    pEE->GetPositionRelativeToOutsideWorld(vecPosition);
+            }
+        }
+        else if (trace.BlipType == BLIPTYPE_COORDS || trace.BlipType == BLIPTYPE_CONTACT)
+        {
+            if (trace.nCoordBlipAppearance == COORD_BLIP_APPEARANCE_NORMAL)
+                blip.nColour = GetRadarTraceColour(trace.nColour, trace.bBright, false);
+            else if (trace.nCoordBlipAppearance == COORD_BLIP_APPEARANCE_FRIEND)
+                blip.nColour = HudColour.GetIntColour(HUD_COLOUR_DARKBLUE_RADAR);
+            else
+                blip.nColour = HudColour.GetIntColour(HUD_COLOUR_RED);
+        }
+        if (trace.pEntryExit)
+            trace.pEntryExit->GetPositionRelativeToOutsideWorld(vecPosition);
+        blip.vecPosition = vecPosition;
+    }
+}
+
+void CRadar::BeforeRender()
+{
+    ZoneScopedN("CRadar::BeforeRender");
+    if (CHud::IsRadarDrawn())
+    {
+        UpdateMap();
+        TakeDrawn();
+        NetGangZonesBeforeRender();
+    }
+
+    // after C3dMarkers' own part, they're drawn the next frame
+    if (CHud::m_Wants_To_Draw_3dMarkers && !CWeapon::ms_bTakePhoto && !FrontEndMenuManager.m_bWantsToOpenMenu && !TheCamera.m_WideScreenOn)
+        Draw3dMarkers();
+}
+
+void CRadar::DrawMap()
+{
+    if (s_drawn.bMap)
         DrawRadarMap();
 }
 
 void CRadar::DrawCoordBlip(int32 BlipIndex, bool bDrawSpriteBlip)
 {
-    sRadarTrace* p_RadarTrace = &ms_RadarTrace[BlipIndex];
-
-    uint32 BlipColour;
-    if (p_RadarTrace->nCoordBlipAppearance == COORD_BLIP_APPEARANCE_NORMAL)
-        BlipColour = GetRadarTraceColour(p_RadarTrace->nColour, p_RadarTrace->bBright, false);
-    else if (p_RadarTrace->nCoordBlipAppearance == COORD_BLIP_APPEARANCE_FRIEND)
-        BlipColour = HudColour.GetIntColour(HUD_COLOUR_DARKBLUE_RADAR);
-    else
-        BlipColour = HudColour.GetIntColour(HUD_COLOUR_RED);
+    const SDrawnBlip& blip = s_drawn.aBlips[BlipIndex];
+    const sRadarTrace* p_RadarTrace = &blip.trace;
+    const uint32 BlipColour = blip.nColour;
 
     if (bDrawSpriteBlip == (p_RadarTrace->nBlipSprite == RADAR_SPRITE_NONE))
         return;
 
-    if (p_RadarTrace->nBlipDisplayFlag == BLIPDISPLAY_BOTH || p_RadarTrace->nBlipDisplayFlag == BLIPDISPLAY_BLIPONLY)
+    CVector2D radarPt;
+    TransformRealWorldPointToRadarSpace(radarPt, CVector2D(blip.vecPosition));
+    float AlphaMult = LimitRadarPoint(radarPt);
+    uint8 BlipAlpha = CalculateBlipAlpha(AlphaMult);
+    if (s_drawn.nRadarZoom)
+        AlphaMult = 255.0f;
+    if (!p_RadarTrace->bBlipFade)
+        BlipAlpha = BlipColour;
+
+    CVector2D screenPt;
+    TransformRadarPointToScreenSpace(screenPt, radarPt);
+
+    if (bDrawSpriteBlip)
     {
-        CVector realPosition = p_RadarTrace->position;
-        if (p_RadarTrace->pEntryExit)
-            p_RadarTrace->pEntryExit->GetPositionRelativeToOutsideWorld(realPosition);
-
-        CVector2D radarPt;
-        TransformRealWorldPointToRadarSpace(radarPt, CVector2D(realPosition));
-        float AlphaMult = LimitRadarPoint(radarPt);
-        uint8 BlipAlpha = CalculateBlipAlpha(AlphaMult);
-        if (CTheScripts::RadarZoomValue)
-            AlphaMult = 255.0f;
-        if (!p_RadarTrace->bBlipFade)
-            BlipAlpha = BlipColour;
-
-        CVector2D screenPt;
-        TransformRadarPointToScreenSpace(screenPt, radarPt);
-
-        if (bDrawSpriteBlip)
+        if (p_RadarTrace->nBlipSprite)
         {
-            if (p_RadarTrace->nBlipSprite)
+            if (!p_RadarTrace->bShortRange || AlphaMult <= 1.0f || FrontEndMenuManager.DisplayingMap)
             {
-                if (!p_RadarTrace->bShortRange || AlphaMult <= 1.0f || FrontEndMenuManager.DisplayingMap)
-                {
-                    DrawRadarSprite(p_RadarTrace->nBlipSprite, screenPt.x, screenPt.y, 255);
-                }
+                DrawRadarSprite(p_RadarTrace->nBlipSprite, screenPt.x, screenPt.y, 255);
             }
         }
-        else if (p_RadarTrace->nBlipSprite == RADAR_SPRITE_NONE)
+    }
+    else if (p_RadarTrace->nBlipSprite == RADAR_SPRITE_NONE)
+    {
+        uint8 newBlipHeight;
+        float bh = blip.vecPosition.z;
+        float ph = s_drawn.vecPlayer.z;
+
+        if (ph < bh - 2.0f)
+            newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
+        else if (ph > bh + 4.0f)
+            newBlipHeight = BLIP_LOWER_THAN_PLAYER;
+        else
+            newBlipHeight = BLIP_LEVEL_TO_PLAYER;
+
+        if (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_bShowLegendGroup[2])
         {
-            uint8 newBlipHeight;
-            float bh = realPosition.z;
-            CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
-            float ph = vec2Pheight.z;
+            ShowRadarTraceWithHeight(screenPt.x, screenPt.y, p_RadarTrace->nBlipScale, BlipColour >> 24, BlipColour >> 16, BlipColour >> 8, BlipAlpha, newBlipHeight);
 
-            if (ph < bh - 2.0f)
-                newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
-            else if (ph > bh + 4.0f)
-                newBlipHeight = BLIP_LOWER_THAN_PLAYER;
-            else
-                newBlipHeight = BLIP_LEVEL_TO_PLAYER;
-
-            if (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_field45[2])
-            {
-                ShowRadarTraceWithHeight(screenPt.x, screenPt.y, p_RadarTrace->nBlipScale, BlipColour >> 24, BlipColour >> 16, BlipColour >> 8, BlipAlpha, newBlipHeight);
-
-                AddBlipToLegendList(true, BlipIndex);
-            }
+            AddBlipToLegendList(true, BlipIndex);
         }
     }
 }
 
-// the legend's group m_field45[2] hides the arrows on the map, the sprites' sizes are HUD-scaled, and the airstrip
-// transforms its point once more before moving it along the runway
+// the legend's group m_bShowLegendGroup[2] hides the arrows on the map, the sprites' sizes are HUD-scaled
 void CRadar::DrawEntityBlip(int32 BlipIndex, bool bDrawSpriteBlip)
 {
-    CPed* pPed;
-    CEntity* pEntity = NULL;
+    const SDrawnBlip& blip = s_drawn.aBlips[BlipIndex];
+    const sRadarTrace& trace = blip.trace;
+    const bool bAirStrip = trace.BlipType == BLIPTYPE_AIRSTRIP;
+    const bool bSearchLight = trace.BlipType == BLIPTYPE_SEARCHLIGHT;
+    CVector WorldPosition = blip.vecPosition;
     CVector2D radarPt;
     CVector2D screenPt;
     float AlphaMult;
-    bool bAirStrip = false;
-    int32 ActualPickupIndex;
-    CPickup* pPickup = NULL;
-    int32 ActualSearchlightIndex;
-    script_searchlight_struct* pSearchLight = NULL;
-    CVector WorldPosition;
 
     // a zoomed in script radar draws every entity blip as an arrow in the shape pass
-    bool bZoomedBlip =
-        CTheScripts::RadarZoomValue && !FindPlayerVehicle() && ms_RadarTrace[BlipIndex].BlipType != BLIPTYPE_OBJECT && ms_RadarTrace[BlipIndex].BlipType != BLIPTYPE_PICKUP;
+    bool bZoomedBlip = s_drawn.nRadarZoom && !s_drawn.bInVehicle && trace.BlipType != BLIPTYPE_OBJECT && trace.BlipType != BLIPTYPE_PICKUP;
 
     // optimisation: a blip draws in only one of DrawBlips' two passes (a sprite or a shape), so the other pass skips
-    // it before any lookup; the airstrip runs in both, its light steps in the sprite pass
-    if (!bZoomedBlip && ms_RadarTrace[BlipIndex].BlipType != BLIPTYPE_AIRSTRIP && bDrawSpriteBlip == (ms_RadarTrace[BlipIndex].nBlipSprite == RADAR_SPRITE_NONE))
+    // it; the airstrip runs in both, its light steps in the sprite pass
+    if (!bZoomedBlip && !bAirStrip && bDrawSpriteBlip == (trace.nBlipSprite == RADAR_SPRITE_NONE))
         return;
 
-    switch (ms_RadarTrace[BlipIndex].BlipType)
-    {
-        case BLIPTYPE_CAR:
-            pEntity = CPools::GetVehiclePool().GetAt(ms_RadarTrace[BlipIndex].PoolIndex);
-            break;
-        case BLIPTYPE_CHAR:
-            pPed = CPools::GetPedPool().GetAt(ms_RadarTrace[BlipIndex].PoolIndex);
-            if (pPed)
-            {
-                if (pPed->m_nPedFlags.bInVehicle)
-                {
-                    pEntity = pPed->m_pMyVehicle;
-                }
-                else
-                {
-                    pEntity = pPed;
-                }
-            }
-            break;
-        case BLIPTYPE_OBJECT:
-            pEntity = CPools::GetObjectPool().GetAt(ms_RadarTrace[BlipIndex].PoolIndex);
-            break;
-        case BLIPTYPE_PICKUP:
-            ActualPickupIndex = CPickups::GetActualPickupIndex(ms_RadarTrace[BlipIndex].PoolIndex);
-            if (ActualPickupIndex >= 0)
-                pPickup = &CPickups::aPickUps[ActualPickupIndex];
-            break;
-        case BLIPTYPE_SEARCHLIGHT:
-            ActualSearchlightIndex = CTheScripts::GetActualScriptThingIndex(ms_RadarTrace[BlipIndex].PoolIndex, SCRIPT_THING_SEARCHLIGHT);
-            if (ActualSearchlightIndex >= 0)
-                pSearchLight = &CTheScripts::ScriptSearchLightArray[ActualSearchlightIndex];
-            break;
-        case BLIPTYPE_AIRSTRIP:
-            bAirStrip = true;
-            break;
-    }
-
     static bool dont_display = false;
-    float Distance;
+    const sAirStripStruct& airstrip = airstrip_table[s_drawn.nAirstrip];
+    float Distance = 0.0f;
     if (bAirStrip)
-        Distance = CMaths::Sqrt(
-            (airstrip_table[airstrip_location].pos_x - FindPlayerVehicle()->GetPosition().x) * (airstrip_table[airstrip_location].pos_x - FindPlayerVehicle()->GetPosition().x) +
-            (airstrip_table[airstrip_location].pos_y - FindPlayerVehicle()->GetPosition().y) * (airstrip_table[airstrip_location].pos_y - FindPlayerVehicle()->GetPosition().y));
-
-    if (pEntity || pSearchLight || pPickup || bAirStrip)
     {
-        if (pEntity)
+        Distance = CMaths::Sqrt((airstrip.pos_x - s_drawn.vecVehicle.x) * (airstrip.pos_x - s_drawn.vecVehicle.x) +
+                                (airstrip.pos_y - s_drawn.vecVehicle.y) * (airstrip.pos_y - s_drawn.vecVehicle.y));
+        if (Distance < 500.0f)
         {
-            WorldPosition = pEntity->GetPosition();
-            if (pEntity->GetIsTypePed())
-            {
-                CEntryExit* pEE = ((CPed*)pEntity)->m_pLastEntryExit;
-                if (pEE)
-                    pEE->GetPositionRelativeToOutsideWorld(WorldPosition);
-            }
-        }
-        else if (pSearchLight)
-        {
-            WorldPosition = pSearchLight->SearchLightPointAt;
-        }
-        else if (bAirStrip)
-        {
-            if (Distance < 500.0f)
-            {
-                static int16 offset_pos = -airstrip_table[airstrip_location].length;
-                static int16 old_offset_pos = -airstrip_table[airstrip_location].length;
-                WorldPosition = ms_RadarTrace[BlipIndex].position;
-                TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
+            static int16 offset_pos = -airstrip.length;
+            static int16 old_offset_pos = -airstrip.length;
 
-                WorldPosition.x += CMaths::Cos(DEGTORAD(airstrip_table[airstrip_location].direction)) * offset_pos;
-                WorldPosition.y -= CMaths::Sin(DEGTORAD(airstrip_table[airstrip_location].direction)) * offset_pos;
-                TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
+            WorldPosition.x += CMaths::Cos(DEGTORAD(airstrip.direction)) * offset_pos;
+            WorldPosition.y -= CMaths::Sin(DEGTORAD(airstrip.direction)) * offset_pos;
+            TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
 
-                // the light steps once per 30 Hz tick of real time, where the original stepped on frames
-                // over 3 ms apart, so it sweeps at any frame rate as at 30 fps
-                for (uint32 tick = 0; tick < CTimer::ms_nRealTicks30; tick++)
+            // the light steps once per 30 Hz tick of real time, where the original stepped on frames
+            // over 3 ms apart, so it sweeps at any frame rate as at 30 fps
+            for (uint32 tick = 0; tick < s_drawn.nRealTicks30; tick++)
+            {
+                offset_pos += 100;
+                if (offset_pos > airstrip.length)
+                    offset_pos = -airstrip.length;
+
+                if (old_offset_pos == offset_pos)
+                    dont_display = false;
+
+                if (radarPt.Magnitude() < 0.9f)
                 {
-                    offset_pos += 100;
-                    if (offset_pos > airstrip_table[airstrip_location].length)
-                        offset_pos = -airstrip_table[airstrip_location].length;
-
-                    if (old_offset_pos == offset_pos)
-                        dont_display = false;
-
-                    if (radarPt.Magnitude() < 0.9f)
-                    {
-                        old_offset_pos = offset_pos;
-                        dont_display = true;
-                    }
+                    old_offset_pos = offset_pos;
+                    dont_display = true;
                 }
-
-                LimitRadarPoint(radarPt);
             }
-            else
-                dont_display = false;
         }
         else
-        {
-            WorldPosition = pPickup->GetCoors();
-        }
+            dont_display = false;
+    }
 
-        uint32 nEntColour = GetRadarTraceColour(ms_RadarTrace[BlipIndex].nColour, ms_RadarTrace[BlipIndex].bBright, ms_RadarTrace[BlipIndex].bFriendly);
+    TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
+    AlphaMult = LimitRadarPoint(radarPt);
+    TransformRadarPointToScreenSpace(screenPt, radarPt);
 
-        if (ms_RadarTrace[BlipIndex].pEntryExit)
-            ms_RadarTrace[BlipIndex].pEntryExit->GetPositionRelativeToOutsideWorld(WorldPosition);
+    if (trace.bShortRange && AlphaMult > 1.0f && !FrontEndMenuManager.DisplayingMap)
+        return;
 
-        if (ms_RadarTrace[BlipIndex].nBlipDisplayFlag != BLIPDISPLAY_BOTH && ms_RadarTrace[BlipIndex].nBlipDisplayFlag != BLIPDISPLAY_BLIPONLY)
+    if (bZoomedBlip)
+    {
+        if (bDrawSpriteBlip)
             return;
 
-        TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
-        AlphaMult = LimitRadarPoint(radarPt);
-        TransformRadarPointToScreenSpace(screenPt, radarPt);
-
-        if (ms_RadarTrace[BlipIndex].bShortRange && AlphaMult > 1.0f && !FrontEndMenuManager.DisplayingMap)
-            return;
-
-        if (bZoomedBlip)
+        if ((trace.bBlipRemain || radarPt.Magnitude() <= 1.0f) && (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_bShowLegendGroup[2]))
         {
-            if (bDrawSpriteBlip)
-                return;
+            float entity_dir = blip.fHeading;
+            float bh = WorldPosition.z;
+            float ph = s_drawn.vecPlayer.z;
 
-            if ((ms_RadarTrace[BlipIndex].bBlipRemain || radarPt.Magnitude() <= 1.0f) && (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_field45[2]))
+            if (ph < bh - 2.0f)
             {
-                float entity_dir = pEntity ? pEntity->GetHeading() : 0.0f;
-                float bh = WorldPosition.z;
-                float ph = FindPlayerCentreOfWorldForMap(0).z;
+                if (s_drawn.bShowBlipOnAllLevels)
+                    ShowRadarTraceWithHeight(screenPt.x, screenPt.y, trace.nBlipScale, blip.nColour >> 24, blip.nColour >> 16, blip.nColour >> 8, blip.nColour,
+                                             BLIP_HEIGHER_THAN_PLAYER);
+            }
+            else if (ph > bh + 4.0f)
+            {
+                if (s_drawn.bShowBlipOnAllLevels)
+                    ShowRadarTraceWithHeight(screenPt.x, screenPt.y, trace.nBlipScale, blip.nColour >> 24, blip.nColour >> 16, blip.nColour >> 8, blip.nColour,
+                                             BLIP_LOWER_THAN_PLAYER);
+            }
+            else
+            {
+                float angle = g_view.camMode == CCam::MODE_TOPDOWN ? entity_dir + PI : entity_dir - (gTransformHeading + PI);
+                DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_CENTRE], screenPt.x, screenPt.y, angle, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_Y(8.0f),
+                                        CRGBA(blip.nColour >> 24, blip.nColour >> 16, blip.nColour >> 8, 255));
+            }
+        }
+        return;
+    }
 
-                if (ph < bh - 2.0f)
+    if (!bDrawSpriteBlip)
+    {
+        if (!trace.nBlipSprite)
+        {
+            if (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_bShowLegendGroup[2])
+            {
+                if (bSearchLight)
                 {
-                    if (CTheScripts::RadarShowBlipOnAllLevels)
-                        ShowRadarTraceWithHeight(screenPt.x, screenPt.y, ms_RadarTrace[BlipIndex].nBlipScale, nEntColour >> 24, nEntColour >> 16, nEntColour >> 8, nEntColour,
-                                                 BLIP_HEIGHER_THAN_PLAYER);
+                    if (radarPt.Magnitude() <= 0.9f && !FrontEndMenuManager.DisplayingMap)
+                    {
+                        // the light's radius on the radar, a dark ring and a light one a pixel inside
+                        float radius = HUD_SCALE_X(RADAR_WIDTH) / m_radarRange * blip.fSearchLightRadius * 0.6f;
+                        CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y), radius, CRGBA(0, 0, 0, 150), 15);
+                        CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y), radius - HUD_SCALE_X(1.0f), CRGBA(220, 220, 220, 200), 15);
+                    }
                 }
-                else if (ph > bh + 4.0f)
+                else if (bAirStrip)
                 {
-                    if (CTheScripts::RadarShowBlipOnAllLevels)
-                        ShowRadarTraceWithHeight(screenPt.x, screenPt.y, ms_RadarTrace[BlipIndex].nBlipScale, nEntColour >> 24, nEntColour >> 16, nEntColour >> 8, nEntColour,
-                                                 BLIP_LOWER_THAN_PLAYER);
+                    if (!FrontEndMenuManager.DisplayingMap && radarPt.Magnitude() < 0.9f && Distance < 500.0f)
+                        DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY_LIGHT], screenPt.x, screenPt.y, 0.0f, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_Y(8.0f),
+                                                CRGBA(255, 255, 255, 255));
+
+                    TransformRealWorldPointToRadarSpace(radarPt, CVector2D(blip.vecPosition));
+                    LimitRadarPoint(radarPt);
+                    TransformRadarPointToScreenSpace(screenPt, radarPt);
+
+                    if (FrontEndMenuManager.DisplayingMap)
+                    {
+                        // San Fierro's runway isn't turned
+                        float dir = airstrip.direction;
+                        if (s_drawn.nAirstrip != RADAR_AIRSTRIP_SF)
+                            dir -= 90.0f;
+                        DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY], screenPt.x, screenPt.y, DEGTORAD(dir), HUD_SCALE_SQUARE(16.0f), HUD_SCALE_Y(16.0f),
+                                                CRGBA(255, 255, 255, 255));
+                        AddBlipToLegendList(false, RADAR_SPRITE_RUNWAY);
+                    }
+                    else if (!dont_display)
+                    {
+                        DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY], screenPt.x, screenPt.y, -gTransformHeading - DEGTORAD(airstrip.direction - 90.0f),
+                                                HUD_SCALE_SQUARE(16.0f), HUD_SCALE_Y(16.0f), CRGBA(255, 255, 255, 255));
+                    }
                 }
                 else
                 {
-                    float angle = TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN ? entity_dir + PI : entity_dir - (gTransformHeading + PI);
-                    DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_CENTRE], screenPt.x, screenPt.y, angle, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_Y(8.0f),
-                                            CRGBA(nEntColour >> 24, nEntColour >> 16, nEntColour >> 8, 255));
-                }
-            }
-            return;
-        }
+                    uint8 newBlipHeight;
+                    float bh = WorldPosition.z;
+                    float ph = s_drawn.vecPlayer.z;
 
-        if (!bDrawSpriteBlip)
-        {
-            if (!ms_RadarTrace[BlipIndex].nBlipSprite)
-            {
-                if (!FrontEndMenuManager.DisplayingMap || FrontEndMenuManager.m_field45[2])
-                {
-                    if (pSearchLight)
-                    {
-                        if (radarPt.Magnitude() <= 0.9f && !FrontEndMenuManager.DisplayingMap)
-                        {
-                            // the light's radius on the radar, a dark ring and a light one a pixel inside
-                            float radius = HUD_SCALE_X(RADAR_WIDTH) / m_radarRange * pSearchLight->Radius * 0.6f;
-                            CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y), radius, CRGBA(0, 0, 0, 150), 15);
-                            CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y), radius - HUD_SCALE_X(1.0f), CRGBA(220, 220, 220, 200), 15);
-                        }
-                    }
-                    else if (bAirStrip)
-                    {
-                        if (!FrontEndMenuManager.DisplayingMap && radarPt.Magnitude() < 0.9f && Distance < 500.0f)
-                            DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY_LIGHT], screenPt.x, screenPt.y, 0.0f, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_Y(8.0f),
-                                                    CRGBA(255, 255, 255, 255));
-
-                        WorldPosition = ms_RadarTrace[BlipIndex].position;
-                        TransformRealWorldPointToRadarSpace(radarPt, CVector2D(WorldPosition));
-                        LimitRadarPoint(radarPt);
-                        TransformRadarPointToScreenSpace(screenPt, radarPt);
-
-                        if (FrontEndMenuManager.DisplayingMap)
-                        {
-                            // San Fierro's runway isn't turned
-                            float dir = (airstrip_table[airstrip_location].direction);
-                            if (airstrip_location != RADAR_AIRSTRIP_SF)
-                                dir -= 90.0f;
-                            DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY], screenPt.x, screenPt.y, DEGTORAD(dir), HUD_SCALE_SQUARE(16.0f), HUD_SCALE_Y(16.0f),
-                                                    CRGBA(255, 255, 255, 255));
-                            AddBlipToLegendList(false, RADAR_SPRITE_RUNWAY);
-                        }
-                        else if (!dont_display)
-                        {
-                            DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_RUNWAY], screenPt.x, screenPt.y,
-                                                    -gTransformHeading - DEGTORAD(airstrip_table[airstrip_location].direction - 90.0f), HUD_SCALE_SQUARE(16.0f), HUD_SCALE_Y(16.0f),
-                                                    CRGBA(255, 255, 255, 255));
-                        }
-                    }
+                    if (ph < bh - 2.0f)
+                        newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
+                    else if (ph > bh + 4.0f)
+                        newBlipHeight = BLIP_LOWER_THAN_PLAYER;
                     else
-                    {
-                        uint8 newBlipHeight;
-                        CVector vbh = WorldPosition;
-                        float bh = vbh.z;
-                        CVector vec2Pheight = FindPlayerCentreOfWorldForMap(0);
-                        float ph = vec2Pheight.z;
+                        newBlipHeight = BLIP_LEVEL_TO_PLAYER;
 
-                        if (ph < bh - 2.0f)
-                            newBlipHeight = BLIP_HEIGHER_THAN_PLAYER;
-                        else if (ph > bh + 4.0f)
-                            newBlipHeight = BLIP_LOWER_THAN_PLAYER;
-                        else
-                            newBlipHeight = BLIP_LEVEL_TO_PLAYER;
-
-                        ShowRadarTraceWithHeight(screenPt.x, screenPt.y, ms_RadarTrace[BlipIndex].nBlipScale, nEntColour >> 24, nEntColour >> 16, nEntColour >> 8, nEntColour,
-                                                 newBlipHeight);
-                    }
-
-                    if (FrontEndMenuManager.DisplayingMap && !pSearchLight && !bAirStrip)
-                        AddBlipToLegendList(true, BlipIndex);
+                    ShowRadarTraceWithHeight(screenPt.x, screenPt.y, trace.nBlipScale, blip.nColour >> 24, blip.nColour >> 16, blip.nColour >> 8, blip.nColour, newBlipHeight);
                 }
+
+                if (FrontEndMenuManager.DisplayingMap && !bSearchLight && !bAirStrip)
+                    AddBlipToLegendList(true, BlipIndex);
             }
         }
-        else if (ms_RadarTrace[BlipIndex].nBlipSprite)
-        {
-            DrawRadarSprite(ms_RadarTrace[BlipIndex].nBlipSprite, screenPt.x, screenPt.y, 255);
-        }
+    }
+    else if (trace.nBlipSprite)
+    {
+        DrawRadarSprite(trace.nBlipSprite, screenPt.x, screenPt.y, 255);
     }
 }
 
@@ -2133,7 +2232,7 @@ void CRadar::ClearBlip(int32 nIndex)
 
 void CRadar::SetupAirstripBlips()
 {
-    if (FindPlayerVehicle() && FindPlayerVehicle()->GetVehicleType() == VEHICLE_TYPE_PLANE && FindPlayerVehicle()->GetModelIndex() != MODEL_VORTEX)
+    if (IsPlane(FindPlayerVehicle()))
     {
         if (CTimer::m_FrameCounter30 & 4)
         {
@@ -2224,8 +2323,6 @@ void CRadar::DrawBlips()
     ZoneScopedN("CRadar::DrawBlips");
     CVector2D radarPt;
     CVector2D screenPt;
-    float PlayerHeading;
-    int32 nTrace;
 
     // the full-screen map keeps its stretched layout
     int32 top = SCREEN_SCALE_Y(60.0f);
@@ -2233,7 +2330,13 @@ void CRadar::DrawBlips()
     int32 left = SCREEN_SCALE_X(60.0f);
     int32 right = RsGlobal.screenWidth - SCREEN_SCALE_X(60.0f);
 
-    SetupAirstripBlips();
+    // the radar's are taken by BeforeRender, others read the blips while it's drawn
+    if (FrontEndMenuManager.DisplayingMap)
+    {
+        SetupAirstripBlips();
+        TakeDrawn();
+    }
+    const int32 numBlips = (int32)s_drawn.aBlips.size();
 
     rw::SetRenderState(rw::ZWRITEENABLE, FALSE);
     rw::SetRenderState(rw::ZTESTENABLE, FALSE);
@@ -2257,7 +2360,7 @@ void CRadar::DrawBlips()
              FrontEndMenuManager.MousePosX < right) ||
             !FrontEndMenuManager.DisplayTheMouse)
         {
-            TransformRealWorldPointToRadarSpace(radarPt, CVector2D(CVector(FrontEndMenuManager.m_field70, FrontEndMenuManager.m_field74, 0.0f)));
+            TransformRealWorldPointToRadarSpace(radarPt, CVector2D(CVector(FrontEndMenuManager.MAP_AREA_X, FrontEndMenuManager.MAP_AREA_Y, 0.0f)));
             LimitRadarPoint(radarPt);
             TransformRadarPointToScreenSpace(screenPt, radarPt);
             LimitToMap(&screenPt.x, &screenPt.y);
@@ -2271,56 +2374,43 @@ void CRadar::DrawBlips()
     {
         for (uint8 c = 1; c <= 3; c++)
         {
-            for (nTrace = 0; nTrace < NUM_RADAR_TRACES; nTrace++)
+            for (int32 nBlip = 0; nBlip < numBlips; nBlip++)
             {
-                if (ms_RadarTrace[nTrace].bTrackingBlip)
-                {
-                    switch (ms_RadarTrace[nTrace].BlipType)
-                    {
-                        case BLIPTYPE_COORDS:
-                        case BLIPTYPE_CONTACT:
-                            if (ms_RadarTrace[nTrace].nBlipSprite != RADAR_SPRITE_WAYPOINT) // the waypoint, drawn last
-                            {
-                                if (DisplayThisBlip(ms_RadarTrace[nTrace].nBlipSprite, c))
-                                    DrawCoordBlip(nTrace, Order);
-                            }
-                            break;
-                        case BLIPTYPE_CAR:
-                        case BLIPTYPE_CHAR:
-                        case BLIPTYPE_OBJECT:
-                        case BLIPTYPE_PICKUP:
-                            if (DisplayThisBlip(ms_RadarTrace[nTrace].nBlipSprite, c))
-                                DrawEntityBlip(nTrace, Order);
-                            break;
-                        case BLIPTYPE_SEARCHLIGHT:
-                        case BLIPTYPE_AIRSTRIP:
-                            if (c == 3)
-                            {
-                                if (!ms_bPlayerIsOffTheMap || !FrontEndMenuManager.DisplayingMap)
-                                    DrawEntityBlip(nTrace, Order);
-                            }
-                            break;
-                    }
-                }
-            }
-        }
-
-        for (nTrace = 0; nTrace < NUM_RADAR_TRACES; nTrace++)
-        {
-            if (ms_RadarTrace[nTrace].bTrackingBlip)
-            {
-                switch (ms_RadarTrace[nTrace].BlipType)
+                const sRadarTrace& trace = s_drawn.aBlips[nBlip].trace;
+                switch (trace.BlipType)
                 {
                     case BLIPTYPE_COORDS:
                     case BLIPTYPE_CONTACT:
-                        if (ms_RadarTrace[nTrace].nBlipSprite == RADAR_SPRITE_WAYPOINT)
+                        if (trace.nBlipSprite != RADAR_SPRITE_WAYPOINT)
                         {
-                            if (DisplayThisBlip(ms_RadarTrace[nTrace].nBlipSprite, 2))
-                                DrawCoordBlip(nTrace, Order);
+                            if (DisplayThisBlip(trace.nBlipSprite, c))
+                                DrawCoordBlip(nBlip, Order);
+                        }
+                        break;
+                    case BLIPTYPE_CAR:
+                    case BLIPTYPE_CHAR:
+                    case BLIPTYPE_OBJECT:
+                    case BLIPTYPE_PICKUP:
+                        if (DisplayThisBlip(trace.nBlipSprite, c))
+                            DrawEntityBlip(nBlip, Order);
+                        break;
+                    case BLIPTYPE_SEARCHLIGHT:
+                    case BLIPTYPE_AIRSTRIP:
+                        if (c == 3)
+                        {
+                            if (!s_drawn.bOffTheMap || !FrontEndMenuManager.DisplayingMap)
+                                DrawEntityBlip(nBlip, Order);
                         }
                         break;
                 }
             }
+        }
+
+        for (int32 nBlip = 0; nBlip < numBlips; nBlip++)
+        {
+            const sRadarTrace& trace = s_drawn.aBlips[nBlip].trace;
+            if ((trace.BlipType == BLIPTYPE_COORDS || trace.BlipType == BLIPTYPE_CONTACT) && trace.nBlipSprite == RADAR_SPRITE_WAYPOINT && DisplayThisBlip(trace.nBlipSprite, 2))
+                DrawCoordBlip(nBlip, Order);
         }
 
         FlushRadarTraces();
@@ -2330,8 +2420,7 @@ void CRadar::DrawBlips()
 
     if (FrontEndMenuManager.DisplayingMap)
     {
-        CVector playerPosn = FindPlayerCentreOfWorldForMap(0);
-        TransformRealWorldPointToRadarSpace(radarPt, CVector2D(playerPosn));
+        TransformRealWorldPointToRadarSpace(radarPt, CVector2D(s_drawn.vecPlayer));
         LimitRadarPoint(radarPt);
         TransformRadarPointToScreenSpace(screenPt, radarPt);
         DrawYouAreHereSprite(screenPt.x, screenPt.y);
@@ -2339,33 +2428,18 @@ void CRadar::DrawBlips()
 
     if (!FrontEndMenuManager.DisplayingMap)
     {
-        for (int32 Player = 0; Player < 2; Player++)
+        for (const auto& player : s_drawn.aPlayers)
         {
-            if (FindPlayerPed(Player))
-            {
-                if (!FindPlayerVehicle(Player) || FindPlayerVehicle(Player)->GetVehicleType() != VEHICLE_TYPE_PLANE || FindPlayerVehicle(Player)->GetModelIndex() == MODEL_VORTEX)
-                {
-                    CVector PlayerCoors = FindPlayerCentreOfWorldForMap(Player);
-                    TransformRealWorldPointToRadarSpace(radarPt, CVector2D(PlayerCoors));
-                    LimitRadarPoint(radarPt);
-                    TransformRadarPointToScreenSpace(screenPt, radarPt);
+            if (!player.bShown)
+                continue;
 
-                    PlayerHeading = FindPlayerHeading(Player);
+            TransformRealWorldPointToRadarSpace(radarPt, CVector2D(player.vecPosition));
+            LimitRadarPoint(radarPt);
+            TransformRadarPointToScreenSpace(screenPt, radarPt);
 
-                    CRGBA PlayerBlipColour;
-                    if (CWorld::Players[Player].pPed->IsHidden())
-                        PlayerBlipColour = CRGBA(50, 50, 80, 255);
-                    else
-                        PlayerBlipColour = CRGBA(255, 255, 255, 255);
-
-                    if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN)
-                        DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_CENTRE], screenPt.x, screenPt.y, PlayerHeading + PI, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_SQUARE(8.0f),
-                                                PlayerBlipColour);
-                    else
-                        DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_CENTRE], screenPt.x, screenPt.y, PlayerHeading - (gTransformHeading + PI), HUD_SCALE_SQUARE(8.0f),
-                                                HUD_SCALE_SQUARE(8.0f), PlayerBlipColour);
-                }
-            }
+            CRGBA PlayerBlipColour = player.bHidden ? CRGBA(50, 50, 80, 255) : CRGBA(255, 255, 255, 255);
+            float angle = g_view.camMode == CCam::MODE_TOPDOWN ? player.fHeading + PI : player.fHeading - (gTransformHeading + PI);
+            DrawRotatingRadarSprite(&RadarBlipSprites[RADAR_SPRITE_CENTRE], screenPt.x, screenPt.y, angle, HUD_SCALE_SQUARE(8.0f), HUD_SCALE_SQUARE(8.0f), PlayerBlipColour);
         }
     }
 }

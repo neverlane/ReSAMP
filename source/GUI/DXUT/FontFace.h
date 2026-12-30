@@ -12,7 +12,6 @@ struct FT_FaceRec_;
 // the font file and the face in it gdi's mapper would take for a face name and weight, its stand-ins included
 bool FontFindFile(const char* faceName, int weight, std::string& path, int& index);
 
-// TEXTMETRIC's fields the layout uses
 struct FontFaceMetrics
 {
     int height;
@@ -49,8 +48,7 @@ public:
     {
         return m_metrics;
     }
-    // the glyph of a code point, the face's default glyph when it has none
-    bool RenderGlyph(uint32_t codepoint, FontFaceGlyph& glyph);
+    bool RenderGlyph(uint32_t codepoint, FontFaceGlyph& glyph);            // the glyph of a code point, the face's default glyph when it has none
 
 private:
     unsigned int GetGlyphIndex(uint32_t codepoint);
@@ -63,6 +61,5 @@ private:
     bool m_bSyntheticBold;
 };
 
-// fonts samp ships next to the game (gtaweap3.ttf, sampaux3.ttf), found by face name before the system's
-void FontAddPrivateFile(const char* path);
+void FontAddPrivateFile(const char* path);            // fonts samp ships next to the game (gtaweap3.ttf, sampaux3.ttf), found by face name before the system's
 void FontRemovePrivateFile(const char* path);

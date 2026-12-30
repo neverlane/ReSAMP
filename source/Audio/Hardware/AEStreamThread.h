@@ -13,8 +13,8 @@ class CAEStreamingChannel;
 // the game's, called on the stream thread
 struct tStreamThreadCallbacks
 {
-    CAEStreamingDecoder* (*CreateUserTrackDecoder)(int32 TrackID); // NULL when there's none
-    bool (*IsForeground)();                                        // the stream pauses while it's false
+    CAEStreamingDecoder* (*CreateUserTrackDecoder)(int32 TrackID);            // NULL when there's none
+    bool (*IsForeground)();                                                   // the stream pauses while it's false
 };
 
 // std::thread and std::mutex in place of the original's CreateThread handle and critical section

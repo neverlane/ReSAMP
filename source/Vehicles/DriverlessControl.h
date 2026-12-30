@@ -8,7 +8,6 @@ class CVehicle;
 class CDriverlessControl
 {
 public:
-    // a parked car's, or a blown up plane's or heli's
     enum
     {
         MISSION_NONE,

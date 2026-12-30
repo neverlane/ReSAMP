@@ -1,4 +1,3 @@
-// the input natives: the keys and the wheel as the window's messages left them, and the messages' event
 #include "LuaNatives.h"
 #include "MoonLoader.h"
 
@@ -28,7 +27,6 @@ static SKeyState ms_keys[256];
 static int16 ms_wheelDelta;
 static uint32 ms_wheelTime;
 static bool ms_bWheelRead;
-// consumeWindowMessage's, for the message being dispatched
 static bool ms_bConsumeGame;
 static bool ms_bConsumeScripts;
 
@@ -62,7 +60,6 @@ static void InputMessage(uint32 message, uintptr_t wparam, intptr_t lparam)
         {
             bool bDown = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
             int vk = (int)wparam;
-            // the side's key and the generic one
             bool bExtended = (lparam & (1 << 24)) != 0;
             if (vk == VK_SHIFT)
                 SetKey(((lparam >> 16) & 0xff) == 0x36 ? VK_RSHIFT : VK_LSHIFT, bDown);
@@ -212,8 +209,6 @@ static int setGameKeyState(lua_State* L)
     return 0;
 }
 
-// ---- the cursor and the controls ----
-
 static bool ms_bControlLocked;
 
 static void LockControl(bool bLock)
@@ -269,8 +264,6 @@ static int isPlayerControlLocked(lua_State* L)
     lua_pushboolean(L, ms_bControlLocked);
     return 1;
 }
-
-// ---- the screen ----
 
 static int getScreenResolution(lua_State* L)
 {
@@ -332,8 +325,6 @@ static int convertGameScreenCoordsToWindowScreenCoords(lua_State* L)
     lua_pushnumber(L, luaL_checknumber(L, 2) / GAME_SCREEN_HEIGHT * height);
     return 2;
 }
-
-// ---- the window and the system ----
 
 static int setClipboardText(lua_State* L)
 {
@@ -404,23 +395,23 @@ static int getFolderPath(lua_State* L)
     eReSAMPFolder folder;
     switch (csidl)
     {
-        case 0x05: // CSIDL_PERSONAL
+        case 0x05:            // CSIDL_PERSONAL
             folder = RESAMP_FOLDER_DOCUMENTS;
             break;
-        case 0x10: // CSIDL_DESKTOPDIRECTORY
-        case 0x00: // CSIDL_DESKTOP
+        case 0x10:            // CSIDL_DESKTOPDIRECTORY
+        case 0x00:            // CSIDL_DESKTOP
             folder = RESAMP_FOLDER_DESKTOP;
             break;
-        case 0x0d: // CSIDL_MYMUSIC
+        case 0x0d:            // CSIDL_MYMUSIC
             folder = RESAMP_FOLDER_MUSIC;
             break;
-        case 0x27: // CSIDL_MYPICTURES
+        case 0x27:            // CSIDL_MYPICTURES
             folder = RESAMP_FOLDER_PICTURES;
             break;
-        case 0x0e: // CSIDL_MYVIDEO
+        case 0x0e:            // CSIDL_MYVIDEO
             folder = RESAMP_FOLDER_VIDEOS;
             break;
-        case 0x28: // CSIDL_PROFILE
+        case 0x28:            // CSIDL_PROFILE
             folder = RESAMP_FOLDER_HOME;
             break;
         default:

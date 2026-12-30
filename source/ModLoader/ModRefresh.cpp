@@ -4,6 +4,7 @@
 #include "../Collision/SurfaceTable.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Platform/platform.h"
+#include "../Core/Threading/Thread.h"
 #include "../FrontEnd/Frontend.h"
 #include "../FrontEnd/Hud.h"
 #include "../FrontEnd/Radar.h"
@@ -49,9 +50,9 @@ struct CWatchStamp
 // what came since the last burst was taken
 struct CWatchBurst
 {
-    bool bNew;     // something that counts came in the last wait
-    bool bChanged; // a mod's file or folder, or too many changes to tell
-    bool bConfig;  // the profiles are read again
+    bool bNew;                // something that counts came in the last wait
+    bool bChanged;            // a mod's file or folder, or too many changes to tell
+    bool bConfig;             // the profiles are read again
     // the modloader.ini and .profiles ones, which may be the mod loader's own writes
     std::vector<std::string> configPaths;
 };
@@ -93,9 +94,6 @@ static std::string ToLowerPath(const char* pPath)
         c = (char)SDL_tolower((unsigned char)c);
     return lowered;
 }
-
-//------------------------------------
-// the watcher
 
 // the files the refresh takes: the mods' (no hidden ones, as CModFiles), every modloader.ini, and the .profiles
 // folders with their top level .ini files. The log and .data (the settings, the merged files) stay out, the mod
@@ -183,8 +181,6 @@ static void TakeBurst(const std::string& root, CWatchBurst& burst)
 
 static void WatcherThread(DirectoryWatcher* pWatcher, std::string root)
 {
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-
     CWatchBurst burst = CWatchBurst();
     bool bPending = false;
     uint64 lastChange = 0;
@@ -242,7 +238,11 @@ void CModLoader::UpdateWatcher()
         Log("Warning: The mods' folder can't be watched for changes.");
         return;
     }
-    s_watcher = std::thread(WatcherThread, s_pWatcher, GetRootPath());
+    s_watcher = CThread::Start("Mod watcher", THREADPRIORITY_LOW, WatcherThread, s_pWatcher, GetRootPath());
+    // a return out of GameMain before CModLoader::Shutdown leaves the thread running: std::thread's destructor
+    // would call std::terminate. registered after s_watcher was made, atexit's runs before its destructor
+    static bool s_bStopAtExit = (atexit([] { CModLoader::StopWatcher(); }), true);
+    (void)s_bStopAtExit;
     Log("Watching the mods' folder for changes.");
 }
 
@@ -286,9 +286,6 @@ void CModLoader::IgnoreOwnChanges()
     std::lock_guard<std::mutex> lock(s_ownWritesMutex);
     s_ownWrites.swap(stamps);
 }
-
-//------------------------------------
-// the refresh
 
 void CModLoader::Rescan()
 {
@@ -459,7 +456,6 @@ void CModLoader::Refresh(bool bConfig)
         Log("Reloaded the gxt");
     }
 
-    // std.data
     std::vector<std::string> changedData;
     GetChangedStamps(dataBefore, dataAfter, changedData);
     std::sort(changedData.begin(), changedData.end());

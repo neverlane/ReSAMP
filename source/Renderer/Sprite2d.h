@@ -17,7 +17,7 @@ class CSprite2d
 {
 public:
     rw::Texture* mpTexture;
-    static rw::RWDEVICE::Im2DVertex maVertices[8];
+    static thread_local rw::RWDEVICE::Im2DVertex maVertices[8];
     static float RecipNearClip;
     static float NearScreenZ;
     static int32 nextBufferVertex;

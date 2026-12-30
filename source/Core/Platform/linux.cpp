@@ -1,9 +1,11 @@
-// the platform layer's linux only parts: /proc and inotify
 #include "platform.h"
 
 #include <dirent.h>
 #include <link.h>
+#include <malloc.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sched.h>
 #include <ucontext.h>
 #include <unistd.h>
 #include <unordered_map>
@@ -42,12 +44,12 @@ bool DebuggerAttached()
 
 struct DirectoryWatcher
 {
-    int notify; // the inotify instance
-    int stop;   // an eventfd, readable once stopped
+    int notify;            // the inotify instance
+    int stop;              // an eventfd, readable once stopped
     std::string path;
     // the watched folders by their watch, with their paths in the folder ("" for itself)
     std::unordered_map<int, std::string> folders;
-    bool scanned; // the subfolders are watched from the first wait, on the waiting thread
+    bool scanned;            // the subfolders are watched from the first wait, on the waiting thread
 };
 
 static const uint32_t WATCH_EVENTS = IN_CREATE | IN_DELETE | IN_MODIFY | IN_ATTRIB | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR;
@@ -84,7 +86,6 @@ static void WatchFolder(DirectoryWatcher* watcher, const std::string& relPath, i
     closedir(dir);
 }
 
-// a folder moved away and its subfolders
 static void UnwatchFolder(DirectoryWatcher* watcher, const std::string& relPath)
 {
     for (auto it = watcher->folders.begin(); it != watcher->folders.end();)
@@ -186,7 +187,6 @@ eWatchResult WaitDirectoryWatcher(DirectoryWatcher* watcher, int32_t timeoutMs, 
             std::string relPath = it->second.empty() ? std::string(event->name) : it->second + "/" + event->name;
             if (event->mask & IN_ISDIR)
             {
-                // a folder's own times
                 if (event->mask & IN_ATTRIB)
                     continue;
                 if (event->mask & IN_MOVED_FROM)
@@ -217,6 +217,45 @@ void CloseDirectoryWatcher(DirectoryWatcher* watcher)
     close(watcher->notify);
     close(watcher->stop);
     delete watcher;
+}
+
+int32_t GetNumPhysicalCores()
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) != 0)
+        return 1;
+
+    // a core's threads have the same list of siblings
+    std::vector<std::string> cores;
+    for (int cpu = 0; cpu < CPU_SETSIZE; cpu++)
+    {
+        if (!CPU_ISSET(cpu, &set))
+            continue;
+        char text[256];
+        snprintf(text, sizeof(text), "/sys/devices/system/cpu/cpu%d/topology/thread_siblings_list", cpu);
+        FILE* file = fopen(text, "r");
+        // unknown, it counts as a core of its own
+        if (!file || !fgets(text, sizeof(text), file))
+            snprintf(text, sizeof(text), "cpu%d", cpu);
+        if (file)
+            fclose(file);
+        if (std::find(cores.begin(), cores.end(), text) == cores.end())
+            cores.push_back(text);
+    }
+    return cores.empty() ? 1 : (int32_t)cores.size();
+}
+
+void SetCurrentThreadName(const char* name)
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%s", name);
+    pthread_setname_np(pthread_self(), text);
+}
+
+size_t GetMemoryBlockSize(void* memory)
+{
+    return malloc_usable_size(memory);
 }
 
 bool GetProcessMemory(uint64_t* committed, uint64_t* resident)

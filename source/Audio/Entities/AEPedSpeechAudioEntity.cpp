@@ -42,12 +42,12 @@ bool CAEPedSpeechAudioEntity::s_bAPlayerSpeaking;
 bool CAEPedSpeechAudioEntity::s_bForceAudible;
 
 // the event volume added for a front end or forced-audible say (3)
-float AE_PLAYER_SPEECH_VOLUME = 3.0f;
+static const float AE_PLAYER_SPEECH_VOLUME = 3.0f;
 // the speech volumes and roll-offs: the front end and forced-audible volume (3), and the roll-off with and without
 // the player in a vehicle (3, 2)
-float AE_FORCE_AUDIBLE_SPEECH_VOLUME = 3.0f;
-float AE_SPEECH_ROLL_OFF_IN_VEHICLE = 3.0f;
-float AE_SPEECH_ROLL_OFF_ON_FOOT = 2.0f;
+static const float AE_FORCE_AUDIBLE_SPEECH_VOLUME = 3.0f;
+static const float AE_SPEECH_ROLL_OFF_IN_VEHICLE = 3.0f;
+static const float AE_SPEECH_ROLL_OFF_ON_FOOT = 2.0f;
 
 const char* aAudioPedTypeNames[PED_TYPE_END] = {"PED_TYPE_GEN", "PED_TYPE_EMG", "PED_TYPE_PLAYER", "PED_TYPE_GANG", "PED_TYPE_GFD", "PED_TYPE_SPC"};
 
@@ -139,7 +139,7 @@ int16 CAEPedSpeechAudioEntity::AddSayEvent(tAudioEvent AudioEvent, int16 GlobalS
         if (CTimer::GetTimeInMilliseconds() < GetNextPlayTime(GlobalSpeechContext))
             return -1;
 
-        FreeSlot = 5; // the player's own slot, after the peds' five
+        FreeSlot = 5;            // the player's own slot, after the peds' five
     }
     else
     {
@@ -184,7 +184,6 @@ int16 CAEPedSpeechAudioEntity::AddSayEvent(tAudioEvent AudioEvent, int16 GlobalS
 
 void CAEPedSpeechAudioEntity::UpdateParameters(CAESound* pSound, int16 PlayTime)
 {
-    // unused, as in the original
     CVector RelativePositionNoOrientation;
     CMatrix CameraMatrix;
 
@@ -379,15 +378,15 @@ bool CAEPedSpeechAudioEntity::GetSexFromModel(int32 iModel)
     return true;
 }
 
-int16 CAEPedSpeechAudioEntity::GetSpecificSpeechContext(int16 GlobalSpeechContext, int16 m_PedType)
+int16 CAEPedSpeechAudioEntity::GetSpecificSpeechContext(int16 GlobalSpeechContext, int16 PedType)
 {
     if (!IsGlobalContextPain(GlobalSpeechContext))
         return -1;
 
-    if (m_PedType < 0 || m_PedType >= PED_TYPE_SPECIAL)
+    if (PedType < 0 || PedType >= PED_TYPE_SPECIAL)
         return -1;
 
-    return gPainContexts[GlobalSpeechContext - CONTEXT_GLOBAL_PAIN_COUGH].PainOfPedType[m_PedType];
+    return gPainContexts[GlobalSpeechContext - CONTEXT_GLOBAL_PAIN_COUGH].PainOfPedType[PedType];
 }
 
 bool CAEPedSpeechAudioEntity::IsGlobalContextPain(int16 GlobalSpeechContext)

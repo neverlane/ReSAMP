@@ -55,56 +55,43 @@ float CAEAudioEnvironment::GetDopplerRelativeFrequency(float fOldDistance, float
     }
 }
 
+tAEListener CAEAudioEnvironment::GetListener()
+{
+    tAEListener listener;
+    const CMatrix& CameraMatrix = TheCamera.GetMatrix();
+    listener.vCamera = TheCamera.GetPosition();
+    listener.vRight = CameraMatrix.GetRight();
+    listener.vForward = CameraMatrix.GetForward();
+    listener.vUp = CameraMatrix.GetUp();
+
+    switch (TheCamera.Cams[TheCamera.ActiveCam].Mode)
+    {
+        case CCam::MODE_SNIPER:
+        case CCam::MODE_ROCKETLAUNCHER:
+        case CCam::MODE_1STPERSON:
+            listener.vMike = listener.vCamera - AE_1ST_PERSON_PULLBACK_DIST * listener.vForward;
+            break;
+
+        default:
+            CPlayerPed* pPlayer = FindPlayerPed();
+            float fDistToPlayer = pPlayer ? (pPlayer->GetPosition() - listener.vCamera).Magnitude() : AE_MIN_MIKE_DIST_TO_PLAYER;
+            float fBoomMikeLength = MAX(0.0f, MIN(fDistToPlayer - AE_MIN_MIKE_DIST_TO_PLAYER, AE_BOOM_MIKE_LENGTH));
+            listener.vMike = listener.vCamera + fBoomMikeLength * listener.vForward;
+            break;
+    }
+    return listener;
+}
+
+CVector CAEAudioEnvironment::GetPositionRelativeToListener(const tAEListener& listener, const CVector& vPosition)
+{
+    CVector vTranslated = vPosition - listener.vMike;
+    return CVector(-DotProduct(vTranslated, listener.vRight), DotProduct(vTranslated, listener.vForward), DotProduct(vTranslated, listener.vUp));
+}
+
 void CAEAudioEnvironment::GetPositionRelativeToCamera(CVector* pRelativePosition, CVector* pOriginalPosition)
 {
-    CMatrix CameraMatrix;
-    CVector TranslatedPosition;
-    CVector CamToPlayer;
-    CVector MikePosition;
-    float fDistToPlayer;
-    float fBoomMikeLength;
-
     if (pOriginalPosition)
-    {
-        switch (TheCamera.Cams[TheCamera.ActiveCam].Mode)
-        {
-            case CCam::MODE_SNIPER:
-            case CCam::MODE_ROCKETLAUNCHER:
-            case CCam::MODE_1STPERSON:
-                CameraMatrix = TheCamera.GetMatrix();
-                MikePosition = TheCamera.GetPosition() - AE_1ST_PERSON_PULLBACK_DIST * CameraMatrix.GetForward();
-
-                TranslatedPosition = *pOriginalPosition - MikePosition;
-
-                pRelativePosition->x = -DotProduct(TranslatedPosition, CameraMatrix.GetRight());
-                pRelativePosition->y = DotProduct(TranslatedPosition, CameraMatrix.GetForward());
-                pRelativePosition->z = DotProduct(TranslatedPosition, CameraMatrix.GetUp());
-                break;
-
-            default:
-                CPlayerPed* pPlayer = FindPlayerPed();
-                if (!pPlayer)
-                {
-                    fDistToPlayer = AE_MIN_MIKE_DIST_TO_PLAYER;
-                }
-                else
-                {
-                    CamToPlayer = pPlayer->GetPosition() - TheCamera.GetPosition();
-                    fDistToPlayer = CamToPlayer.Magnitude();
-                }
-
-                fBoomMikeLength = MAX(0.0f, MIN(fDistToPlayer - AE_MIN_MIKE_DIST_TO_PLAYER, AE_BOOM_MIKE_LENGTH));
-                CameraMatrix = TheCamera.GetMatrix();
-                MikePosition = TheCamera.GetPosition() + fBoomMikeLength * CameraMatrix.GetForward();
-
-                TranslatedPosition = *pOriginalPosition - MikePosition;
-
-                pRelativePosition->x = -DotProduct(TranslatedPosition, CameraMatrix.GetRight());
-                pRelativePosition->y = DotProduct(TranslatedPosition, CameraMatrix.GetForward());
-                pRelativePosition->z = DotProduct(TranslatedPosition, CameraMatrix.GetUp());
-                break;
-        }
-    }
+        *pRelativePosition = GetPositionRelativeToListener(GetListener(), *pOriginalPosition);
 }
 
 void CAEAudioEnvironment::GetPositionRelativeToCamera(CVector* pRelativePosition, CPlaceable* pPlaceableObject)
@@ -195,6 +182,18 @@ float CAEAudioEnvironment::GetDistanceAttenuation(float fDistance)
     return fAttenuation;
 }
 
+int32 CAEAudioEnvironment::GetSoundDelay(float fDistance)
+{
+    const float SPEED_OF_SOUND = 343.0f;
+    return (int32)(fDistance / SPEED_OF_SOUND * 1000.0f);
+}
+
+float CAEAudioEnvironment::GetAirAbsorption(float fDistance)
+{
+    const float GAIN_HF = 0.99f;
+    return CMaths::Pow(GAIN_HF, fDistance);
+}
+
 float CAEAudioEnvironment::GetDirectionalMikeAttenuation(const CVector& RelativePosition)
 {
     CVector vFront(0.0f, 1.0f, 0.0f);
@@ -205,9 +204,6 @@ float CAEAudioEnvironment::GetDirectionalMikeAttenuation(const CVector& Relative
     RelativePositionNormalised = RelativePosition;
     RelativePositionNormalised.Normalise();
     fCosAngle = DotProduct(RelativePositionNormalised, vFront);
-
-    if (AE_COS_CONE_ANGLE == -1.0f)
-        return 0.0f;
 
     if (fCosAngle >= AE_COS_CONE_ANGLE)
         return 0.0f;
@@ -229,7 +225,6 @@ float CAEAudioEnvironment::GetDirectionalMikeAttenuation(const CVector& Relative
 // a wall farther than this sends back an echo heard apart from the sound, 70 ms after it
 #define ECHO_MIN_DISTANCE 12.0f
 #define ECHO_GAIN 0.3f
-// the echo effect's longest delays
 #define ECHO_MAX_DELAY 0.207f
 #define ECHO_MAX_LR_DELAY 0.404f
 
@@ -242,7 +237,6 @@ static float s_aRayDecayHFs[REVERB_RAYS];
 static int32 s_nNextRay;
 static float s_fRaysDue;
 
-// a fibonacci sphere's
 static CVector GetRayDirection(int32 ray)
 {
     float z = 1.0f - (ray + 0.5f) * 2.0f / REVERB_RAYS;
@@ -277,7 +271,6 @@ bool CAEAudioEnvironment::ProbeReverb()
 
         uint32 surface = colPoint.GetSurfaceTypeB();
         s_aRayDistances[ray] = (colPoint.GetPosition() - origin).Magnitude();
-        // sabine's absorption coefficients
         if (g_surfaceInfos.IsAudioGrass(surface) || g_surfaceInfos.IsAudioLongGrass(surface) || g_surfaceInfos.IsAudioSand(surface) || g_surfaceInfos.IsAudioGravel(surface))
         {
             s_aRayAbsorptions[ray] = 0.4f;
@@ -302,7 +295,6 @@ bool CAEAudioEnvironment::ProbeReverb()
     float distance = 0.0f, nearest = REVERB_RAY_LENGTH, absorption = 0.0f, decayHF = 0.0f, farDistance = 0.0f, farNearest = REVERB_RAY_LENGTH;
     for (int32 ray = 0; ray < REVERB_RAYS; ray++)
     {
-        // walls and a ceiling enclose, the ground doesn't
         bool side = GetRayDirection(ray).z > -0.3f;
         sides += side;
         if (s_aRayDistances[ray] < 0.0f)
@@ -343,13 +335,13 @@ bool CAEAudioEnvironment::ProbeReverb()
     return true;
 }
 
-// the settings the reverb was last set with
 static bool s_bReverbOn, s_bEchoOn, s_bUnderwaterReverb;
 
-void CAEAudioEnvironment::UpdateMixer()
+tAEReverbChange CAEAudioEnvironment::UpdateMixer()
 {
     ZoneScopedN("CAEAudioEnvironment::UpdateMixer");
 
+    tAEReverbChange change;
     AEAudioMixer.SetHrtf(CExtraSettings::Get(EXTRA_SETTING_HRTF) != 0);
 
     bool bReverb = CExtraSettings::Get(EXTRA_SETTING_REVERB) != 0;
@@ -358,19 +350,20 @@ void CAEAudioEnvironment::UpdateMixer()
     if (bReverb && bUnderwater)
     {
         if (!s_bUnderwaterReverb)
-            AEAudioMixer.SetUnderwaterReverb();
+            change.nKind = tAEReverbChange::UNDERWATER;
         s_bUnderwaterReverb = true;
     }
     else if (((bReverb || bEcho) && ProbeReverb()) || s_bUnderwaterReverb || bReverb != s_bReverbOn || bEcho != s_bEchoOn)
     {
-        tAEReverb reverb = ms_Reverb;
+        change.nKind = tAEReverbChange::SET;
+        change.reverb = ms_Reverb;
         if (!bReverb)
-            reverb.fGain = 0.0f;
+            change.reverb.fGain = 0.0f;
         if (!bEcho || bUnderwater)
-            reverb.fEchoGain = 0.0f;
-        AEAudioMixer.SetReverb(reverb);
+            change.reverb.fEchoGain = 0.0f;
         s_bUnderwaterReverb = false;
     }
     s_bReverbOn = bReverb;
     s_bEchoOn = bEcho;
+    return change;
 }

@@ -40,8 +40,7 @@ public:
     CScrollBar();
 };
 
-// the planes' vapour trails (CPlaneTrails::aArray) and each trail's points. A point is added every
-// PLANE_TRAIL_POINT_INTERVAL ms and lasts PLANE_TRAIL_POINT_LIFE ms
+// the times are in ms
 #define NUM_PLANE_TRAILS 3
 #define NUM_PLANE_TRAIL_POINTS 16
 #define PLANE_TRAIL_POINT_INTERVAL 2000
@@ -67,17 +66,12 @@ public:
     static void Update();
 };
 
-// the escalators (CEscalators::aArray) and the steps one can have
 #define NUM_ESCALATORS 32
 #define MAX_NUM_ESCALATOR_STEPS 42
-// a normal step's length; a bigger step (MODEL_ESC_STEP8) is eight of them
 #define ESCALATOR_STEP_LENGTH 0.4f
-#define ESCALATOR_BIG_STEP_LENGTH 3.2f // 8 * ESCALATOR_STEP_LENGTH
-// CEscalator::Update: the steps move this fraction of a step per time step (their speed is that times the length),
-// are made when the camera comes within ACTIVATE_DIST of the escalator's sprite size, only while the object pool keeps
-// FREE_OBJECTS spaces over, and go beyond DEACTIVATE_DIST
-#define ESCALATOR_STEP_SHIFT_SPEED 0.04f
-#define ESCALATOR_STEP_SPEED 0.016f // ESCALATOR_STEP_SHIFT_SPEED * ESCALATOR_STEP_LENGTH
+#define ESCALATOR_BIG_STEP_LENGTH 3.2f              // 8 * ESCALATOR_STEP_LENGTH
+#define ESCALATOR_STEP_SHIFT_SPEED 0.04f            // a fraction of a step per time step
+#define ESCALATOR_STEP_SPEED 0.016f                 // ESCALATOR_STEP_SHIFT_SPEED * ESCALATOR_STEP_LENGTH
 #define ESCALATOR_ACTIVATE_DIST 20.0f
 #define ESCALATOR_DEACTIVATE_DIST 23.0f
 #define ESCALATOR_FREE_OBJECTS 10

@@ -24,7 +24,6 @@ void CGameQuaternion::Set(const CMatrix& mat)
     Normalise();
 }
 
-// sa-mp's GameQuaternionComponentsToMatrix
 void CGameQuaternion::Get(CMatrix* mat) const
 {
     float ww = w * w, xx = x * x, yy = y * y, zz = z * z;

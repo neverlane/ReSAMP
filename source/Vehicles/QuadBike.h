@@ -9,20 +9,20 @@ class CPed;
 class CQuadBike : public CAutomobile
 {
 public:
-    tBikeHandlingData* pBikeHandling; // 0x988
-    CRideAnimData RideAnimData;       // 0x98c
-    float m_fSwingArmLength;          // 0x9a8
-    float m_fForkYOffset;             // 0x9ac
-    float m_fForkZOffset;             // 0x9b0
-    float m_fSteerAngleTan;           // 0x9b4
-    uint8 bWheelieForCamera : 1;      // 0x9b8
+    tBikeHandlingData* pBikeHandling;
+    CRideAnimData RideAnimData;
+    float m_fSwingArmLength;
+    float m_fForkYOffset;
+    float m_fForkZOffset;
+    float m_fSteerAngleTan;
+    uint8 bWheelieForCamera : 1;
     CQuadBike(int, uint8);
     virtual ~CQuadBike();
     virtual void SetupSuspensionLines();
     virtual void ResetSuspension();
     virtual void ProcessControl();
     virtual bool ProcessAI(uint32& nProcContFlags);
-    virtual void ProcessControlInputs(uint8 CtrlNum);
+    virtual void ProcessControlInputs(CPad* pPad);
     virtual void ProcessSuspension();
     virtual void ProcessDrivingAnims(CPed* pPed, bool playRadioAnim);
     virtual CRideAnimData* GetRideAnimData()

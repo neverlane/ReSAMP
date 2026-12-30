@@ -158,7 +158,7 @@ CTimeInfo* CTimeInfo::FindOtherTimeModel(const char* pName)
     char* pIdentifier;
     int32 i;
     CBaseModelInfo* pModelInfo;
-    CTimeInfo* pTimeInfo;
+    CTimeInfo* pTimeInfo = NULL;
 
     snprintf(otherName, sizeof(otherName), "%s", pName);
 
@@ -177,7 +177,7 @@ CTimeInfo* CTimeInfo::FindOtherTimeModel(const char* pName)
 
     uint32 key = CKeyGen::GetUppercaseKey(otherName);
 
-    for (i = 0; i < NUM_MODEL_INFOS; i++)
+    for (i = 0; i < NUM_STOCK_MODEL_INFOS; i++)
     {
         pModelInfo = CModelInfo::GetModelInfo(i);
         if (pModelInfo)
@@ -191,7 +191,7 @@ CTimeInfo* CTimeInfo::FindOtherTimeModel(const char* pName)
         }
     }
 
-    if (i == NUM_MODEL_INFOS)
+    if (i == NUM_STOCK_MODEL_INFOS)
         return NULL;
 
     m_otherModel = i;

@@ -10,7 +10,6 @@ CAEStreamTransformer AEStreamTransformer;
 // what GetFileSize and SetFilePointer give on failure
 #define INVALID_FILE_POSITION 0xffffffffu
 
-// GetFileSize's: the file's size without moving it
 static unsigned int GetStreamFileSize(FILE* file)
 {
     if (!file)
@@ -23,7 +22,6 @@ static unsigned int GetStreamFileSize(FILE* file)
     return size < 0 ? INVALID_FILE_POSITION : (unsigned int)size;
 }
 
-// SetFilePointer's: the new position, INVALID_FILE_POSITION when the move fails
 static unsigned int SetStreamFilePointer(FILE* file, long pos, int whence)
 {
     if (!file || fseek(file, pos, whence) != 0)
@@ -54,7 +52,6 @@ size_t CAEDataStream::FillBuffer(void* dest, size_t destSize)
     uint32 end = m_start + m_size;
     uint32 toRead = m_cur >= end ? 0 : MIN((uint32)destSize, end - m_cur);
 
-    // ReadFile's on a handle that didn't open: nothing read
     size_t bytes = m_File ? fread(dest, 1, toRead, m_File) : 0;
 
     if (m_bEncrypted)

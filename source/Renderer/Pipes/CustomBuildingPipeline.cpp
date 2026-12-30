@@ -64,8 +64,7 @@ rw::Atomic* CCustomBuildingPipeline::CustomPipeAtomicSetup(rw::Atomic* pAtomic)
 }
 
 // the env map pass: the camera space normal map, times the shininess, added
-#ifndef RW_METAL
-static void BuildingPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
+static void BuildingPipeMeshParams(const rwpipe::DrawItem* pItem, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
     rw::Material* material = pInst->material;
     if (!(CBMATFX_GET_PASS_CFG(material) & CBMATFX_ENVMAP_PASS_BIT))
@@ -83,27 +82,18 @@ static void BuildingPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pI
     pParams->envFactor[3] = 1.0f;
     pParams->envFactorDiffuse = false;
     // the glass reflects what's really around it near the camera
-    CustomPipeTraceGlass(pAtomic, pParams, (uint8)shininess / 255.0f);
+    CustomPipeTraceGlass(pItem, pParams, (uint8)shininess / 255.0f);
 }
 
-void CCustomBuildingPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header)
+void CCustomBuildingPipeline::CustomPipeRenderCB(const rwpipe::DrawItem* pItem, rwpipe::InstanceDataHeader* header)
 {
-    CustomPipeRender(atomic, header, BuildingPipeMeshParams);
+    CustomPipeRender(pItem, header, BuildingPipeMeshParams);
 }
-
-#endif
 
 rwpipe::ObjPipeline* CCustomBuildingPipeline::CreateCustomObjPipe()
 {
-#ifdef RW_METAL
-    auto* pipe = CustomPipeCreate(CUSTOM_BUILDING_PIPE_ID);
-    if (pipe)
-        pipe->impl.render = CustomPipeRenderBuilding;
-    return pipe;
-#else
     CustomPipeSetBatchParams(CUSTOM_BUILDING_PIPE_ID, BuildingPipeMeshParams);
     return CustomPipeCreate(CUSTOM_BUILDING_PIPE_ID, CustomPipeRenderCB);
-#endif
 }
 
 void CCustomBuildingPipeline::SetFxEnvTexture(rw::Material* pMaterial, rw::Texture* fxTexture)

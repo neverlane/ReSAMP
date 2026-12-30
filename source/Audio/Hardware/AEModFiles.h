@@ -29,7 +29,7 @@ public:
     // the packs in PakFiles.dat's order, each resolved to a mod's copy or the game's
     virtual void SetSfxPaks(const tSfxPackFile* pPaks, int16 NumPaks) {}
     // builds the banks with the mods' waves in, setting their lookups' sizes, and starts the bank reader
-    virtual void BuildBanks(tBankLookup* pLookup, int16 NumBanks, int16 NumBankSlots) {}
+    virtual void BuildBanks(tBankLookup* pLookup, int16 NumBanks) {}
     virtual void ShutdownBanks() {}
     // the bank loader's, with no read on its way: the banks whose waves changed since they were built are built
     // again from BankLkup.dat's lookups, changed[bank] set for them
@@ -41,12 +41,6 @@ public:
     virtual int GetBankReadStatus()
     {
         return 0;
-    }
-    // a bank slot's memory for NumBytes: the slot's own (pSlot, SlotBytes) until a bank outgrows it, then a larger
-    // block of its own. The old one is kept until shutdown, as a looping sound can still read it
-    virtual char* GetBankSlotMemory(int16 BankSlotID, uint32 NumBytes, char* pSlot, uint32 SlotBytes)
-    {
-        return pSlot;
     }
 };
 

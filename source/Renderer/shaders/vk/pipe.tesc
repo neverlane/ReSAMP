@@ -13,6 +13,7 @@ layout(location = 2) in vec3 v_tex1[];
 layout(location = 3) in vec3 v_spec[];
 layout(location = 5) in vec3 v_worldPos[];
 layout(location = 6) in vec3 v_worldNormal[];
+layout(location = 7) in vec4 v_prelight[];
 
 layout(location = 0) out vec4 t_color[];
 layout(location = 1) out vec2 t_tex0[];
@@ -20,6 +21,7 @@ layout(location = 2) out vec3 t_tex1[];
 layout(location = 3) out vec3 t_spec[];
 layout(location = 5) out vec3 t_worldPos[];
 layout(location = 6) out vec3 t_worldNormal[];
+layout(location = 7) out vec4 t_prelight[];
 layout(location = PN_LOCATION) patch out vec3 pn_h[3];
 
 void
@@ -31,6 +33,7 @@ main(void)
 	t_spec[gl_InvocationID] = v_spec[gl_InvocationID];
 	t_worldPos[gl_InvocationID] = v_worldPos[gl_InvocationID];
 	t_worldNormal[gl_InvocationID] = v_worldNormal[gl_InvocationID];
+	t_prelight[gl_InvocationID] = v_prelight[gl_InvocationID];
 	if(gl_InvocationID == 0){
 		vec3 p[PN_PATCH_SIZE], n[PN_PATCH_SIZE], h[3];
 		for(int j = 0; j < PN_PATCH_SIZE; j++){

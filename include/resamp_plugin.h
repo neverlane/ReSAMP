@@ -11,8 +11,7 @@
 // - paths are in the system's charset, sa-mp's texts in the server's, the console's and the clipboard in utf-8
 // - no overloaded virtuals, compilers lay them out differently; new ones go last in their class
 
-// 0 while the api's in the making: a plugin has to be built with the game's own header. From 1 on older plugins load too
-#define RESAMP_API_VERSION 0
+#define RESAMP_API_VERSION 0            // 0 while the api's in the making: a plugin has to be built with the game's own header. From 1 on older plugins load too
 
 #ifdef _WIN32
 #define RESAMP_CALL __cdecl
@@ -26,18 +25,18 @@ enum eReSAMPArg : int32_t
 {
     RESAMP_ARG_INT,
     RESAMP_ARG_FLOAT,
-    RESAMP_ARG_LABEL,     // a short name, up to 15 characters
-    RESAMP_ARG_STRING,    // over 255 characters it goes as an address in the scripts' memory
-    RESAMP_ARG_GLOBAL,    // a global variable by its offset in bytes, 4 for each
-    RESAMP_ARG_END,       // ends the list of a command that takes any number of arguments
-    RESAMP_ARG_OUT,       // the command's result, 4 bytes
-    RESAMP_ARG_OUT_LABEL, // a short name, up to 8 characters
+    RESAMP_ARG_LABEL,                // a short name, up to 15 characters
+    RESAMP_ARG_STRING,               // over 255 characters it goes as an address in the scripts' memory
+    RESAMP_ARG_GLOBAL,               // a global variable by its offset in bytes, 4 for each
+    RESAMP_ARG_END,                  // ends the list of a command that takes any number of arguments
+    RESAMP_ARG_OUT,                  // the command's result, 4 bytes
+    RESAMP_ARG_OUT_LABEL,            // a short name, up to 8 characters
 };
 
 struct ReSAMPArg
 {
     eReSAMPArg type;
-    uint32_t size; // the string's length or the out label's buffer
+    uint32_t size;            // the string's length or the out label's buffer
     union
     {
         int32_t i;
@@ -111,8 +110,8 @@ private:
 
 enum eReSAMPCall : int32_t
 {
-    RESAMP_CALL_FAILED = -1, // bad arguments, a crash inside the command or too early
-    RESAMP_CALL_FALSE,       // it ran, the condition's false (or it has none)
+    RESAMP_CALL_FAILED = -1,            // bad arguments, a crash inside the command or too early
+    RESAMP_CALL_FALSE,                  // it ran, the condition's false (or it has none)
     RESAMP_CALL_TRUE,
 };
 
@@ -133,24 +132,24 @@ struct ReSAMPScript
 {
     ReSAMPScript* next;
     ReSAMPScript* previous;
-    char name[8]; // no terminator if it's all taken
+    char name[8];            // no terminator if it's all taken
     uint8_t* base;
-    uint8_t* pc; // the next argument or command
+    uint8_t* pc;            // the next argument or command
     uint8_t* stack[8];
     uint16_t stackDepth;
-    int32_t locals[34]; // the last two are the timers
+    int32_t locals[34];            // the last two are the timers
     bool active;
     bool condition;
     bool mission;
     bool miniGame;
     uint32_t wakeTime;
-    uint16_t andOr; // what's left of an if's conditions: 1-8 and, 21-28 or
-    bool negated;   // the command's condition is
+    uint16_t andOr;            // what's left of an if's conditions: 1-8 and, 21-28 or
+    bool negated;              // the command's condition is
     bool deathArrestCheck;
     bool deathArrestDone;
     int32_t cutsceneSkip;
-    bool missionLocals; // its locals are the mission's, see GetLocals
-    bool custom;        // CreateScript made it
+    bool missionLocals;            // its locals are the mission's, see GetLocals
+    bool custom;                   // CreateScript made it
 };
 
 // a command's handler: it reads all of its arguments and stores all of its results. 0 goes on with the script's next
@@ -168,13 +167,13 @@ enum eReSAMPArgType : uint8_t
     RESAMP_TYPE_FLOAT,
     RESAMP_TYPE_GLOBAL_ARRAY,
     RESAMP_TYPE_LOCAL_ARRAY,
-    RESAMP_TYPE_LABEL, // 8 characters
+    RESAMP_TYPE_LABEL,            // 8 characters
     RESAMP_TYPE_GLOBAL_LABEL,
     RESAMP_TYPE_LOCAL_LABEL,
     RESAMP_TYPE_GLOBAL_LABEL_ARRAY,
     RESAMP_TYPE_LOCAL_LABEL_ARRAY,
-    RESAMP_TYPE_STRING,  // a length byte and its characters
-    RESAMP_TYPE_LABEL16, // 16 characters
+    RESAMP_TYPE_STRING,             // a length byte and its characters
+    RESAMP_TYPE_LABEL16,            // 16 characters
     RESAMP_TYPE_GLOBAL_LABEL16,
     RESAMP_TYPE_LOCAL_LABEL16,
     RESAMP_TYPE_GLOBAL_LABEL16_ARRAY,
@@ -184,42 +183,31 @@ enum eReSAMPArgType : uint8_t
 class IScripts
 {
 public:
-    // null before the first OnFrame
-    virtual IScriptThread* CreateThread(const char* name) = 0;
-    // null past the last one
-    virtual int32_t* GetGlobal(uint32_t index) = 0;
+    virtual IScriptThread* CreateThread(const char* name) = 0;            // null before the first OnFrame
+    virtual int32_t* GetGlobal(uint32_t index) = 0;                       // null past the last one
 
     // opcodes 0A8C to 7FFF, from OnLoad on. The last one to take an opcode has it. anyNumber: its arguments go on up to
     // a RESAMP_TYPE_END
     virtual bool RegisterCommand(uint16_t opcode, ReSAMPScriptProc proc, bool anyNumber) = 0;
-    // the opcode of the command that runs
     virtual uint16_t GetCommand() = 0;
 
     // the running command's arguments. What CollectParams read and StoreParams writes, 32 of them
     virtual int32_t* GetParams() = 0;
     virtual void CollectParams(ReSAMPScript* script, int32_t count) = 0;
     virtual void StoreParams(ReSAMPScript* script, int32_t count) = 0;
-    // a text argument, 255 bytes are always enough
-    virtual void ReadText(ReSAMPScript* script, char* buffer, uint8_t size) = 0;
+    virtual void ReadText(ReSAMPScript* script, char* buffer, uint8_t size) = 0;            // a text argument, 255 bytes are always enough
     // a variable's storage and the bytes from it to its array's end. The argument has to be a variable
     virtual void* GetVariable(ReSAMPScript* script, uint32_t* size) = 0;
-    // the arguments left, up to the RESAMP_TYPE_END, into another script's locals
-    virtual void PassParams(ReSAMPScript* script, ReSAMPScript* to) = 0;
-    // the command's condition, put together with the if's others
-    virtual void SetCondition(ReSAMPScript* script, bool condition) = 0;
-    // to a label: under 0 it's the script's own, 0 ends the script
-    virtual void Jump(ReSAMPScript* script, int32_t label) = 0;
-    // tells the console, once for each opcode
-    virtual void NotSupported(ReSAMPScript* script, uint16_t opcode) = 0;
+    virtual void PassParams(ReSAMPScript* script, ReSAMPScript* to) = 0;             // the arguments left, up to the RESAMP_TYPE_END, into another script's locals
+    virtual void SetCondition(ReSAMPScript* script, bool condition) = 0;             // the command's condition, put together with the if's others
+    virtual void Jump(ReSAMPScript* script, int32_t label) = 0;                      // to a label: under 0 it's the script's own, 0 ends the script
+    virtual void NotSupported(ReSAMPScript* script, uint16_t opcode) = 0;            // tells the console, once for each opcode
 
-    // the script's locals, or the mission's
     virtual int32_t* GetLocals(ReSAMPScript* script) = 0;
-    // the active ones, by next
-    virtual ReSAMPScript* GetFirst() = 0;
+    virtual ReSAMPScript* GetFirst() = 0;            // the active ones, by next
     // the code is copied and runs from start. The name's cut to 7 characters. Null for a second mission
     virtual ReSAMPScript* CreateScript(const char* name, const void* code, uint32_t size, uint32_t start, bool mission) = 0;
-    // one CreateScript made. It's freed after the frame's scripts ran, its own command has to return 1
-    virtual void EndScript(ReSAMPScript* script) = 0;
+    virtual void EndScript(ReSAMPScript* script) = 0;            // one CreateScript made. It's freed after the frame's scripts ran, its own command has to return 1
     // the script from a label there and then, until one of its commands sets done. Its place, its condition and its wait
     // are put back after. False if it ended, waited, crashed or never came to it, the console's told
     virtual bool RunCallback(ReSAMPScript* script, int32_t label, const bool* done) = 0;
@@ -236,14 +224,10 @@ public:
     // zeroed, 0 if there's no room
     virtual uint32_t Allocate(uint32_t size) = 0;
     virtual bool Free(uint32_t address) = 0;
-    // the memory behind an address, null unless size bytes are there
-    virtual void* GetPointer(uint32_t address, uint32_t size, bool write) = 0;
-    // the bytes from an address to its block's end, 0 if nothing's there
-    virtual uint32_t GetSize(uint32_t address) = 0;
-    // past the scripts' addresses: a pointer of the process itself (ffi's)
-    virtual bool IsHostPointer(uint64_t address) = 0;
-    // 0 if the pointer isn't in the scripts' memory
-    virtual uint32_t GetAddress(const void* pointer) = 0;
+    virtual void* GetPointer(uint32_t address, uint32_t size, bool write) = 0;            // the memory behind an address, null unless size bytes are there
+    virtual uint32_t GetSize(uint32_t address) = 0;                                       // the bytes from an address to its block's end, 0 if nothing's there
+    virtual bool IsHostPointer(uint64_t address) = 0;                                     // past the scripts' addresses: a pointer of the process itself (ffi's)
+    virtual uint32_t GetAddress(const void* pointer) = 0;                                 // 0 if the pointer isn't in the scripts' memory
     // up to 4 bytes, 0 where there's nothing
     virtual uint32_t Read(uint32_t address, uint32_t size) = 0;
     virtual void Write(uint32_t address, uint32_t size, uint32_t value) = 0;
@@ -259,21 +243,17 @@ protected:
     ~IScriptMemory() {}
 };
 
-// a command's handler, params is what follows its name
-typedef void(RESAMP_CALL* ReSAMPCommandProc)(void* user, const char* name, const char* params);
+typedef void(RESAMP_CALL* ReSAMPCommandProc)(void* user, const char* name, const char* params);            // a command's handler, params is what follows its name
 
 class IConsole
 {
 public:
-    // utf-8, to the console and its log, from any thread. "* " starts information and "! " an error
-    virtual void Print(const char* text) = 0;
-    // false if the name's taken
-    virtual bool AddCommand(const char* name, const char* description, ReSAMPCommandProc proc, void* user) = 0;
+    virtual void Print(const char* text) = 0;            // utf-8, to the console and its log, from any thread. "* " starts information and "! " an error
+    virtual bool AddCommand(const char* name, const char* description, ReSAMPCommandProc proc, void* user) = 0;            // false if the name's taken
     // only those AddCommand added
     virtual bool RemoveCommand(const char* name) = 0;
     virtual bool HasCommand(const char* name) = 0;
     virtual void SetCommandDescription(const char* name, const char* description) = 0;
-    // a line as if typed
     virtual void Execute(const char* text) = 0;
     virtual bool IsOpen() = 0;
 
@@ -305,17 +285,13 @@ public:
     // the path to give fopen, false if it doesn't fit
     virtual bool ResolvePath(const char* path, char* buffer, uint32_t size) = 0;
     virtual eReSAMPPath GetPathType(const char* path) = 0;
-    // one level, true if it's there afterwards
-    virtual bool MakeDirectory(const char* path) = 0;
-    // null if it can't be read
-    virtual void* OpenDirectory(const char* path) = 0;
+    virtual bool MakeDirectory(const char* path) = 0;             // one level, true if it's there afterwards
+    virtual void* OpenDirectory(const char* path) = 0;            // null if it can't be read
     // false when there are no more
     virtual bool ReadDirectory(void* directory, char* name, uint32_t size, bool* isDirectory) = 0;
     virtual void CloseDirectory(void* directory) = 0;
-    // the user's, utf-8, null if there's none. Until the next call
-    virtual const char* GetUserFolder(eReSAMPFolder folder) = 0;
-    // the game's own in the documents
-    virtual const char* GetUserDirectory() = 0;
+    virtual const char* GetUserFolder(eReSAMPFolder folder) = 0;            // the user's, utf-8, null if there's none. Until the next call
+    virtual const char* GetUserDirectory() = 0;                             // the game's own in the documents
 
 protected:
     ~IFiles() {}
@@ -330,15 +306,11 @@ public:
     // the game's texts by their key of up to 7 characters
     virtual const char* GetGameText(const char* key) = 0;
     virtual void SetGameText(const char* key, const char* text) = 0;
-    // one SetGameText set
-    virtual void RemoveGameText(const char* key) = 0;
+    virtual void RemoveGameText(const char* key) = 0;            // one SetGameText set
 
-    // the game's messages, copied up to 255 characters. Times are in milliseconds
-    virtual void ShowHelp(const char* text) = 0;
-    // styles 0 to 6
-    virtual void ShowBigMessage(const char* text, int32_t time, int32_t style) = 0;
-    // a subtitle, now or after those that wait
-    virtual void ShowMessage(const char* text, int32_t time, bool now) = 0;
+    virtual void ShowHelp(const char* text) = 0;                                               // the game's messages, copied up to 255 characters. Times are in milliseconds
+    virtual void ShowBigMessage(const char* text, int32_t time, int32_t style) = 0;            // styles 0 to 6
+    virtual void ShowMessage(const char* text, int32_t time, bool now) = 0;                    // a subtitle, now or after those that wait
 
 protected:
     ~IText() {}
@@ -359,25 +331,23 @@ enum eReSAMPEntityFlags : uint32_t
 {
     RESAMP_ENTITY_IN_WORLD = 1 << 0,
     RESAMP_ENTITY_FADING_OUT = 1 << 1,
-    RESAMP_ENTITY_DEAD = 1 << 2, // a dead ped, a wrecked or drowning vehicle
+    RESAMP_ENTITY_DEAD = 1 << 2,            // a dead ped, a wrecked or drowning vehicle
     RESAMP_ENTITY_ENGINE_ON = 1 << 3,
     RESAMP_ENTITY_SIREN_ON = 1 << 4,
-    RESAMP_ENTITY_PLAYER = 1 << 5,  // a player's ped
-    RESAMP_ENTITY_WRECKED = 1 << 6, // a wrecked vehicle
-    RESAMP_ENTITY_MISSION = 1 << 7, // a ped or a vehicle that isn't the traffic's
+    RESAMP_ENTITY_PLAYER = 1 << 5,
+    RESAMP_ENTITY_WRECKED = 1 << 6,
+    RESAMP_ENTITY_MISSION = 1 << 7,            // a ped or a vehicle that isn't the traffic's
 };
 
 // peds, vehicles and objects by the handles the script commands use
 class IEntities
 {
 public:
-    // -1 if there's none
-    virtual int32_t GetPlayerPed() = 0;
+    virtual int32_t GetPlayerPed() = 0;            // -1 if there's none
     // the pool's slots, and what's in one: -1 if it's free
     virtual int32_t GetNumSlots(eReSAMPEntity type) = 0;
     virtual int32_t GetHandle(eReSAMPEntity type, int32_t slot) = 0;
-    // eReSAMPEntityFlags, 0 for a bad handle
-    virtual uint32_t GetFlags(eReSAMPEntity type, int32_t handle) = 0;
+    virtual uint32_t GetFlags(eReSAMPEntity type, int32_t handle) = 0;            // eReSAMPEntityFlags, 0 for a bad handle
     // false for a bad handle. A position is x, y, z and a quaternion x, y, z, w
     virtual bool GetPosition(eReSAMPEntity type, int32_t handle, float* position) = 0;
     virtual bool GetQuaternion(eReSAMPEntity type, int32_t handle, float* quaternion) = 0;
@@ -389,10 +359,8 @@ public:
     virtual void SetEngineOn(int32_t vehicle, bool on) = 0;
     // the peds or vehicles a ped knows of, the closest first: slots 0 to 15, -1 for an empty one
     virtual int32_t GetNearby(int32_t ped, eReSAMPEntity type, int32_t slot) = 0;
-    // the ped a player aims at, -1 if there's none
-    virtual int32_t GetTargetedPed(int32_t player) = 0;
-    // a vehicle model's key in the game's texts, null for another model
-    virtual const char* GetVehicleName(int32_t model) = 0;
+    virtual int32_t GetTargetedPed(int32_t player) = 0;               // the ped a player aims at, -1 if there's none
+    virtual const char* GetVehicleName(int32_t model) = 0;            // a vehicle model's key in the game's texts, null for another model
     // the address scripts get for an entity's struct. There's no memory behind it, it only leads back to the entity
     virtual uint32_t GetAddress(eReSAMPEntity type, int32_t handle) = 0;
     virtual int32_t GetHandleAt(eReSAMPEntity type, uint32_t address) = 0;
@@ -427,15 +395,15 @@ protected:
 enum eReSAMPAnimFlags : uint32_t
 {
     RESAMP_ANIM_LOOP = 1 << 0,
-    RESAMP_ANIM_MOVE_X = 1 << 1, // the ped stays where the animation took it
+    RESAMP_ANIM_MOVE_X = 1 << 1,            // the ped stays where the animation took it
     RESAMP_ANIM_MOVE_Y = 1 << 2,
-    RESAMP_ANIM_FREEZE = 1 << 3, // on its last frame
+    RESAMP_ANIM_FREEZE = 1 << 3,            // on its last frame
 };
 
 struct ReSAMPWeapon
 {
-    int32_t weapon; // sa-mp's weapon id, 0 for an empty slot
-    int32_t ammo;   // the clip's included
+    int32_t weapon;            // sa-mp's weapon id, 0 for an empty slot
+    int32_t ammo;              // the clip's included
     int32_t ammoInClip;
 };
 
@@ -456,8 +424,7 @@ public:
     // the slot in hand, and what's in one: slots 0 to 12
     virtual int32_t GetWeaponSlot(int32_t ped) = 0;
     virtual bool GetWeapon(int32_t ped, int32_t slot, ReSAMPWeapon* weapon) = 0;
-    // and takes it in hand, the ammo adds to what's there
-    virtual bool GiveWeapon(int32_t ped, int32_t weapon, int32_t ammo) = 0;
+    virtual bool GiveWeapon(int32_t ped, int32_t weapon, int32_t ammo) = 0;            // and takes it in hand, the ammo adds to what's there
     // these take a weapon the ped has
     virtual bool ArmWeapon(int32_t ped, int32_t weapon) = 0;
     virtual bool SetAmmo(int32_t ped, int32_t weapon, int32_t ammo) = 0;
@@ -476,8 +443,7 @@ public:
 
     // sa-mp's animations by their library and name, flags are eReSAMPAnimFlags'. time in ms, 0 for the animation's own
     virtual bool PlayAnimation(int32_t ped, const char* library, const char* name, float blend, uint32_t flags, int32_t time) = 0;
-    // whatever it's doing, animations too
-    virtual bool ClearTasks(int32_t ped) = 0;
+    virtual bool ClearTasks(int32_t ped) = 0;            // whatever it's doing, animations too
     // a bone's place in the world, false if the ped has no such bone. 5 is the head, 24 and 34 the right and the left hand
     virtual bool GetBonePosition(int32_t ped, int32_t bone, float* position) = 0;
 
@@ -501,19 +467,15 @@ public:
     virtual bool SetColours(int32_t vehicle, const int32_t* colours) = 0;
     virtual bool IsLocked(int32_t vehicle) = 0;
     virtual bool SetLocked(int32_t vehicle, bool locked) = 0;
-    // false for a vehicle without one
-    virtual bool SetSirenOn(int32_t vehicle, bool on) = 0;
-    // up to 8 characters, false for a vehicle without one
-    virtual bool SetNumberPlate(int32_t vehicle, const char* text) = 0;
+    virtual bool SetSirenOn(int32_t vehicle, bool on) = 0;                         // false for a vehicle without one
+    virtual bool SetNumberPlate(int32_t vehicle, const char* text) = 0;            // up to 8 characters, false for a vehicle without one
     // a tuning part by its model, 1000 to 1193, for cars. False if it doesn't get on
     virtual bool AddUpgrade(int32_t vehicle, int32_t model) = 0;
     virtual bool RemoveUpgrade(int32_t vehicle, int32_t model) = 0;
     // the driver's seat too, it's seat 0
     virtual int32_t GetNumSeats(int32_t vehicle) = 0;
-    // the ped in it, -1 for an empty one
     virtual int32_t GetOccupant(int32_t vehicle, int32_t seat) = 0;
-    // what it tows, -1 if nothing
-    virtual int32_t GetTrailer(int32_t vehicle) = 0;
+    virtual int32_t GetTrailer(int32_t vehicle) = 0;            // what it tows, -1 if nothing
 
 protected:
     ~IVehicles() {}
@@ -527,25 +489,20 @@ public:
     virtual void GetPosition(float* position) = 0;
     virtual void GetFront(float* front) = 0;
     virtual void GetUp(float* up) = 0;
-    // in degrees, 70 on foot
-    virtual float GetFov() = 0;
-    // 0 gives it back to the game
-    virtual void SetFov(float fov) = 0;
+    virtual float GetFov() = 0;                    // in degrees, 70 on foot
+    virtual void SetFov(float fov) = 0;            // 0 gives it back to the game
 
     // a fixed camera: it takes both, first where it stands and then what it looks at
     virtual void SetPosition(const float* position) = 0;
     virtual void LookAt(const float* point, bool smooth) = 0;
     virtual bool LookAtEntity(eReSAMPEntity type, int32_t handle, bool smooth) = 0;
-    // the game's own camera behind another ped or vehicle
-    virtual bool Follow(eReSAMPEntity type, int32_t handle, bool smooth) = 0;
+    virtual bool Follow(eReSAMPEntity type, int32_t handle, bool smooth) = 0;            // the game's own camera behind another ped or vehicle
     // move the camera and what it looks at from one point to another in time ms, and leave them there
     virtual void Move(const float* from, const float* to, int32_t time, bool easing) = 0;
     virtual void Turn(const float* from, const float* to, int32_t time, bool easing) = 0;
     virtual bool IsMoving() = 0;
-    // back behind the player, the fov too
-    virtual void Restore(bool smooth) = 0;
-    // 0.1 is a small one, 1 a strong one
-    virtual void Shake(float strength) = 0;
+    virtual void Restore(bool smooth) = 0;             // back behind the player, the fov too
+    virtual void Shake(float strength) = 0;            // 0.1 is a small one, 1 a strong one
 
 protected:
     ~ICamera() {}
@@ -559,7 +516,7 @@ enum eReSAMPSight : uint32_t
     RESAMP_SIGHT_OBJECTS = 1 << 3,
     RESAMP_SIGHT_DUMMIES = 1 << 4,
     RESAMP_SIGHT_SEE_THROUGH = 1 << 5,
-    RESAMP_SIGHT_IGNORE_SOME_OBJECTS = 1 << 6, // those the camera ignores
+    RESAMP_SIGHT_IGNORE_SOME_OBJECTS = 1 << 6,            // those the camera ignores
     RESAMP_SIGHT_SHOOT_THROUGH = 1 << 7,
 };
 
@@ -571,7 +528,7 @@ struct ReSAMPHit
     int32_t surface;
     int32_t piece;
     eReSAMPEntity entityType;
-    uint32_t entityAddress; // in the scripts' memory as cleo has it, 0 for a building
+    uint32_t entityAddress;            // in the scripts' memory as cleo has it, 0 for a building
     int32_t light;
     // the line's own side
     int32_t lineSurface;
@@ -630,8 +587,7 @@ public:
     // waits for it to load and keeps it, false if there's no such model
     virtual bool LoadModel(int32_t model) = 0;
     virtual bool IsModelLoaded(int32_t model) = 0;
-    // the game may unload it once nothing uses it
-    virtual void ReleaseModel(int32_t model) = 0;
+    virtual void ReleaseModel(int32_t model) = 0;            // the game may unload it once nothing uses it
 
 protected:
     ~IWorld() {}
@@ -641,16 +597,13 @@ protected:
 class IAudio
 {
 public:
-    // a file or a url, 0 if it can't be played
-    virtual int32_t Load(const char* path, bool is3d) = 0;
+    virtual int32_t Load(const char* path, bool is3d) = 0;            // a file or a url, 0 if it can't be played
     // the data's copied
     virtual int32_t LoadMemory(const void* data, uint32_t size, bool is3d) = 0;
     virtual void Release(int32_t stream) = 0;
     virtual bool Exists(int32_t stream) = 0;
-    // 0 stops, 1 plays from the start, 2 pauses, 3 goes on
-    virtual void SetAction(int32_t stream, int32_t action) = 0;
-    // -1 stopped, 1 playing, 2 paused
-    virtual int32_t GetState(int32_t stream) = 0;
+    virtual void SetAction(int32_t stream, int32_t action) = 0;            // 0 stops, 1 plays from the start, 2 pauses, 3 goes on
+    virtual int32_t GetState(int32_t stream) = 0;                          // -1 stopped, 1 playing, 2 paused
     // in seconds, -1 for no stream
     virtual int32_t GetLength(int32_t stream) = 0;
     virtual float GetVolume(int32_t stream) = 0;
@@ -667,7 +620,7 @@ protected:
 enum eReSAMPCursor : int32_t
 {
     RESAMP_CURSOR_HIDDEN = 0,
-    RESAMP_CURSOR_NONE_LOCKS_KEYS = 1, // no cursor, the keyboard's off
+    RESAMP_CURSOR_NONE_LOCKS_KEYS = 1,            // no cursor, the keyboard's off
     RESAMP_CURSOR_LOCKS_CONTROLS = 2,
     RESAMP_CURSOR_LOCKS_CAMERA = 3,
     RESAMP_CURSOR_NONE_LOCKS_CAMERA = 4,
@@ -684,15 +637,12 @@ enum eReSAMPModifiers : uint32_t
 class IInput
 {
 public:
-    // a key or a mouse button as if it was pressed or let go
-    virtual void SendKey(int32_t key, bool down) = 0;
+    virtual void SendKey(int32_t key, bool down) = 0;            // a key or a mouse button as if it was pressed or let go
     // the key that types an ascii character, 0 if none does
     virtual int32_t GetCharKey(int32_t character) = 0;
     virtual uint32_t GetModifiers() = 0;
-    // the first pad's fields in their order: 0 the left stick's x to 23 the radio's track skip
-    virtual void SetPadField(int32_t field, int32_t value) = 0;
-    // the player's controls, call it each frame while they're locked: the game may let them go
-    virtual void LockControls(bool lock) = 0;
+    virtual void SetPadField(int32_t field, int32_t value) = 0;            // the first pad's fields in their order: 0 the left stick's x to 23 the radio's track skip
+    virtual void LockControls(bool lock) = 0;                              // the player's controls, call it each frame while they're locked: the game may let them go
     // sa-mp's cursor. Hidden, the controls come back now or a few frames later, when the click's over
     virtual void SetCursor(eReSAMPCursor mode, bool now = true) = 0;
     virtual bool IsCursorShown() = 0;
@@ -705,15 +655,12 @@ public:
     // until the next call, null if it has no text
     virtual const char* GetClipboard() = 0;
     virtual bool SetClipboard(const char* text) = 0;
-    // while the menu has the keyboard no key is down
-    virtual bool IsKeyDown(int32_t key) = 0;
+    virtual bool IsKeyDown(int32_t key) = 0;            // while the menu has the keyboard no key is down
     // a letter's or digit's key as the game's pads have it, gone down this frame
     virtual bool IsCharPressed(int32_t character) = 0;
     virtual eReSAMPCursor GetCursorMode() = 0;
-    // IsKeyDown of every key at once, 256 of them
-    virtual void GetKeysDown(bool* down) = 0;
-    // a key that stays down until it's let go
-    virtual void HoldKey(int32_t key, bool down) = 0;
+    virtual void GetKeysDown(bool* down) = 0;                    // IsKeyDown of every key at once, 256 of them
+    virtual void HoldKey(int32_t key, bool down) = 0;            // a key that stays down until it's let go
 
 protected:
     ~IInput() {}
@@ -722,7 +669,7 @@ protected:
 struct ReSAMPScreenPoint
 {
     float x, y, z;
-    float width, height; // of a unit there
+    float width, height;            // of a unit there
 };
 
 struct ReSAMPVertex
@@ -760,8 +707,7 @@ public:
     // 2d drawing goes between the two, from OnPresent. End puts back the state Begin found
     virtual void Begin() = 0;
     virtual void End() = 0;
-    // Begin's state again, should something have changed it
-    virtual void ResetState() = 0;
+    virtual void ResetState() = 0;            // Begin's state again, should something have changed it
     // three indices each, or three vertices if indices is null. Without a texture it's the colours alone
     virtual void DrawTriangles(void* texture, const ReSAMPVertex* vertices, uint32_t numVertices, const uint16_t* indices, uint32_t numIndices) = 0;
 
@@ -772,12 +718,10 @@ public:
     virtual int32_t LoadSprite(int32_t dictionary, const char* texture) = 0;
     virtual void ReleaseSprite(int32_t sprite) = 0;
 
-    // LoadTexture's from a file, samp.saa's have it first
-    virtual void* LoadTextureFile(const char* path, int32_t* width, int32_t* height) = 0;
+    virtual void* LoadTextureFile(const char* path, int32_t* width, int32_t* height) = 0;            // LoadTexture's from a file, samp.saa's have it first
     // between Begin and End, as DrawTriangles
     virtual void DrawPrimitive(eReSAMPPrimitive type, void* texture, const ReSAMPVertex* vertices, uint32_t numVertices) = 0;
-    // a d3d9 render state by its number until End, false for one the game hasn't
-    virtual bool SetState(int32_t state, uint32_t value) = 0;
+    virtual bool SetState(int32_t state, uint32_t value) = 0;            // a d3d9 render state by its number until End, false for one the game hasn't
 
 protected:
     ~IRender() {}
@@ -795,7 +739,7 @@ struct ReSAMPNetMessage
 {
     eReSAMPNet type;
     int32_t id;
-    uint32_t bitStream; // its handle, while the event lasts. Another one's may go instead
+    uint32_t bitStream;            // its handle, while the event lasts. Another one's may go instead
     // the sent ones', eReSAMPPriority and eReSAMPReliability
     int32_t priority;
     int32_t reliability;
@@ -865,13 +809,10 @@ public:
     virtual bool ResetBitStream(uint32_t bitStream) = 0;
     virtual void* GetBitStreamData(uint32_t bitStream) = 0;
 
-    // any plugin's
-    virtual bool HasChatCommand(const char* name) = 0;
+    virtual bool HasChatCommand(const char* name) = 0;            // any plugin's
 
-    // a new one, 0 before OnScriptsStart. Those left are released after OnScriptsStop
-    virtual uint32_t CreateBitStream() = 0;
-    // false for an event's
-    virtual bool ReleaseBitStream(uint32_t bitStream) = 0;
+    virtual uint32_t CreateBitStream() = 0;                           // a new one, 0 before OnScriptsStart. Those left are released after OnScriptsStop
+    virtual bool ReleaseBitStream(uint32_t bitStream) = 0;            // false for an event's
     // ResetBitStream only goes back to the start, this one drops what's in it
     virtual bool ClearBitStream(uint32_t bitStream) = 0;
     virtual bool ReadBit(uint32_t bitStream, bool* value) = 0;
@@ -880,13 +821,11 @@ public:
     virtual int32_t GetBitStreamSize(uint32_t bitStream) = 0;
     virtual int32_t GetReadOffset(uint32_t bitStream) = 0;
     virtual void SetReadOffset(uint32_t bitStream, int32_t offset) = 0;
-    // up to its size: what's after goes
-    virtual void SetWriteOffset(uint32_t bitStream, int32_t offset) = 0;
+    virtual void SetWriteOffset(uint32_t bitStream, int32_t offset) = 0;            // up to its size: what's after goes
     // raknet's compressed strings, size with the terminator
     virtual bool ReadCompressed(uint32_t bitStream, char* buffer, int32_t size) = 0;
     virtual bool WriteCompressed(uint32_t bitStream, const char* text, int32_t size) = 0;
-    // what other has left to read goes after bitStream's
-    virtual bool AppendBitStream(uint32_t bitStream, uint32_t other) = 0;
+    virtual bool AppendBitStream(uint32_t bitStream, uint32_t other) = 0;            // what other has left to read goes after bitStream's
 
     virtual bool SendRpc(int32_t id, uint32_t bitStream, eReSAMPPriority priority, eReSAMPReliability reliability, int32_t channel, bool shiftTimestamp) = 0;
     // its first byte is the packet's id
@@ -906,14 +845,12 @@ public:
     virtual const char* GetServerName() = 0;
 
     virtual int32_t GetLocalPlayer() = 0;
-    // the local player's both
     virtual bool IsPlayerConnected(int32_t player) = 0;
     virtual bool IsPlayerStreamed(int32_t player) = 0;
     virtual bool IsPlayerPaused(int32_t player) = 0;
     virtual bool IsPlayerNpc(int32_t player) = 0;
     virtual const char* GetPlayerName(int32_t player) = 0;
-    // 0xAARRGGBB
-    virtual uint32_t GetPlayerColor(int32_t player) = 0;
+    virtual uint32_t GetPlayerColor(int32_t player) = 0;            // 0xAARRGGBB, the alpha is the server's: 0 for a player it hides on the map
     // these two ask the server for new ones, as the scoreboard does
     virtual int32_t GetPlayerScore(int32_t player) = 0;
     virtual int32_t GetPlayerPing(int32_t player) = 0;
@@ -921,10 +858,8 @@ public:
     virtual float GetPlayerHealth(int32_t player) = 0;
     virtual float GetPlayerArmour(int32_t player) = 0;
     virtual int32_t GetPlayerSpecialAction(int32_t player) = 0;
-    // sa-mp's animation id
-    virtual int32_t GetPlayerAnimation(int32_t player) = 0;
-    // where the map's marker has a player, false if it isn't shown
-    virtual bool GetPlayerMarker(int32_t player, float* position) = 0;
+    virtual int32_t GetPlayerAnimation(int32_t player) = 0;                       // sa-mp's animation id
+    virtual bool GetPlayerMarker(int32_t player, float* position) = 0;            // where the map's marker has a player, false if it isn't shown
     // a remote player's last sync as it came, null for the types that aren't kept
     virtual const void* GetPlayerSync(int32_t player, eReSAMPSync type, uint32_t* size) = 0;
 
@@ -951,10 +886,8 @@ public:
     // given to a player or taken from one
     virtual void SendDamage(int32_t player, float amount, int32_t weapon, int32_t bodyPart, bool taken) = 0;
     virtual void SendInterior(int32_t interior) = 0;
-    // a sync now, id is the trailer's or the unoccupied vehicle's
-    virtual void SendSync(eReSAMPSync type, int32_t id, int32_t seat) = 0;
-    // in milliseconds
-    virtual void SetSendRate(eReSAMPSendRate type, int32_t time) = 0;
+    virtual void SendSync(eReSAMPSync type, int32_t id, int32_t seat) = 0;            // a sync now, id is the trailer's or the unoccupied vehicle's
+    virtual void SetSendRate(eReSAMPSendRate type, int32_t time) = 0;                 // in milliseconds
 
 protected:
     ~ISamp() {}
@@ -982,15 +915,15 @@ struct ReSAMPLabel
 
 struct ReSAMPTextDraw
 {
-    const char* text; // the game's tags in it are the server's
+    const char* text;            // the game's tags in it are the server's
     float x, y;
-    uint32_t style; // 0 to 3 a font, 4 a sprite, 5 a model
+    uint32_t style;            // 0 to 3 a font, 4 a sprite, 5 a model
     float letterWidth, letterHeight;
     uint32_t argb;
-    float lineWidth, lineHeight; // the box's
+    float lineWidth, lineHeight;            // the box's
     uint32_t boxArgb;
     uint32_t backgroundArgb;
-    uint8_t align; // 1 left, 2 centre, 3 right
+    uint8_t align;            // 1 left, 2 centre, 3 right
     uint8_t box;
     uint8_t proportional;
     uint8_t shadow;
@@ -1003,7 +936,6 @@ struct ReSAMPTextDraw
     int16_t vehicleColor1, vehicleColor2;
 };
 
-// what sa-mp draws over the game. Texts are ISamp's
 class ISampScreen
 {
 public:
@@ -1012,10 +944,8 @@ public:
     // null while there's no chat
     virtual const char* GetChatInput() = 0;
     virtual void SetChatInput(const char* text) = 0;
-    // a line as if typed: a /command or chat
     virtual void ProcessChatInput(const char* text) = 0;
-    // 0xRRGGBB
-    virtual void AddChatMessage(const char* text, uint32_t rgb) = 0;
+    virtual void AddChatMessage(const char* text, uint32_t rgb) = 0;            // 0xRRGGBB
     // 0 the oldest to 99
     virtual bool GetChatLine(int32_t line, ReSAMPChatLine* data) = 0;
     virtual bool SetChatLine(int32_t line, const ReSAMPChatLine* data) = 0;
@@ -1077,8 +1007,7 @@ enum eReSAMPControl : int32_t
     RESAMP_CONTROL_LISTBOX,
 };
 
-// event is dxut's number, control the id
-typedef void(RESAMP_CALL* ReSAMPWindowProc)(void* user, int32_t event, int32_t control);
+typedef void(RESAMP_CALL* ReSAMPWindowProc)(void* user, int32_t event, int32_t control);            // event is dxut's number, control the id
 
 // windows and fonts as sa-mp's own have them. The game draws the windows and gives them the mouse and the keys. Texts
 // are utf-8
@@ -1088,8 +1017,7 @@ public:
     // an installed font or one of the game's folder, null if it failed. Weight 400 is normal, 700 bold
     virtual void* LoadFont(const char* face, int32_t height, int32_t weight) = 0;
     virtual void ReleaseFont(void* font) = 0;
-    // without its {RRGGBB} tags
-    virtual void MeasureString(void* font, const char* text, int32_t* width, int32_t* height) = 0;
+    virtual void MeasureString(void* font, const char* text, int32_t* width, int32_t* height) = 0;            // without its {RRGGBB} tags
     // from OnGuiDraw or OnPresent. With tags they colour it, without they're left out
     virtual void DrawString(void* font, const char* text, int32_t x, int32_t y, uint32_t argb, bool tags) = 0;
 
@@ -1116,15 +1044,13 @@ public:
     // a check box's 0 or 1, a slider's place, a list's selected item
     virtual int32_t GetControlValue(void* window, int32_t id) = 0;
     virtual void SetControlValue(void* window, int32_t id, int32_t value) = 0;
-    // a slider's, from 0
-    virtual void SetControlMax(void* window, int32_t id, int32_t value) = 0;
+    virtual void SetControlMax(void* window, int32_t id, int32_t value) = 0;            // a slider's, from 0
     // a check box's
     virtual void SetControlColor(void* window, int32_t id, uint32_t argb) = 0;
     virtual int32_t GetNumItems(void* window, int32_t id) = 0;
     virtual void InsertItem(void* window, int32_t id, int32_t index, const char* text, uintptr_t data) = 0;
     virtual void RemoveItem(void* window, int32_t id, int32_t index) = 0;
-    // null past the last one
-    virtual const char* GetItem(void* window, int32_t id, int32_t index, uintptr_t* data) = 0;
+    virtual const char* GetItem(void* window, int32_t id, int32_t index, uintptr_t* data) = 0;            // null past the last one
 
 protected:
     ~IGui() {}
@@ -1133,15 +1059,12 @@ protected:
 class IReSAMP
 {
 public:
-    // the game's RESAMP_API_VERSION
-    virtual uint32_t GetApiVersion() = 0;
-    // the game's folder, without a trailing separator
-    virtual const char* GetGameDirectory() = 0;
+    virtual uint32_t GetApiVersion() = 0;                  // the game's RESAMP_API_VERSION
+    virtual const char* GetGameDirectory() = 0;            // the game's folder, without a trailing separator
     // the menu's open or the game's stopped
     virtual bool IsPaused() = 0;
     virtual bool IsMenuOpen() = 0;
-    // the frame's length, 1 at 50 fps
-    virtual float GetTimeStep() = 0;
+    virtual float GetTimeStep() = 0;            // the frame's length, 1 at 50 fps
 
     virtual IConsole* GetConsole() = 0;
     virtual IScripts* GetScripts() = 0;
@@ -1168,13 +1091,11 @@ class IPlugin
 {
 public:
     virtual const char* GetName() = 0;
-    // once, before the game's loaded. False refuses to work, nothing else is called then
-    virtual bool OnLoad(IReSAMP* resamp) = 0;
+    virtual bool OnLoad(IReSAMP* resamp) = 0;            // once, before the game's loaded. False refuses to work, nothing else is called then
     // a game is about to load, the first one too
     virtual void OnNewGame() {}
     // each frame, the pads are read and the world isn't processed yet. In the menu too
     virtual void OnFrame() {}
-    // the frame's drawn, before it's shown
     virtual void OnPresent() {}
     // a window message in windows' numbers, on linux too. True keeps it from the game
     virtual bool OnMessage(uint32_t message, uintptr_t wparam, intptr_t lparam)
@@ -1190,13 +1111,11 @@ public:
         (void)message;
         return true;
     }
-    // the game quits
     virtual void OnShutdown() {}
     // a new game's scripts and their memory are ready: the time to create some
     virtual void OnScriptsStart() {}
     // the scripts ended and their memory goes: before a new game, and when the game quits, after OnShutdown
     virtual void OnScriptsStop() {}
-    // the frame's scripts ran
     virtual void OnScriptsProcessed() {}
     // a script ended, its struct is still there
     virtual void OnScriptEnded(ReSAMPScript* script)

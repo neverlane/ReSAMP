@@ -8,10 +8,10 @@ class CQuaternion;
 class CMatrix
 {
 public:
-    float xx, yx, zx, pad1; // right
-    float xy, yy, zy, pad2; // forward
-    float xz, yz, zz, pad3; // up
-    float tx, ty, tz, pad4; // translation
+    float xx, yx, zx, pad1;            // right
+    float xy, yy, zy, pad2;            // forward
+    float xz, yz, zz, pad3;            // up
+    float tx, ty, tz, pad4;            // translation
     rw::Matrix* m_pRwMat;
     uint32 m_owner;
 
@@ -21,8 +21,7 @@ public:
         m_owner = false;
     }
     CMatrix(const CMatrix&);
-    // the default lets ProcessCommands1900To1999 pass an RwMatrix * to SetMatrix
-    CMatrix(rw::Matrix*, bool = false);
+    CMatrix(rw::Matrix*, bool = false);            // the default lets ProcessCommands1900To1999 pass an RwMatrix * to SetMatrix
     explicit CMatrix(float s)
     {
         m_pRwMat = NULL;
@@ -74,12 +73,12 @@ public:
     void ResetOrientation();
     void SetScale(float s);
     void SetScale(float sx, float sy, float sz);
-    void SetTranslate(float tx, float ty, float tz);
+    void SetTranslate(float x, float y, float z);
     void SetTranslate(const CVector& v)
     {
         SetTranslate(v.x, v.y, v.z);
     }
-    void SetTranslateOnly(float tx, float ty, float tz);
+    void SetTranslateOnly(float x, float y, float z);
     void SetTranslateOnly(const CVector& v)
     {
         SetTranslateOnly(v.x, v.y, v.z);
@@ -113,7 +112,7 @@ public:
         }
     }
 
-    void Translate(float tx, float ty, float tz);
+    void Translate(float x, float y, float z);
     void Translate(const CVector& v)
     {
         Translate(v.x, v.y, v.z);
@@ -148,6 +147,8 @@ CMatrix& Invert(const CMatrix& m, CMatrix& output);
 CMatrix operator*(const CMatrix& m1, const CMatrix& m2);
 CMatrix operator+(const CMatrix& m1, const CMatrix& m2);
 CVector operator*(const CMatrix& m, const CVector& v);
+void TransformPoints(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource);
+void TransformVectors(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource);
 
 inline CMatrix& CMatrix::operator*=(const CMatrix& m)
 {
@@ -155,11 +156,11 @@ inline CMatrix& CMatrix::operator*=(const CMatrix& m)
     return *this;
 }
 
-inline void CMatrix::Translate(float tx, float ty, float tz)
+inline void CMatrix::Translate(float x, float y, float z)
 {
-    this->tx += tx;
-    this->ty += ty;
-    this->tz += tz;
+    tx += x;
+    ty += y;
+    tz += z;
 }
 
 class CCompressedMatrixNotAligned

@@ -25,16 +25,6 @@
 #include "../ModelInfo/VehicleModelInfo.h"
 #include "../Network/NetGame.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/RealTimeShadow.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Bmx.h"
@@ -49,6 +39,16 @@
 #include "../World/Objects/ObjectData.h"
 #include "../World/PathFind.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/FxUtils.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/PostEffects.h"
+#include "../World/Scene/RealTimeShadow.h"
+#include "../World/Scene/RtShadows.h"
+#include "../World/Scene/Shadows.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Water/WaterLevel.h"
 #include "../World/Weather/TimeCycle.h"
@@ -66,6 +66,7 @@
 #include "PedSpecialActions.h"
 #include "Player.h"
 #include "PlayerPed.h"
+#include "PlayerSlots.h"
 #include "Stats.h"
 #include "Tasks/TaskAnims.h"
 #include "Tasks/TaskAttack.h"
@@ -78,8 +79,6 @@
 #include "Tasks/TaskTypes.h"
 
 #include <tracy/Tracy.hpp>
-
-uint16 CPed::m_sGunFlashBlendStart = 10000;
 
 // tweak values, in the order the bones are scaled: the neck, the body (clavicles and spine), the upper arms
 static const float fBikeNeckWobble = 0.2f;
@@ -98,7 +97,6 @@ CVector aStdBonePosisions[303] = {
     CVector(0.1f, 0.0f, 0.5f),   CVector(-0.1f, 0.0f, 0.5f),
 };
 
-// tweak values
 static const float PED_SLOPE_PITCH_RATE = 0.75f;
 // unread: both returning rates read PED_SLOPE_RETURN_RATE
 extern const float PED_SLOPE_PITCH_RATE_SLOW;
@@ -266,7 +264,6 @@ CPed::CPed(uint32 pedType) : m_nPedType(pedType), m_nMaxHealth(100.0f), m_nHealt
     m_nPedFlags.bJustGotOffTrain = false;
     m_nPedFlags.bDeathPickupsPersist = false;
     m_nPedFlags.bTestForShotInVehicle = false;
-    m_nPedFlags.bUnknown117 = false;
 
     m_PedWeaponAudioEntity.Initialise(this);
     m_PedAudioEntity.Initialise(this);
@@ -315,7 +312,7 @@ CPed::CPed(uint32 pedType) : m_nPedType(pedType), m_nMaxHealth(100.0f), m_nHealt
 
     m_pLastEntryExit = NULL;
 
-    LastTalkSfx = -1;
+    LastTalkSfx = (uint32)-1;
 
     m_pPedIntelligence = new CPedIntelligence(this);
     m_pPlayerData = NULL;
@@ -435,7 +432,7 @@ bool CPed::CanSeeEntity(CEntity* pEntity, float viewAngle)
 {
     float fViewAngle, fHeadingAngle, AngleDiff;
 
-    fViewAngle = DEGTORAD(CGeneral::GetAngleBetweenPoints(pEntity->GetPosition().x, pEntity->GetPosition().y, GetPosition().x, GetPosition().y));
+    fViewAngle = DEGTORAD(CMaths::GetAngleBetweenPoints(pEntity->GetPosition().x, pEntity->GetPosition().y, GetPosition().x, GetPosition().y));
     if (fViewAngle > TWOPI)
     {
         fViewAngle -= TWOPI;
@@ -859,8 +856,8 @@ void CPed::CalculateNewVelocity()
         fBestHeading = m_fDesiredHeading;
 
         fMaxHeadingChange = DEGTORAD(m_fHeadingChangeRate) * CTimer::GetTimeStep();
-        m_fCurrentHeading = CGeneral::LimitRadianAngle(m_fCurrentHeading);
-        fBestHeading = CGeneral::LimitRadianAngle(fBestHeading);
+        m_fCurrentHeading = CMaths::LimitRadianAngle(m_fCurrentHeading);
+        fBestHeading = CMaths::LimitRadianAngle(fBestHeading);
 
         if (m_fCurrentHeading + PI < fBestHeading)
             fBestHeading -= TWOPI;
@@ -937,7 +934,8 @@ void CPed::CalculateNewVelocity()
 
             {
                 float fAngle = CMaths::ASin(MIN(1.0f, MAX(-1.0f, fGroundNormalFwd)));
-                m_ik.SetSlopeAngle(fAngle * (1.0f - PED_SLOPE_PITCH_RATE) + PED_SLOPE_PITCH_RATE * m_ik.GetSlopeAngle());
+                const float fPitchRate = CMaths::Pow(PED_SLOPE_PITCH_RATE, CTimer::GetTimeStepRatio30());
+                m_ik.SetSlopeAngle(fAngle * (1.0f - fPitchRate) + fPitchRate * m_ik.GetSlopeAngle());
             }
         }
         else
@@ -1128,8 +1126,6 @@ void CPed::ProcessBuoyancy()
             }
         }
 
-        const float COLOR_SCALE = 0.5f;
-
         if (!m_nPhysicalFlags.bForceFullWaterCheck && m_vecMoveSpeed.z < -0.01f)
         {
             float waterLevel;
@@ -1251,7 +1247,7 @@ void CPed::ProcessControl()
     if (m_nPedFlags.bPartOfAttackWave && (CGame::currArea != AREA_MAIN_MAP || FindPlayerCoors().z > WORLD_INTERIOR_MIN_Z))
         return;
 
-    if (((CTimer::m_FrameCounter + RandomSeed) % 32) == 0)
+    if (((GetTickFrame() + RandomSeed) % 32) == 0)
         PruneReferences();
 
     int32 alpha = CVisibilityPlugins::GetClumpAlpha((rw::Clump*)GetRwObject());
@@ -1355,13 +1351,11 @@ void CPed::ProcessControl()
     {
         if (m_nPhysicalFlags.bIsInWater && GetPlayerData()->m_waterCoverPerc > 50)
         {
-            if (GetPlayerData()->m_wetness < 100)
-                GetPlayerData()->m_wetness++;
+            GetPlayerData()->m_wetness = MIN(100, GetPlayerData()->m_wetness + (int32)CTimer::GetTicks30());
         }
         else
         {
-            if (GetPlayerData()->m_wetness > 0)
-                GetPlayerData()->m_wetness--;
+            GetPlayerData()->m_wetness = MAX(0, GetPlayerData()->m_wetness - (int32)CTimer::GetTicks30());
         }
     }
 
@@ -1406,7 +1400,7 @@ void CPed::ProcessControl()
         CalculateNewVelocity();
 
     // sa-mp: a remote player's heading and speed come from its sync
-    if (!pNetGame || !IsPlayer() || this == FindPlayerPed())
+    if (!IsRemotePlayer())
         UpdatePosition();
 
     SetMoveAnim();
@@ -1418,8 +1412,7 @@ void CPed::ProcessControl()
 
     if ((m_nPedFlags.bPedIsBleeding || BleedingFrames) && !m_nPedFlags.bInVehicle)
     {
-        if (BleedingFrames)
-            BleedingFrames--;
+        BleedingFrames -= MIN((uint32)BleedingFrames, CTimer::GetTicks30());
 
         if (CTimer::IsTick30Period(4) && (GetPosition() - TheCamera.GetPosition()).MagnitudeSqr() < 2500.0f)
         {
@@ -1460,11 +1453,12 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
     float fOriginalHeading = -1001.0f;
     if (m_nPedFlags.bTestForBlockedPositions && GetUsesCollision())
     {
-        if (IsPlayer() && TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_AIMWEAPON && GetPedIntelligence()->GetTaskUseGun() &&
-            GetPedIntelligence()->GetTaskUseGun()->GetWeaponInfo() && GetPedIntelligence()->GetTaskUseGun()->GetWeaponInfo()->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM))
+        const SPlayerAim aim = GetAim();
+        if (IsPlayer() && aim.nMode == CCam::MODE_AIMWEAPON && GetPedIntelligence()->GetTaskUseGun() && GetPedIntelligence()->GetTaskUseGun()->GetWeaponInfo() &&
+            GetPedIntelligence()->GetTaskUseGun()->GetWeaponInfo()->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM))
         {
             fOriginalHeading = GetHeading();
-            SetHeading(CMaths::ATan2(-TheCamera.Cams[TheCamera.ActiveCam].Front.x, TheCamera.Cams[TheCamera.ActiveCam].Front.y));
+            SetHeading(CMaths::ATan2(-aim.vecFront.x, aim.vecFront.y));
         }
         pPedCol = &CTempColModels::ms_colModelPed2;
         pColData = pPedCol->GetCollisionData();
@@ -1476,50 +1470,43 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
     if (pEntity->GetIsTypeVehicle() && ((CVehicle*)pEntity)->GetBaseVehicleType() == VEHICLE_TYPE_BOAT)
         bProcessingBoat = true;
 
+    // without the lines the bounds are the model's, with them they grow to hold them
+    CColModelView pedView(*pPedCol);
+    CColLine aLegLines[2] = {pColData->m_pLineArray[0], pColData->m_pLineArray[1]};
+
     if (!m_nPhysicalFlags.bSkipLineCol && !m_nPhysicalFlags.bHalfSpeedCollision && !m_nPhysicalFlags.bForceHitReturnFalse && !m_pAttachToEntity && !pEntity->GetIsTypePed())
     {
         if (!GetCollisionProcessed())
             SetCollisionProcessed(true);
 
-        pColData->m_pLineArray[0].m_vecStart.z = 0.0f;
-        pColData->m_pLineArray[0].m_vecEnd.z = -1.0f;
+        aLegLines[0].m_vecStart.z = 0.0f;
+        aLegLines[0].m_vecEnd.z = -1.0f;
         bDoLegLine = true;
 
         if (GetWasStanding())
-            pColData->m_pLineArray[0].m_vecEnd.z += fGroundColLineOffset;
+            aLegLines[0].m_vecEnd.z += fGroundColLineOffset;
 
         fTopOfCol = pColData->m_pSphereArray[2].m_vecCentre.z + pColData->m_pSphereArray[2].m_fRadius;
         if (m_nPedFlags.bCheckColAboveHead)
         {
             float fDistGroundToCol = 1.0f + (pColData->m_pSphereArray[0].m_vecCentre.z - pColData->m_pSphereArray[0].m_fRadius);
 
-            pColData->m_pLineArray[1].m_vecStart.z = fTopOfCol;
-            pColData->m_pLineArray[1].m_vecStart.z -= fDistGroundToCol;
-            pColData->m_pLineArray[1].m_vecEnd.z = fTopOfCol;
-            pColData->m_pLineArray[1].m_vecEnd.z += fDistGroundToCol;
-        }
+            aLegLines[1].m_vecStart.z = fTopOfCol;
+            aLegLines[1].m_vecStart.z -= fDistGroundToCol;
+            aLegLines[1].m_vecEnd.z = fTopOfCol;
+            aLegLines[1].m_vecEnd.z += fDistGroundToCol;
 
-        if (m_nPedFlags.bCheckColAboveHead)
-        {
-            pColData->m_nNoOfLines = 2;
-            pPedCol->SetBoundRadius(pColData->m_pLineArray[1].m_vecEnd.z);
-            pPedCol->SetBoundBoxMaxZ(pColData->m_pLineArray[1].m_vecEnd.z);
-            pPedCol->SetBoundBoxMinZ(pColData->m_pLineArray[0].m_vecEnd.z);
+            pedView.m_nNoOfLines = 2;
+            pedView.SetBoundRadius(aLegLines[1].m_vecEnd.z);
+            pedView.SetBoundBoxMaxZ(aLegLines[1].m_vecEnd.z);
         }
         else
         {
-            pColData->m_nNoOfLines = 1;
-            pPedCol->SetBoundRadius(CMaths::Abs(pColData->m_pLineArray[0].m_vecEnd.z));
-            pPedCol->SetBoundBoxMaxZ(0.95f);
-            pPedCol->SetBoundBoxMinZ(pColData->m_pLineArray[0].m_vecEnd.z);
+            pedView.m_nNoOfLines = 1;
+            pedView.SetBoundRadius(CMaths::Abs(aLegLines[0].m_vecEnd.z));
         }
-    }
-    else
-    {
-        pColData->m_nNoOfLines = 0;
-        pPedCol->SetBoundRadius(1.0f);
-        pPedCol->SetBoundBoxMaxZ(0.95f);
-        pPedCol->SetBoundBoxMinZ(-1.0f);
+        pedView.SetBoundBoxMinZ(aLegLines[0].m_vecEnd.z);
+        pedView.m_pLineArray = aLegLines;
     }
 
     bool bGetAllCollisions = false;
@@ -1527,16 +1514,11 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
         bGetAllCollisions = true;
 
     int32 nNoOfCollisions =
-        CCollision::ProcessColModels(GetMatrix(), *pPedCol, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, aLegColPoints, aLegLineRatios, bGetAllCollisions);
+        CCollision::ProcessColModels(GetMatrix(), pedView, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, aLegColPoints, aLegLineRatios, bGetAllCollisions);
     float fOldZPos = GetMatrix().GetTranslate().z;
 
     if (bDoLegLine)
     {
-        pColData->m_nNoOfLines = 0;
-        pPedCol->SetBoundRadius(1.0f);
-        pPedCol->SetBoundBoxMinZ(-1.0f);
-        pPedCol->SetBoundBoxMaxZ(0.95f);
-
         if (aLegLineRatios[0] < 1.0f)
         {
             if (!GetIsStanding() || GetMatrix().GetTranslate().z < aLegColPoints[0].GetPosition().z + 1.0f ||
@@ -1639,6 +1621,9 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
             }
 
             CAnimBlendAssociation* pAnim = RpAnimBlendClumpGetAssociation((rw::Clump*)m_pRwObject, ANIM_STD_FALL);
+            // the task lands the ped 0.3 m above the ground, at 30 fps a falling one is past that within a frame
+            if (!pAnim)
+                pAnim = RpAnimBlendClumpGetAssociation((rw::Clump*)m_pRwObject, ANIM_STD_FALL_COLLAPSE);
 
             CVector vecLandSpeed = m_vecMoveSpeed;
             if (pEntity->GetIsPhysical())
@@ -1673,7 +1658,7 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
                     GetPedIntelligence()->AddEvent(event, false);
                 }
             }
-            else if (!GetWasStanding() && pAnim && vecLandSpeed.z < -0.016f * CTimer::GetTimeStep() && m_pMyVehicle != pEntity)
+            else if (!GetWasStanding() && pAnim && vecLandSpeed.z < -0.016f * TIMER_STEP_AT_30FPS && m_pMyVehicle != pEntity)
             {
                 CEventDamage event(pEntity, CTimer::GetTimeInMilliseconds(), WEAPONTYPE_FALL, PED_SPHERE_CHEST, 2, false, false);
                 if (event.AffectsPed(this))
@@ -1687,7 +1672,7 @@ int32 CPed::ProcessEntityCollision(CEntity* pEntity, CColPoint* aColPoints)
             m_vecMoveSpeed.z = 0.0f;
             SetIsStanding(true);
 
-            if (GetMatrix().GetTranslate().z > fOldZPos + 0.1f && pColData->m_nNoOfLines == 0 && IsPlayer())
+            if (GetMatrix().GetTranslate().z > fOldZPos + 0.1f && IsPlayer())
                 nNoOfCollisions = CCollision::ProcessColModels(GetMatrix(), *pPedCol, pEntity->GetMatrix(), pEntity->GetColModel(), aColPoints, NULL, NULL, false);
         }
         else
@@ -2736,8 +2721,9 @@ int8 CPed::GetWeaponSkill(eWeaponType weaponType)
         {
             int32 nWeaponStatIndex = CWeaponInfo::GetSkillStatIndex(weaponType);
             float fStat;
-            if (!GetPedWeaponSkillStat(this, nWeaponStatIndex, &fStat)) // sa-mp
-                fStat = CStats::GetStatValue(nWeaponStatIndex);
+            // sa-mp: a remote player's are full till the server sends them
+            if (!GetPedWeaponSkillStat(this, nWeaponStatIndex, &fStat))
+                fStat = IsRemotePlayer() ? 999.0f : CStats::GetStatValue(nWeaponStatIndex);
 
             if (fStat >= CWeaponInfo::GetRequiredSkillStat(weaponType, WEAPONSKILL_PRO))
                 return WEAPONSKILL_PRO;
@@ -2837,6 +2823,9 @@ void CPed::PreRender()
 void CPed::PreRenderAfterTest()
 {
     ZoneScopedN("CPed::PreRenderAfterTest");
+    // it came on the screen since its pose was made, with a part of the bones
+    if (!m_nFlags.bOffscreen && m_pRwObject && IsClumpSkinned((rw::Clump*)m_pRwObject))
+        RpAnimBlendClumpUpdateAnimations((rw::Clump*)m_pRwObject);
     if (GetPedIntelligence()->GetTaskSwim())
     {
         GetPedIntelligence()->GetTaskSwim()->ApplyRollAndPitch(this);
@@ -2895,7 +2884,7 @@ void CPed::PreRenderAfterTest()
                 enteringCar = true;
         }
 
-        bool shouldUseRealTimeShadow = g_fx.GetFxQuality() == FX_QUALITY_VERY_HIGH || (g_fx.GetFxQuality() == FX_QUALITY_HIGH && GetPedType() == PEDTYPE_PLAYER1);
+        bool shouldUseRealTimeShadow = g_fx.GetFxQuality() == FX_QUALITY_VERY_HIGH || (g_fx.GetFxQuality() == FX_QUALITY_HIGH && this == FindPlayerPed());
         bool realTimeShadowFailed = false;
 
         if (shouldUseRealTimeShadow)
@@ -3047,15 +3036,13 @@ void CPed::PreRenderAfterTest()
         {
             CVector vZero(0.0f, 0.0f, 0.0f);
             pMatrix->scale(&vZero, rw::COMBINEPRECONCAT);
-            nBone = pHierarchy->getIndex(BONETAG_JAW);
-            pMatrix = &pHierarchy->matrices[nBone];
-            pMatrix->scale(&vZero, rw::COMBINEPRECONCAT);
-            nBone = pHierarchy->getIndex(BONETAG_L_BROW);
-            pMatrix = &pHierarchy->matrices[nBone];
-            pMatrix->scale(&vZero, rw::COMBINEPRECONCAT);
-            nBone = pHierarchy->getIndex(BONETAG_R_BROW);
-            pMatrix = &pHierarchy->matrices[nBone];
-            pMatrix->scale(&vZero, rw::COMBINEPRECONCAT);
+            // fix: a skin can miss these three
+            for (int32 nFaceBone : {BONETAG_JAW, BONETAG_L_BROW, BONETAG_R_BROW})
+            {
+                nBone = pHierarchy->getIndex(nFaceBone);
+                if (nBone >= 0)
+                    pHierarchy->matrices[nBone].scale(&vZero, rw::COMBINEPRECONCAT);
+            }
         }
     }
 
@@ -3138,9 +3125,8 @@ void CPed::PreRenderAfterTest()
     // bleed from the neck four ticks in eight once the head is off
     if (m_nPedFlags.bRemoveHead && m_nLimbRemoveIndex == 2 && GetPedState() != PED_DEAD && !m_nPedFlags.bIsDyingStuck && CTimer::GetTicks30() && (CTimer::m_FrameCounter30 & 7) > 3)
     {
-        rw::HAnimHierarchy* pHierarchy = GetAnimHierarchyFromSkinClump((rw::Clump*)m_pRwObject);
-        int32 nBone = pHierarchy->getIndex(BONETAG_HEAD);
-        rw::Matrix* pMatrix = &pHierarchy->matrices[nBone];
+        nBone = pHierarchy->getIndex(BONETAG_HEAD);
+        pMatrix = &pHierarchy->matrices[nBone];
 
         CVector pos(pMatrix->pos);
         CVector vel = 0.6f * GetMatrix().GetUp();
@@ -3148,11 +3134,10 @@ void CPed::PreRenderAfterTest()
         g_fx.AddBlood(pos, vel, 16, m_lightingFromCollision);
     }
 
-    if (CWeather::Rain > 0.3f && TheCamera.SoundDistUp > 15.0f && !m_nPedFlags.bInVehicle && CGame::currArea == AREA_MAIN_MAP && GetPosition().z < 900.0f &&
+    if (CTimer::GetTicks30() && CWeather::Rain > 0.3f && TheCamera.SoundDistUp > 15.0f && !m_nPedFlags.bInVehicle && CGame::currArea == AREA_MAIN_MAP && GetPosition().z < 900.0f &&
         !CCullZones::CamNoRain())
     {
         const float CAM_DISTANCE_NOT_VISIBLE = 25.0f;
-        const float CAM_DISTANCE_NOT_VISIBLE_SNIPER = 50.0f;
 
         float fCamDistance = (TheCamera.GetPosition() - GetPosition()).Magnitude();
 
@@ -3213,7 +3198,7 @@ void CPed::PreRenderAfterTest()
         }
     }
 
-    if (GetPlayerData() && GetPlayerData()->m_wetness > 0 && GetPlayerData()->m_waterCoverPerc < 30)
+    if (CTimer::GetTicks30() && GetPlayerData() && GetPlayerData()->m_wetness > 0 && GetPlayerData()->m_waterCoverPerc < 30)
     {
         FxPrtMult_c fxMultsDrip(1.0f, 1.0f, 1.0f, 0.2f, 0.15f, 0.0f, 0.1f);
 
@@ -3406,7 +3391,6 @@ void CPed::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingShift
             bSkipCol = true;
             m_nPhysicalFlags.bSkipLineCol = true;
         }
-        // 342: a model index
         else if (pObject->GetModelIndex() == MODEL_GRENADE && pObject->GetMatrix().GetTranslate().z < GetMatrix().GetTranslate().z)
         {
             bSkipCol = true;
@@ -3422,7 +3406,6 @@ void CPed::SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingShift
             bForceBuildingCol = true;
         }
     }
-    // 441, 564, 594: model indices
     else if (pPhysical->GetModelIndex() == MODEL_RCBANDIT || pPhysical->GetModelIndex() == MODEL_RCTIGER || pPhysical->GetModelIndex() == MODEL_RCCAM)
     {
         bSkipCol = true;
@@ -3507,10 +3490,37 @@ bool CPed::IsPlayer() const
     return false;
 }
 
+// ours, made in CWorld::Players' slots below the remote players'. known from the ped's constructor on
+bool CPed::IsLocalPlayer() const
+{
+    return IsPlayer() && m_pPlayerData < &CWorld::Players[FIRST_REMOTE_PLAYER_SLOT].PlayerPedData;
+}
+
 // sa-mp: a player ped placed by another client's sync
 bool CPed::IsRemotePlayer() const
 {
-    return IsPlayer() && this != FindPlayerPed();
+    return IsPlayer() && !IsLocalPlayer();
+}
+
+SPlayerAim CPed::GetAim() const
+{
+    return IsRemotePlayer() ? ((CRemotePlayerPed*)this)->m_aim : SPlayerAim::FromCamera();
+}
+
+void CPed::SetWeaponCamMode(int16 nMode)
+{
+    if (IsRemotePlayer())
+        ((CRemotePlayerPed*)this)->m_aim.nWeaponMode = nMode;
+    else
+        TheCamera.SetNewPlayerWeaponMode(nMode, 0, 0);
+}
+
+void CPed::ClearWeaponCamMode()
+{
+    if (IsRemotePlayer())
+        ((CRemotePlayerPed*)this)->m_aim.nWeaponMode = CCam::MODE_NONE;
+    else
+        TheCamera.ClearPlayerWeaponMode();
 }
 
 bool IsPedPointerValid(CPed* pPed)
@@ -3589,7 +3599,6 @@ void CPed::SetPedPositionInCar()
         ((CBike*)m_pMyVehicle)->CalculateLeanMatrix();
         Matrix = ((CBike*)m_pMyVehicle)->m_LeanMatrix;
     }
-    // 532: a model index; car node 1
     else if (m_pMyVehicle->GetModelIndex() == MODEL_COMBINE)
     {
         float fChassisZPos = 0.0f;
@@ -3734,17 +3743,16 @@ CEntity* CPed::AttachPedToEntity(CEntity* pEnt, CVector vecPos, uint16 nHeading,
 
         if (nWeaponType == WEAPONTYPE_CAMERA)
         {
-            TheCamera.SetNewPlayerWeaponMode(CCam::MODE_CAMERA, 0, 0);
+            SetWeaponCamMode(CCam::MODE_CAMERA);
         }
-        // 338: a model index
         else if (pEnt->GetModelIndex() == MODEL_POOLCUE && !CWeaponInfo::GetWeaponInfo(nWeaponType, WEAPONSKILL_STD)->IsWeaponFlagSet(WEAPONINFO_FIRSTPERSON))
         {
-            TheCamera.SetNewPlayerWeaponMode(CCam::MODE_AIMWEAPON_ATTACHED, 0, 0);
+            SetWeaponCamMode(CCam::MODE_AIMWEAPON_ATTACHED);
             GetPlayerData()->m_bFreeAiming = true;
         }
         else
         {
-            TheCamera.SetNewPlayerWeaponMode(CCam::MODE_HELICANNON_1STPERSON, 0, 0);
+            SetWeaponCamMode(CCam::MODE_HELICANNON_1STPERSON);
         }
 
         SetPedState(PED_SNIPER_MODE);
@@ -3841,8 +3849,8 @@ void CPed::PositionAttachedPed()
                 break;
         }
 
-        fAttachedHeading = CGeneral::LimitRadianAngle(fAttachedHeading);
-        m_fCurrentHeading = CGeneral::LimitRadianAngle(m_fCurrentHeading);
+        fAttachedHeading = CMaths::LimitRadianAngle(fAttachedHeading);
+        m_fCurrentHeading = CMaths::LimitRadianAngle(m_fCurrentHeading);
 
         float fHeadingDiff = m_fCurrentHeading - fAttachedHeading;
 
@@ -3856,7 +3864,7 @@ void CPed::PositionAttachedPed()
         else if (fHeadingDiff < -m_fAttachHeadingLimit)
             m_fCurrentHeading = fAttachedHeading - m_fAttachHeadingLimit;
 
-        m_fCurrentHeading = CGeneral::LimitRadianAngle(m_fCurrentHeading);
+        m_fCurrentHeading = CMaths::LimitRadianAngle(m_fCurrentHeading);
     }
 
     Matrix2.SetRotateZ(m_fCurrentHeading - fEntHeading);
@@ -3877,6 +3885,15 @@ void CPed::PositionAttachedPed()
 bool CPed::IsAlive() const
 {
     return m_nPedState != PED_DIE && m_nPedState != PED_DEAD;
+}
+
+// fix: a skin can miss a bone, the jaw most likely. The head stands in for it, and the root for that
+static int32 GetBoneIndex(rw::HAnimHierarchy* pHierarchy, uint32 boneTag)
+{
+    int32 bone = pHierarchy->getIndex(boneTag);
+    if (bone < 0)
+        bone = pHierarchy->getIndex(BONETAG_HEAD);
+    return MAX(bone, 0);
 }
 
 void CPed::GetBonePosition(rw::V3d& posn, uint32 boneTag, bool bCalledFromCamera)
@@ -3906,7 +3923,7 @@ void CPed::GetBonePosition(rw::V3d& posn, uint32 boneTag, bool bCalledFromCamera
         return;
     }
 
-    bone = pHierarchy->getIndex(boneTag);
+    bone = GetBoneIndex(pHierarchy, boneTag);
 
     pMatrix = &pHierarchy->matrices[bone];
 
@@ -3935,7 +3952,7 @@ void CPed::GetTransformedBonePosition(rw::V3d& posn, uint32 boneTag, bool bCalle
 
     pHierarchy = GetAnimHierarchyFromSkinClump((rw::Clump*)m_pRwObject);
 
-    bone = pHierarchy->getIndex(boneTag);
+    bone = GetBoneIndex(pHierarchy, boneTag);
 
     pMatrix = &pHierarchy->matrices[bone];
 

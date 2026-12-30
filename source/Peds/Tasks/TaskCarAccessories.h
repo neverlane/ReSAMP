@@ -7,17 +7,13 @@
 #include "TaskTimer.h"
 #include "TaskTypes.h"
 
-// getting to the door and in: the height gap a reached door may have, the heading dot CTaskSimpleCarAlign still fixes,
-// the pick-up anim's time (s) the bike starts to rise, the nudge that wakes a car whose door is closed from outside,
-// and the blend a shuffle must reach before it moves the ped
 #define GO_TO_CAR_DOOR_MAX_HEIGHT_DIFF 3.0f
 #define CAR_ALIGN_FIX_HEADING_MAX_DOT 0.1f
 #define PICK_UP_BIKE_LIFT_TIME 0.4667f
-#define CAR_CLOSE_DOOR_NUDGE 0.001f // added to the car's move and turn speeds
+#define CAR_CLOSE_DOOR_NUDGE 0.001f            // added to the car's move and turn speeds
 #define CAR_SHUFFLE_MIN_BLEND 0.9f
 
-// CTaskSimpleCarJumpOut's anim times (s): how long the ped keeps the car's speed (bikes, cars) and how fast it decays,
-// when it leaves the seat, and when SetPedPosition has it land
+// CTaskSimpleCarJumpOut's anim times, in seconds
 #define CAR_JUMP_OUT_BIKE_MOMENTUM_TIME 0.73333335f
 #define CAR_JUMP_OUT_CAR_MOMENTUM_TIME 0.45f
 #define CAR_JUMP_OUT_SPEED_DECAY 0.96f
@@ -26,9 +22,7 @@
 #define CAR_JUMP_OUT_LAND_TIME 0.07f
 #define CAR_JUMP_OUT_BIKE_LAND_TIME 0.27f
 
-// CTaskSimpleCarSetPedOut: the step tried to get out of collision, the share of the car's speed a ped standing on it
-// keeps and its drop, the test spheres' z offset and radius, the speed below which a bike goes on its side stand, and
-// a mission char's stand-still time (ms) once out (also CTaskSimpleCarSetPedSlowDraggedOut's)
+// CTaskSimpleCarSetPedOut
 #define CAR_SET_PED_OUT_NUDGE 0.3f
 #define CAR_SET_PED_OUT_KEEP_SPEED 0.9f
 #define CAR_SET_PED_OUT_DROP_SPEED 0.1f
@@ -36,9 +30,7 @@
 #define CAR_SET_PED_OUT_TEST_RADIUS 0.4f
 #define CAR_SET_PED_OUT_SIDE_STAND_SPEED 0.1
 
-// Being dragged out: the anim time (s) the ped and car unlink, and the jacker's anim time a bike rider falls at. Then
-// CTaskSimpleSetPedAsAutoDriver's cruise speed, CTaskComplexGoToBoatSteeringWheel's retarget distance, and
-// CTaskSimpleCreateCarAndGetIn's give-up time (ms) without a path node (its search has no cutoff: PF_HUGE_DIST)
+// the first two are anim times, in seconds
 #define SLOW_BE_DRAGGED_OUT_UNLINK_TIME 1.7f
 #define BIKE_JACKED_DRAG_TIME 0.3f
 #define GO_TO_BOAT_STEERING_WHEEL_TARGET_MOVED 0.2f
@@ -389,7 +381,6 @@ public:
 
 class CTaskSimpleCarWaitForDoorNotToBeInUse : public CTaskSimple
 {
-    // ComputeTarget reads m_iTargetDoor without an inline getter
     friend class CTaskSimpleCarGoToPointNearDoorUntilDoorNotInUse;
 
     CVehicle* m_pTargetVehicle;

@@ -5,7 +5,7 @@
 #include "../../Animation/RpAnimBlend.h"
 #include "../../Audio/GameAudioEvents.h"
 #include "../../Collision/ColModel.h"
-#include "../../Core/General.h"
+#include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Matrix.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/HierarchyIds.h"
@@ -285,7 +285,7 @@ CTask* CTaskComplexGoToCarDoorAndStandStill::ControlSubTask(CPed* pPed)
                 }
                 else
                 {
-                    CVector vDiff = m_vTarget - vNewTarget;
+                    vDiff = m_vTarget - vNewTarget;
                     if (vDiff.MagnitudeSqr() > ms_fSmallDistSq)
                     {
                         m_vTarget = vNewTarget;
@@ -443,8 +443,8 @@ void CTaskSimpleCarAlign::FixHeading(CPed* pPed)
             B.FromSubtract(pPed->GetForward(), APrime);
             CVector vForward;
             vForward.FromSubtract(B, APrime);
-            float fDesiredHeading = CGeneral::GetRadianAngleBetweenPoints(vForward.x, vForward.y, 0.0f, 0.0f);
-            fDesiredHeading = CGeneral::LimitRadianAngle(fDesiredHeading);
+            float fDesiredHeading = CMaths::GetRadianAngleBetweenPoints(vForward.x, vForward.y, 0.0f, 0.0f);
+            fDesiredHeading = CMaths::LimitRadianAngle(fDesiredHeading);
             pPed->SetDesiredHeading(fDesiredHeading);
             pPed->SetCurrentHeading(fDesiredHeading);
         }
@@ -557,6 +557,7 @@ bool CTaskSimpleCarOpenDoorFromOutside::ProcessPed(CPed* pPed)
                 DoorId = FRONT_RIGHT_DOOR;
                 break;
             case CAR_DOOR_RR:
+            default:
                 DoorId = REAR_RIGHT_DOOR;
                 break;
         }
@@ -611,6 +612,9 @@ void CTaskSimpleCarOpenDoorFromOutside::FinishAnimCarOpenDoorFromOutsideCB(CAnim
     CTaskSimpleCarOpenDoorFromOutside* p = (CTaskSimpleCarOpenDoorFromOutside*)pData;
     p->m_pAnim = NULL;
     p->m_bIsFinished = true;
+    // the server may have taken the car away meanwhile
+    if (p->m_pTargetVehicle == NULL)
+        return;
     int animGroupId;
     int animId;
     p->ComputeAnimID(animGroupId, animId);
@@ -937,7 +941,7 @@ void CTaskSimpleCarCloseDoorFromOutside::StartAnim(const CPed* pPed)
     m_pTargetVehicle->m_nNoOfStaticFrames = 0;
     m_pTargetVehicle->m_vecMoveSpeed += CVector(CAR_CLOSE_DOOR_NUDGE, CAR_CLOSE_DOOR_NUDGE, CAR_CLOSE_DOOR_NUDGE);
     m_pTargetVehicle->m_vecTurnSpeed += CVector(CAR_CLOSE_DOOR_NUDGE, CAR_CLOSE_DOOR_NUDGE, CAR_CLOSE_DOOR_NUDGE);
-    CPad* pPad = pPed->GetPedType() == PEDTYPE_PLAYER1 ? CPad::GetPad(0) : NULL;
+    CPad* pPad = pPed->IsPlayer() ? ((CPlayerPed*)pPed)->GetPadFromPlayer() : NULL;
     bEngineOnFire = false;
     if (m_pTargetVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR)
     {
@@ -1020,8 +1024,8 @@ bool CTaskSimpleCarGetIn::MakeAbortable(CPed* pPed, const int iPriority, const C
     return false;
 }
 
-float BMX_PUSHOFF_FORCE_MULT = 0.01f;
-float BMX_PUSHOFF_START_FRAME = 10.0f;
+static const float BMX_PUSHOFF_FORCE_MULT = 0.01f;
+static const float BMX_PUSHOFF_START_FRAME = 10.0f;
 
 bool CTaskSimpleCarGetIn::ProcessPed(CPed* pPed)
 {
@@ -1440,7 +1444,7 @@ bool CTaskSimpleCarSetPedInAsDriver::ProcessPed(CPed* pPed)
     CCarEnterExit::RemoveGetInAnims(*pPed);
     CCarEnterExit::AddInCarAnim(*m_pTargetVehicle, pPed, true);
     // sa-mp: keep the weapon in the vehicle (no RemoveWeaponWhenEnteringVehicle)
-    if (m_pTargetVehicle->m_nVehicleFlags.bIsBus && m_pTargetVehicle->GetModelIndex() != MODEL_BUS) // the bus model
+    if (m_pTargetVehicle->m_nVehicleFlags.bIsBus && m_pTargetVehicle->GetModelIndex() != MODEL_BUS)            // the bus model
         pPed->m_nPedFlags.bRenderPedInCar = false;
     else
         pPed->m_nPedFlags.bRenderPedInCar = true;
@@ -1667,7 +1671,7 @@ bool CTaskSimpleCarJumpOut::ProcessPed(CPed* pPed)
         taskSetPedOut.ProcessPed(pPed);
         CCarEnterExit::RemoveCarSitAnim(*pPed);
         if (m_pTargetVehicle->GetMatrix().GetUp().z < 0.0f)
-            pPed->m_fDesiredHeading = CGeneral::LimitRadianAngle(m_pTargetVehicle->GetHeading() + PI);
+            pPed->m_fDesiredHeading = CMaths::LimitRadianAngle(m_pTargetVehicle->GetHeading() + PI);
         else
             pPed->m_fDesiredHeading = m_pTargetVehicle->GetHeading();
         pPed->SetHeading(pPed->m_fCurrentHeading = pPed->m_fDesiredHeading);
@@ -1980,7 +1984,6 @@ bool CTaskSimpleCarSlowDragPedOut::ProcessPed(CPed* pPed)
             }
             if (pTargetPed)
             {
-                // sa-mp: no jacking speech
             }
         }
     }
@@ -2337,6 +2340,10 @@ void CTaskComplexCarSlowBeDraggedOut::CreateTaskUtilityLineUpPedWithCar(CPed* pP
 
 void CTaskComplexCarSlowBeDraggedOut::PrepareVehicleForPedExit(CPed* pPed)
 {
+    // the server may have taken the car away meanwhile
+    if (m_pTargetVehicle == NULL)
+        return;
+
     // silentpatch: a driver leaving a wreck set it back to abandoned and it exploded again
     if (m_pTargetVehicle->GetStatus() == STATUS_WRECKED)
         return;
@@ -2379,7 +2386,6 @@ bool CTaskComplexCarSlowBeDraggedOutAndStandUp::MakeAbortable(CPed* pPed, const 
 
 CTask* CTaskComplexCarSlowBeDraggedOutAndStandUp::CreateSubTask(const int iSubTaskType, CPed* pPed)
 {
-    // the group as an AssocGroupId, as in CTaskSimpleCarSlowDragPedOut::ProcessPed
     CTask* pSubTask = NULL;
     switch (iSubTaskType)
     {
@@ -2437,6 +2443,10 @@ CTask* CTaskComplexCarSlowBeDraggedOutAndStandUp::CreateNextSubTask(CPed* pPed)
 
 CTask* CTaskComplexCarSlowBeDraggedOutAndStandUp::CreateFirstSubTask(CPed* pPed)
 {
+    // the server may have taken the car away meanwhile
+    if (pPed->m_pMyVehicle == NULL || m_pTargetVehicle == NULL)
+        return NULL;
+
     if (pPed == FindPlayerPed(0))
     {
         if (pPed->m_pMyVehicle)
@@ -2552,7 +2562,6 @@ bool CTaskSimpleBikeJacked::ProcessPed(CPed* pPed)
         {
             if (m_pDraggingPed)
             {
-                // sa-mp: no jacking speech
             }
             m_pAnim = CAnimManager::BlendAnimation((rw::Clump*)pPed->m_pRwObject, m_pTargetVehicle->GetRideAnimData()->m_animGroup, ANIM_BIKE_HIT, 8.0f);
             m_pAnim->SetFinishCallback(FinishAnimBikeHitCB, this);
@@ -2827,8 +2836,8 @@ bool CTaskSimpleWaitUntilPedIsOutCar::ProcessPed(CPed* pPed)
         m_bFirstTime = false;
         CTaskSimpleStandStill task(0, false, false, 8.0f);
         task.ProcessPed(pPed);
-        float fDesiredHeading = CGeneral::GetRadianAngleBetweenPoints(m_vDir.x, m_vDir.y, 0.0f, 0.0f);
-        fDesiredHeading = CGeneral::LimitRadianAngle(fDesiredHeading);
+        float fDesiredHeading = CMaths::GetRadianAngleBetweenPoints(m_vDir.x, m_vDir.y, 0.0f, 0.0f);
+        fDesiredHeading = CMaths::LimitRadianAngle(fDesiredHeading);
         pPed->SetDesiredHeading(fDesiredHeading);
     }
     if (m_pTargetPed->m_nPedFlags.bInVehicle)

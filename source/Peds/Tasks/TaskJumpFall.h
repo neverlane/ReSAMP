@@ -26,9 +26,7 @@ class CPlayerPed;
 class CTask;
 class FxSystem_c;
 
-// CTaskSimpleGetUp's tuning: damage more than three frames old doesn't stop the get-up, the ped counts as fallen down
-// until three quarters of the anim, the stuck-under-car test runs every 8th frame (offset by the ped's seed), and a
-// ped under a car while the player's controls are off takes enough damage to kill it
+// the stuck-under-car test runs every 8th frame, offset by the ped's seed; its damage kills
 #define GETUP_DAMAGE_MAX_AGE_FRAMES 3.0f
 #define GETUP_FALLEN_DOWN_ANIM_FRAC 0.75f
 #define GETUP_CAR_TEST_FRAME_OFFSET 5
@@ -89,8 +87,6 @@ private:
     CTask* CreateSubTask(const int iSubTaskType);
 };
 
-// CTaskSimpleFall's anims: a knocked-up player's tumble starts after 80% of the fall anim and loops while it's blended
-// in over 0.3, the fall anim plays three times as fast once the ped lands, and the bike fall-back anim starts 0.4 in
 #define FALL_TUMBLE_START_ANIM_FRAC 0.8f
 #define FALL_TUMBLE_MIN_BLEND 0.3f
 #define FALL_LANDED_ANIM_SPEED 3.0f
@@ -171,10 +167,6 @@ private:
     CTask* CreateSubTask(const int iSubTaskType);
 };
 
-// CTaskComplexInAirAndLand's landings: falling to death, a drop faster than 0.1 a step lands with the high-impact anim;
-// from the fall anim, a fall speed past 0.4 knocks the ped down for 700 ms; a player with a move blend ratio over 1.5
-// and the stick held lands running. The margin under
-// the stretch-grab height below which an edge found in the air is pulled up onto at once
 #define IN_AIR_LAND_IMPACT_SPEED 0.1f
 #define IN_AIR_LAND_FALL_SPEED 0.4f
 #define IN_AIR_LAND_FALL_DOWN_TIME 700
@@ -211,9 +203,7 @@ public:
     }
 };
 
-// CTaskSimpleInAir's tuning: the fall scream's delay (ms) and speed (units a second, the step's speed times 50), the
-// ground probe's depth and the height above the ground that counts as landed, the drop speed that switches to the
-// fall anim, how long a stalled jump is pushed (ms), and the speeds a jumping player needs to test for a climb
+// CTaskSimpleInAir, times in ms; the scream speed is in units a second
 #define IN_AIR_FALL_SCREAM_DELAY 500
 #define IN_AIR_FALL_SCREAM_SPEED 20.0f
 #define IN_AIR_GROUND_TEST_DEPTH 4.0f
@@ -225,12 +215,11 @@ public:
 
 class CTaskSimpleInAir : public CTaskSimple
 {
-    // CTaskComplexInAirAndLand::CreateNextSubTask reads m_pAnim
     friend class CTaskComplexInAirAndLand;
 
 public:
-    static int ms_iNumStuckFallingFramesBeforeQuitting;
-    static float ms_fMaxStuckVelocity;
+    static constexpr int ms_iNumStuckFallingFramesBeforeQuitting = 10;
+    static constexpr float ms_fMaxStuckVelocity = -0.05f;
     CVector m_vecEdge;
     float m_fEdgeHeading;
     uint8 m_nEdgeSurfaceType;
@@ -265,7 +254,6 @@ public:
     static void DeleteInAirAnimCB(CAnimBlendAssociation* pAnim, void* pData);
 };
 
-// CTaskSimpleLand's move anims reset when it ends (walk, run and sprint), and a sprinting player's landing anim speed
 #define LAND_NUM_MOVE_ANIMS 3
 #define LAND_SPRINT_ANIM_SPEED 2.0f
 
@@ -295,8 +283,6 @@ public:
     bool RightFootLanded();
 };
 
-// CTaskComplexFallToDeath's tuning: the drop speed below which the ped lands without impact, the speed that counts
-// as stopped, and how far past the edge CalcFall's chest and shin tests reach
 #define FALL_TO_DEATH_IMPACT_SPEED 0.1f
 #define FALL_TO_DEATH_STOPPED_SPEED 0.01f
 #define FALL_TO_DEATH_PAST_EDGE_DIST 0.7f
@@ -304,13 +290,13 @@ public:
 class CTaskComplexFallToDeath : public CTaskComplex
 {
 public:
-    static float ms_NearEdgeDist;
-    static float ms_FallVerticalDistance;
-    static float ms_PedChestHeightOffset;
-    static float ms_PedShinHeightOffset;
-    static float ms_NoRailingVerticalForce;
-    static float ms_OverRailingVerticalForce;
-    static float ms_LateralForceMagnitude;
+    static constexpr float ms_NearEdgeDist = 1.5f;
+    static constexpr float ms_FallVerticalDistance = 4.0f;
+    static constexpr float ms_PedChestHeightOffset = 0.375f;
+    static constexpr float ms_PedShinHeightOffset = 0.5f;
+    static constexpr float ms_NoRailingVerticalForce = 4.5f;
+    static constexpr float ms_OverRailingVerticalForce = 9.0f;
+    static constexpr float ms_LateralForceMagnitude = 6.0f;
 
 private:
     CVector m_NudgeVec;
@@ -341,15 +327,12 @@ public:
     virtual CTask* ControlSubTask(CPed* pPed);
 };
 
-// CTaskSimpleJump's tuning: the wall test's sphere (ahead of and above the ped's head sphere, and its radius); the
-// head test's lift and shrunk sphere radius, and the ped's own sphere radius put back after it; the move anim blend
-// that sets the launch anim's phase, and the offset from the move anim's phase
 #define JUMP_WALL_TEST_FWD_OFFSET 0.25f
 #define JUMP_WALL_TEST_HEIGHT_OFFSET 0.25f
 #define JUMP_WALL_TEST_RADIUS 0.25f
 #define JUMP_HEAD_TEST_HEIGHT 0.75f
 #define JUMP_HEAD_TEST_SPHERE_RADIUS 0.3f
-#define JUMP_PED_SPHERE_RADIUS 0.35f // the ped col model's sphere radius
+#define JUMP_PED_SPHERE_RADIUS 0.35f            // the ped col model's sphere radius
 #define JUMP_MOVE_ANIM_MIN_BLEND 0.3f
 #define JUMP_LAUNCH_PHASE_OFFSET 0.367f
 
@@ -464,11 +447,7 @@ enum eClimbHeights
     CLIMB_FINISHED_V,
 };
 
-// CTaskSimpleClimb's tuning: the drop speed after an abort; how fast a train may move and still be climbed; getting
-// to the hold position (the squared distance that counts as there, the fraction of the gap closed a step, the speed
-// cap, the time limits in ms, while playing and while idle, and the push away on giving up); the move speed after
-// standing up; the drop after a vault (the probe's depth, tenths of a unit, the drop
-// when there's no ground, and the drop past which the camera looks down); the idle hold's camera margin
+// CTaskSimpleClimb, times in ms; a vault's fall is in tenths of a unit
 #define CLIMB_ABORT_FALL_SPEED 0.05f
 #define CLIMB_TRAIN_MAX_SPEED 0.1f
 #define CLIMB_TARGET_NEAR_DIST_SQR 0.1f
@@ -484,15 +463,11 @@ enum eClimbHeights
 #define CLIMB_VAULT_FALL_NO_GROUND 20
 #define CLIMB_VAULT_FALL_DROP_MIN 8
 #define CLIMB_HOLD_IDLE_BETA_MARGIN 0.2f
-// TestForClimb's heading when there's no room to stand at the edge, and CTaskSimpleInAir's test for it
-#define CLIMB_NO_ROOM_HEADING 9999.9f
+#define CLIMB_NO_ROOM_HEADING 9999.9f            // TestForClimb's heading when there's no room to stand at the edge
 #define CLIMB_NO_ROOM_HEADING_TEST 1000.0f
-// ScanToGrab's first target, far ahead of the ped; the edge normal's horizontal parts below which it's flat, and the
-// least dot product with the ped's forward vector for an edge it faces
 #define CLIMB_SCAN_TARGET_DIST 10.0f
 #define CLIMB_EDGE_NORMAL_FLAT_LIMIT 0.05f
 #define CLIMB_EDGE_FACING_MIN_DOT 0.3f
-// CreateColModel's four col models: their sphere counts and radii
 #define CLIMB_COL_NUM_SPHERES 22
 #define CLIMB_COL_SPHERE_RADIUS 0.4f
 #define CLIMB_STANDUP_COL_NUM_SPHERES 7
@@ -505,7 +480,7 @@ enum eClimbHeights
 class CTaskSimpleClimb : public CTaskSimple
 {
 public:
-    static float ms_fMinForStretchGrab;
+    static constexpr float ms_fMinForStretchGrab = 1.4f;
 
 private:
     bool m_bIsFinished;
@@ -522,14 +497,14 @@ private:
     CEntity* m_pClimbEnt;
     int16 m_nGetToPosCounter;
     CAnimBlendAssociation* m_pAnim;
-    static float ms_fHangingOffsetHorz;
-    static float ms_fHangingOffsetVert;
-    static float ms_fAtEdgeOffsetHorz;
-    static float ms_fAtEdgeOffsetVert;
-    static float ms_fStandUpOffsetHorz;
-    static float ms_fStandUpOffsetVert;
-    static float ms_fVaultOffsetHorz;
-    static float ms_fVaultOffsetVert;
+    static constexpr float ms_fHangingOffsetHorz = -0.4f;
+    static constexpr float ms_fHangingOffsetVert = -1.1f;
+    static constexpr float ms_fAtEdgeOffsetHorz = -0.4f;
+    static constexpr float ms_fAtEdgeOffsetVert = 0.0f;
+    static constexpr float ms_fStandUpOffsetHorz = 0.15f;
+    static constexpr float ms_fStandUpOffsetVert = 1.0f;
+    static constexpr float ms_fVaultOffsetHorz = 0.5f;
+    static constexpr float ms_fVaultOffsetVert = 0.0f;
     static CColModel ms_ClimbColModel;
     static CColModel ms_StandupColModel;
     static CColModel ms_VaultColModel;
@@ -574,13 +549,7 @@ private:
     void StartSpeech(CPed* pPed) const;
 };
 
-// CTaskSimpleJetPack's tuning: a dying ped's strafe limit; the strafe that lifts the ped off the ground; the strafe's
-// build-up and decay a step; the keyboard thrust angle's fraction of the maximum and the move blend ratio's scale back
-// to the stick's (60 / 128); the lock-on target's keep-away range (and its growth with height), its least range and
-// push; the move blend ratio's rise a step; the hover's brake reduction; the fade distance above the height limit;
-// the jet pack model's turn on the spine; the nozzles' maximum angle, their wobble while hovering and their strafe
-// angle; the effects' offset below the nozzles and their key time's change a frame
-#define JETPACK_DEAD_STRAFE_LIMIT 3.0f
+#define JETPACK_DEAD_STRAFE_LIMIT 3.0f            // JETPACK_BLEND_RATIO_TO_STICK is 60 / 128
 #define JETPACK_STRAFE_LIFT_MIN 0.1f
 #define JETPACK_STRAFE_RATE 0.1f
 #define JETPACK_STRAFE_DECAY_RATE 0.05f
@@ -593,7 +562,7 @@ private:
 #define JETPACK_MOVE_BLEND_ACCEL 0.07f
 #define JETPACK_STOP_FORCE_REDUCE 0.75f
 #define JETPACK_HEIGHT_LIMIT_FADE 20.0f
-#define JETPACK_ROT_ANGLE 90.0f // about JETPACK_ROT_AXIS, in degrees
+#define JETPACK_ROT_ANGLE 90.0f            // about JETPACK_ROT_AXIS, in degrees
 #define JETPACK_NOZZLE_MAX_ANGLE 90.0f
 #define JETPACK_NOZZLE_WOBBLE_ANGLE 45.0f
 #define JETPACK_NOZZLE_STRAFE_ANGLE 45.0f
@@ -628,18 +597,18 @@ class CTaskSimpleJetPack : public CTaskSimple
     FxSystem_c* m_pFxSysL;
     FxSystem_c* m_pFxSysR;
     float m_fxKeyTime;
-    static float THRUST_NOMINAL;
-    static float THRUST_FULL;
-    static float THRUST_STRAFE;
-    static float THRUST_STOP;
+    static constexpr float THRUST_NOMINAL = 0.8f;
+    static constexpr float THRUST_FULL = 0.6f;
+    static constexpr float THRUST_STRAFE = 0.3f;
+    static constexpr float THRUST_STOP = 0.5f;
     static float THRUST_MAX_ANGLE;
-    static float THRUST_MOVE_DAMPING;
-    static float JETPACK_TURN_RATE;
-    static float JETPACK_ANGLE_RATE;
+    static constexpr float THRUST_MOVE_DAMPING = 0.02f;
+    static constexpr float JETPACK_TURN_RATE = -0.05f;
+    static constexpr float JETPACK_ANGLE_RATE = 0.9f;
     static float LEG_SWING_MAX_ANGLE;
-    static float LEG_SWING_DELTA_V_MULT;
-    static float LEG_SWING_GRAVITY_MULT;
-    static float LEG_SWING_DAMP_FRAC;
+    static constexpr float LEG_SWING_DELTA_V_MULT = -0.2f;
+    static constexpr float LEG_SWING_GRAVITY_MULT = 0.01f;
+    static constexpr float LEG_SWING_DAMP_FRAC = 0.98f;
 
 public:
     CTaskSimpleJetPack(const CVector*, float, int32, CEntity*);
@@ -657,6 +626,11 @@ public:
     void ApplyRollAndPitch(CPed* pPed);
     void RenderJetPack(CPed* pPed);
     rw::Clump* PlaceJetPack(CPed* pPed);
+    void UpdateJetPackEffect(CPed* pPed);            // the flames at its nozzles, once a frame on the main thread for a ped that's drawn, before its render
+    rw::Clump* GetJetPackClump() const
+    {
+        return m_pJetPackClump;
+    }
     // not going down: the flames flared up to full while it slowed the fall or sat on the ground
     int8 GetThrust()
     {
@@ -669,13 +643,11 @@ private:
     bool ProcessAnims(CPed* pPed);
     void ProcessThrust(CPed* pPed);
     void DoJetPackEffect(CPed* pPed);
-    // ray traced lights: the flames' light, before the frame's lights are gathered, from where the nozzles were drawn
-    void AddJetPackLight(CPed* pPed);
+    void AddJetPackLight(CPed* pPed);            // ray traced lights: the flames' light, before the frame's lights are gathered, from where the nozzles were drawn
     void StopJetPackEffect();
 };
 
-// CTaskComplexStuckInAir's subtasks: the stand-still's and the fall's times (ms), and the flee's point (half a unit
-// behind and to one side), safe distance and time (ms)
+// in ms
 #define STUCK_IN_AIR_STAND_STILL_TIME 5000
 #define STUCK_IN_AIR_DOWN_TIME 1000
 

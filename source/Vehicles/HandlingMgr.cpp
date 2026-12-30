@@ -1,5 +1,5 @@
 #include "HandlingMgr.h"
-// for MIN_HORIZONTAL_ACCEL
+
 #include "../Core/FileMgr.h"
 #include "../Core/Maths/Maths.h"
 #include "../ModLoader/DataMerge.h"
@@ -280,9 +280,9 @@ void cHandlingDataMgr::LoadHandlingData()
             char seps[] = " \t";
             char* token;
 
-            int index;
-            int firstGroup;
-            int secondGroup;
+            int index = -1;
+            int firstGroup = 0;
+            int secondGroup = 0;
             int flags;
             int specialFlags;
             float criticalAnimTimes[CVehicleAnimGroup::MAX_INOUT];
@@ -425,9 +425,12 @@ void cHandlingDataMgr::LoadHandlingData()
             }
             while (token);
 
-            CVehicleAnimGroup v;
-            v.Set(firstGroup + ANIM_VEH_STD, secondGroup + ANIM_VEH_STD, flags, specialFlags, criticalAnimTimes, processDoorStartTimes, processDoorStopTimes);
-            CVehicleAnimGroupData::Set(index, v);
+            if (index >= 0 && index < NUM_VEHICLE_ANIM_GROUPS)
+            {
+                CVehicleAnimGroup v;
+                v.Set(firstGroup + ANIM_VEH_STD, secondGroup + ANIM_VEH_STD, flags, specialFlags, criticalAnimTimes, processDoorStartTimes, processDoorStopTimes);
+                CVehicleAnimGroupData::Set(index, v);
+            }
         }
         else
         {

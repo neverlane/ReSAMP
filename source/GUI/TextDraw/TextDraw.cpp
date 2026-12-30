@@ -5,7 +5,9 @@
 #include "../../FrontEnd/Messages.h"
 #include "../../ModLoader/ModFiles.h"
 #include "../../ModelInfo/BaseModelInfo.h"
+#include "../../ModelInfo/CustomModelSlots.h"
 #include "../../ModelInfo/ModelInfo.h"
+#include "../../ModelInfo/ModelUtil.h"
 #include "../../Renderer/Font.h"
 #include "../../Renderer/RwStuff/TxdStore.h"
 #include "../../Renderer/ScreenScale.h"
@@ -69,12 +71,23 @@ static rw::Texture* GameLoadDictionaryTexture(const char* dictionary, const char
         return nullptr;
     CTxdStore::PushCurrentTxd();
     CTxdStore::SetCurrentTxd(index);
-    // a one-pointer sprite on the stack, its texture is handed out
     CSprite2d sprite;
     sprite.SetTexture(name);
     rw::Texture* texture = sprite.mpTexture;
     sprite.mpTexture = nullptr;
     CTxdStore::PopCurrentTxd();
+    return texture;
+}
+
+static rw::Texture* LoadCustomModelTexture(int serverModel, const char* name)
+{
+    const int model = LoadObjectModel(serverModel);
+    if (!CCustomModelSlots::IsCustomModel(model))
+        return nullptr;
+    rw::TexDictionary* dictionary = CTxdStore::GetTxd(CModelInfo::GetModelInfo(model)->GetTexDictionary());
+    rw::Texture* texture = dictionary ? dictionary->find(name) : nullptr;
+    if (texture)
+        texture->addRef();
     return texture;
 }
 
@@ -133,7 +146,6 @@ CTextDraw::CTextDraw(const TextDrawTransmit* info, const char* text)
     data.format.letterWidth = info->letterWidth;
     data.format.letterHeight = info->letterHeight;
     data.format.letterColor = info->letterColor;
-    data.format.unknown0c = 0;
     data.format.centered = (info->flags >> 3) & 1;
     data.format.box = info->flags & 1;
     data.format.lineWidth = info->lineWidth;
@@ -244,7 +256,6 @@ void CTextDraw::LoadTexture()
     StrCopy(texture, colon + 1);
     if (data.format.textureSlot == -1)
         return;
-#pragma todo("custom models: mdl<id> dictionaries resolve to the custom object's txd hash")
     if (!memcmp(dictionary, "hud", 4))
         StrCopy(selected, "hud");
     else if (!memcmp(dictionary, "samaps", 7))
@@ -259,14 +270,35 @@ void CTextDraw::LoadTexture()
         if (!GameLoadTextureDictionary(selected, "vehicles128", 1))
             return;
     }
+    else if (!memcmp(dictionary, "mdl", 3) && strlen(dictionary) < 10 && CCustomModelSlots::Find(atoi(dictionary + 3)) >= 0)
+    {
+        // a custom object's own textures
+        g_textDrawTextures[data.format.textureSlot] = LoadCustomModelTexture(atoi(dictionary + 3), texture);
+        return;
+    }
     else
     {
-        // samp checks mdl<id> custom object dictionaries ahead of this
         StrCopyN(selected, dictionary, 10);
         if (!GameLoadTextureDictionary(selected, dictionary, 0))
             return;
     }
     g_textDrawTextures[data.format.textureSlot] = GameLoadDictionaryTexture(selected, texture);
+}
+
+void CTextDraw::RefreshCustomModel()
+{
+    const bool isPreview = data.format.style == 5 && (data.format.model < 0 || data.format.model > NUM_STOCK_MODEL_INFOS);
+    const bool isSprite = data.format.style == 4 && !strncmp(data.text, "mdl", 3);
+    if ((!isPreview && !isSprite) || data.format.textureSlot == -1)
+        return;
+    GameReleaseTextDrawTexture(data.format.textureSlot);
+    // PrepareModelPreview makes a preview again
+    data.format.textureSlot = -1;
+    if (isSprite)
+    {
+        data.format.textureSlot = GameAllocateTextDrawTexture();
+        LoadTexture();
+    }
 }
 
 void CTextDraw::Draw()
@@ -292,7 +324,6 @@ void CTextDraw::DrawTexture()
     const uint8 highlighted = data.hovered;
     const float scaleX = (float)((double)RsGlobal.screenWidth * gfHudScaleX);
     const float scaleY = (float)((double)RsGlobal.screenHeight * gfHudScaleY);
-    // the sprite's rectangle: left, top edge, right, bottom edge
     const float left = data.format.x * scaleX;
     const float top = data.format.y * scaleY;
     const float right = (float)(((double)data.format.x + data.format.lineWidth) * scaleX);
@@ -371,7 +402,7 @@ void CTextDraw::DrawText()
 
 static bool IsPedModel(int model)
 {
-    if (model < 0 || model > 30000 || model >= NUM_MODEL_INFOS)
+    if (model < 0 || model > 30000 || model >= NUM_STOCK_MODEL_INFOS)
         return false;
     CBaseModelInfo* info = CModelInfo::GetModelInfo(model);
     return info && info->GetModelType() == MI_TYPE_PED;
@@ -379,7 +410,7 @@ static bool IsPedModel(int model)
 
 static bool HasModelInfo(int model)
 {
-    return model >= 0 && model < NUM_MODEL_INFOS && CModelInfo::GetModelInfo(model) != nullptr;
+    return model >= 0 && model < NUM_STOCK_MODEL_INFOS && CModelInfo::GetModelInfo(model) != nullptr;
 }
 
 void CTextDraw::PrepareModelPreview()
@@ -387,9 +418,18 @@ void CTextDraw::PrepareModelPreview()
     if (data.format.style != 5 || data.format.textureSlot != -1)
         return;
     short* model = &data.format.model;
-#pragma todo("custom models: unknown custom ped models fall back to 0, unloadable custom objects to 18631")
     rw::Texture* created;
-    if (IsPedModel(*model))
+    if (*model < 0 || *model > NUM_STOCK_MODEL_INFOS)
+    {
+        // the server's ids of its custom models, the record keeps them
+        const bool skin = *model > 0;
+        const int custom = skin ? LoadSkinModel(0, *model) : LoadObjectModel(*model);
+        if (custom < 0)
+            return;
+        created = skin ? g_modelPreview->RenderPed(custom, data.format.backgroundColor, (CVector*)data.format.rotation, data.format.zoom)
+                       : g_modelPreview->RenderObject(custom, data.format.backgroundColor, (CVector*)data.format.rotation, data.format.zoom);
+    }
+    else if (IsPedModel(*model))
     {
         if (!HasModelInfo(*model))
             *model = 0;
@@ -407,14 +447,7 @@ void CTextDraw::PrepareModelPreview()
         created = g_modelPreview->RenderObject(*model, data.format.backgroundColor, (CVector*)data.format.rotation, data.format.zoom);
     }
     else
-    {
-        if (*model >= 0)
-            return;
-        // negative ids are custom objects
-        if (!HasModelInfo(*model))
-            *model = 18631;
-        created = g_modelPreview->RenderObject(*model, data.format.backgroundColor, (CVector*)data.format.rotation, data.format.zoom);
-    }
+        return;
     if (created)
     {
         int slot = GameAllocateTextDrawTexture();

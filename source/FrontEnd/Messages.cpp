@@ -34,7 +34,6 @@ static void SetMessage(CQueuedMessage& Message, char* pText, uint32 Duration, ui
     Message.pShortMessage = pShortText;
 }
 
-// NULL when the queue is full
 static CQueuedMessage* FindFreeMessage(CQueuedMessage* pQueue, int32 Size)
 {
     for (int32 i = 0; i < Size; i++)
@@ -95,9 +94,9 @@ void CMessages::Init()
     }
 }
 
-uint16 CMessages::GetGxtStringLength(char* pGxtString)
+uint16 CMessages::GetGxtStringLength(const char* pGxtString)
 {
-    char* pCurrChar = pGxtString;
+    const char* pCurrChar = pGxtString;
     uint16 StringLength = 0;
 
     while (*pCurrChar != 0)
@@ -133,7 +132,7 @@ void CMessages::GxtStringCopy(char* pDest, char* pSource, uint16 MaxLength)
     pDest[loop] = 0;
 }
 
-bool CMessages::GxtStringCompare(char* pGxtString1, char* pGxtString2, uint16 NumOfCharsToCompare)
+bool CMessages::GxtStringCompare(const char* pGxtString1, const char* pGxtString2, uint16 NumOfCharsToCompare)
 {
     uint16 loop = 0;
     uint16 FirstLength, SecondLength;
@@ -417,15 +416,10 @@ void CMessages::InsertPlayerControlKeysInString(char* pString)
 
             for (Action = 0; Action < NUM_OF_CONTROLLER_ACTIONS && !Found; Action++)
             {
-                pCurrChar = ControlsManager.m_arrControllerActionName[Action];
-                NameLength = 0;
-                while (*pCurrChar != 0)
-                {
-                    NameLength++;
-                    pCurrChar++;
-                }
+                const char* pName = ControlsManager.GetActionName(Action);
+                NameLength = pName ? GetGxtStringLength(pName) : 0;
 
-                if (NameLength > 0 && GxtStringCompare(&pString[CharLoop], ControlsManager.m_arrControllerActionName[Action], NameLength) && pString[CharLoop + NameLength] == '~')
+                if (NameLength > 0 && GxtStringCompare(&pString[CharLoop], pName, NameLength) && pString[CharLoop + NameLength] == '~')
                 {
                     Found = true;
                     ControlsManager.GetGxtStringOfCommandKeys(Action, KeyString, MAX_GXT_MESSAGE_LENGTH);

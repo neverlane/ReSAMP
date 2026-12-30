@@ -8,10 +8,9 @@
       "binaryDir": "${sourceDir}/build/cmake/${presetName}"
     },
     {
-      "name": "windows-x86",
-      "generator": "Visual Studio 17 2022",
-      "architecture": "Win32",
-      "binaryDir": "${sourceDir}/build/cmake/${presetName}"
+      "name": "windows-x64-shared",
+      "inherits": "windows-x64",
+      "cacheVariables": { "GTA_SHARED_LIBS": "ON" }
     },
     {
       "name": "linux",
@@ -23,12 +22,16 @@
       "name": "macos",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/cmake/${presetName}",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GTA_RENDERER": "VULKAN" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     }
   ],
   "buildPresets": [
     { "name": "windows-x64", "configurePreset": "windows-x64", "configuration": "Debug" },
-    { "name": "windows-x86", "configurePreset": "windows-x86", "configuration": "Debug" },
+    { "name": "windows-x64-mixed", "configurePreset": "windows-x64", "configuration": "Mixed" },
+    { "name": "windows-x64-release", "configurePreset": "windows-x64", "configuration": "Release" },
+    { "name": "windows-x64-shared", "configurePreset": "windows-x64-shared", "configuration": "Debug" },
+    { "name": "windows-x64-shared-mixed", "configurePreset": "windows-x64-shared", "configuration": "Mixed" },
+    { "name": "windows-x64-shared-release", "configurePreset": "windows-x64-shared", "configuration": "Release" },
     { "name": "linux", "configurePreset": "linux" },
     { "name": "macos", "configurePreset": "macos" }
   ]

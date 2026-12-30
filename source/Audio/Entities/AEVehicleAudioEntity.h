@@ -12,7 +12,6 @@ class CPhysical;
 class CPlayerPed;
 class CVehicle;
 
-// the engine sounds, m_EngineSounds' indices
 enum
 {
     AE_SOUND_ENGINE_OFF,
@@ -30,7 +29,6 @@ enum
     AE_SOUND_ENGINE_MAX
 };
 
-// tVehicleAudioSettings::RadioType
 enum
 {
     AE_RADIO,
@@ -201,7 +199,6 @@ public:
     static void EnableHelicoptors();
     void Initialise(CEntity* pVehicle);
     void Terminate();
-    // in it or attached to it
     static CVehicle* FindVehicleOfPlayer();
     void Service();
     uint32 GetTimeACStopped()

@@ -39,8 +39,16 @@ void CMenuSystem::Initialise()
 
 uint8 CMenuSystem::CreateNewMenu(uint8 type, const char* Header, float x, float y, float column_size, uint8 num_columns, bool input, bool border, uint8 orientation)
 {
-    uint8 this_menu_id;
-    this_menu_id = NumMenusInUse();
+    // the first free place. the original takes the number of open menus: one more than fit went past the list, and with
+    // the first one closed the new one took the place of the other
+    uint8 this_menu_id = 0;
+    while (this_menu_id < MAX_NUM_MENUS && MenuInUse[this_menu_id])
+        this_menu_id++;
+    if (this_menu_id == MAX_NUM_MENUS)
+    {
+        this_menu_id = MAX_NUM_MENUS - 1;
+        SwitchOffMenu(this_menu_id);
+    }
     uint8 count;
 
     MenuNumber[this_menu_id] = new CSelectableMenu;
@@ -113,7 +121,8 @@ void CMenuSystem::SwitchOffMenu(uint8 id)
         MenuInUse[id] = false;
 
         CurrentMenuInUse = 0;
-        while (!MenuInUse[CurrentMenuInUse] && CurrentMenuInUse < MAX_NUM_MENUS)
+        // the limit first: read before it, the compiler takes the index as in range and leaves the limit out
+        while (CurrentMenuInUse < MAX_NUM_MENUS && !MenuInUse[CurrentMenuInUse])
             CurrentMenuInUse++;
 
         if (CurrentMenuInUse == MAX_NUM_MENUS)
@@ -189,12 +198,12 @@ void CMenuSystem::InputStandardMenu(uint8 id)
 {
     if (CurrentMenuInUse < 0)
         CurrentMenuInUse = MAX_NUM_MENUS - 1;
-    while (!MenuInUse[CurrentMenuInUse] && CurrentMenuInUse > 0)
+    while (CurrentMenuInUse > 0 && !MenuInUse[CurrentMenuInUse])
         CurrentMenuInUse--;
 
     if (CurrentMenuInUse >= MAX_NUM_MENUS)
         CurrentMenuInUse = 0;
-    while (!MenuInUse[CurrentMenuInUse] && CurrentMenuInUse < MAX_NUM_MENUS)
+    while (CurrentMenuInUse < MAX_NUM_MENUS && !MenuInUse[CurrentMenuInUse])
         CurrentMenuInUse++;
 
     if (CPad::GetPad(0)->ButtonTriangleJustDown())

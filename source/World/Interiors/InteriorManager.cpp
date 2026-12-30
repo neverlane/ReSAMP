@@ -201,7 +201,7 @@ void InteriorManager_c::PruneVisibleEffects(InteriorEffectInfo_t* pInteriorEffec
             }
         }
 
-        int32 numEffects = 0;
+        numEffects = 0;
         for (int32 i = 0; i < numInfos; i++)
         {
             if (numEffects + pInteriorEffectInfos[i].numEffects <= reqdNumInfos && pInteriorEffectInfos[i].distSq <= maxDistSq)
@@ -317,7 +317,7 @@ bool InteriorManager_c::Update()
         if (visibleEffects[i].culled)
             continue;
 
-        InteriorGroup_c* pInteriorGroup = (InteriorGroup_c*)m_interiorGroupList.GetHead();
+        pInteriorGroup = (InteriorGroup_c*)m_interiorGroupList.GetHead();
         bool found = false;
 
         while (pInteriorGroup)

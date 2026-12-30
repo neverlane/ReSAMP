@@ -1,4 +1,3 @@
-// what every file of the plugin uses: the game's api and a few helpers over it
 #pragma once
 
 #include <Core/Platform/common.h>
@@ -28,11 +27,8 @@ typedef uint64_t uint64;
 #define PATH_SEPARATOR_STRING "/"
 #endif
 
-// there from OnLoad on
-extern IReSAMP* g_resamp;
+extern IReSAMP* g_resamp;            // there from OnLoad on
 
-// nanoseconds and milliseconds of a steady clock
 uint64_t ClockNanoseconds();
 uint32_t TickCount();
-// fopen of a game path, from any thread
 FILE* GameFOpen(const char* path, const char* mode);

@@ -3,7 +3,7 @@
 #include "../ModelInfo/VehicleModelInfo.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
-#include "../Renderer/CustomCarPlateMgr.h"
+#include "../World/Scene/CustomCarPlateMgr.h"
 #include "../World/World.h"
 #include "Automobile.h"
 #include "Bike.h"
@@ -21,7 +21,6 @@
 
 #define VEHICLE_CREATE_LIFT 0.25f
 
-// was CCarCtrl's: a new vehicle of the model's class
 CVehicle* CVehicle::GetNewVehicleDependingOnCarModel(int32 CarModel, uint8 CreatedBy)
 {
     CVehicle* pNewVehicle;
@@ -64,7 +63,7 @@ CVehicle* CVehicle::GetNewVehicleDependingOnCarModel(int32 CarModel, uint8 Creat
     return pNewVehicle;
 }
 
-// was CCarCtrl's: every sa-mp vehicle is made here, locked and abandoned
+// every sa-mp vehicle is made here, locked and abandoned
 CVehicle* CVehicle::CreateCarForScript(int32 ModelIndex, CVector vecPosition, bool bAddToMissionCleanup)
 {
     CBoat* pNewBoat;
@@ -157,7 +156,6 @@ CVehicle* CVehicle::CreateCarForScript(int32 ModelIndex, CVector vecPosition, bo
     }
 }
 
-// was CCarCtrl's
 void CVehicle::SetCoordsOfScriptCar(float NewX, float NewY, float NewZ, bool bClearCarOrientation, bool bAddOffset)
 {
     if (NewZ <= SCRIPT_FIND_GROUND_Z)
@@ -202,19 +200,16 @@ void CVehicle::SetCoordsOfScriptCar(float NewX, float NewY, float NewZ, bool bCl
     DriverlessControl.TempAction = CDriverlessControl::TEMPACT_NONE;
 }
 
-// sa-mp's CVehicle ctor: COMMAND_CREATE_CAR and the script setup that follows it
 CVehicle* CVehicle::CreateScriptVehicle(int iModel, const CVector& vecPos, float fRotation)
 {
     CVector pos = vecPos;
     CVehicle* pVehicle = CreateCarForScript(iModel, pos, false);
     if (pVehicle)
     {
-        // set_car_heading
         pVehicle->SetHeading(fRotation * 3.14159265f / 180.0f);
         pVehicle->UpdateRwMatrix();
         pVehicle->m_eDoorLockState = CARLOCK_UNLOCKED;
         pVehicle->nBodyDirtLevel = 0.0f;
-        // set_petrol_tank_weakpoint 0, set_car_hydraulics 0, set_can_burst_car_tyres 0
         pVehicle->m_nVehicleFlags.bPetrolTankIsWeakPoint = false;
         pVehicle->hFlagsLocal &= ~HF_HYDRAULICS_INSTALLED;
         pVehicle->m_nVehicleFlags.bTyresDontBurst = true;
@@ -290,7 +285,6 @@ void CVehicle::DestroyScriptVehicle(CVehicle* pVehicle)
     }
     else if (iModel != 569 && iModel != 570)
     {
-        // delete_car
         CWorld::Remove(pVehicle);
         CWorld::RemoveReferencesToDeletedObject(pVehicle);
         delete pVehicle;
@@ -331,6 +325,9 @@ void CVehicle::ApplyTireStatus(uint8 byteTires)
 {
     if (GetBaseVehicleType() == VEHICLE_TYPE_CAR)
     {
+        // a retracted gear's wheels are missing ones, else they'd be solid again
+        if (GetVehicleType() == VEHICLE_TYPE_PLANE && ((CPlane*)this)->m_fLGearAngle != 0.0f)
+            return;
         CAutomobile* pCar = (CAutomobile*)this;
         // sa-mp tyre bits are rear right first
         pCar->Damage.m_Wheel[3] = byteTires & 1;
@@ -351,24 +348,14 @@ void CVehicle::SetDoorsLocked(bool bLocked)
     m_eDoorLockState = bLocked ? CARLOCK_LOCKED : CARLOCK_UNLOCKED;
 }
 
-// SetVehicleNumberPlate: the plate text on the vehicle's own plate texture
+// SetVehicleNumberPlate: sa-mp's plate on the vehicle's own plate texture, swapped in at render
 void CVehicle::SetNumberPlateText(const char* szPlate)
 {
     CVehicleModelInfo* pModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(GetModelIndex());
     if (!pModelInfo || !pModelInfo->CustomCarPlatingAvailable())
         return;
 
-    // the charset plate holds 8 characters, centred like the game's own
-    char szText[CARPLATE_NUM_CHARS + 1];
-    memset(szText, ' ', CARPLATE_NUM_CHARS);
-    szText[CARPLATE_NUM_CHARS] = 0;
-    size_t len = strlen(szPlate);
-    if (len > CARPLATE_NUM_CHARS)
-        len = CARPLATE_NUM_CHARS;
-    memcpy(szText + (CARPLATE_NUM_CHARS - len) / 2, szPlate, len);
-
-    // as CVehicle::CustomCarPlate_TextureCreate, the vehicle's own plate texture swapped in at render
-    rw::Texture* pTex = CCustomCarPlateMgr::CreatePlateTexture(szText, m_nPlateDesign);
+    rw::Texture* pTex = CCustomCarPlateMgr::CreatePlateTexture(szPlate);
     if (!pTex)
         return;
     CustomCarPlate_TextureDestroy();
@@ -392,15 +379,15 @@ void CVehicle::SetDoorParams(const uint8 params[16])
 {
     // door ratios only do anything on automobiles (CVehicle::OpenDoor is empty)
     if (params[4] <= 1)
-        OpenDoor(nullptr, CAR_BONNET, BONNET, params[4] ? 1.0f : 0.0f, false);
+        OpenDoor(nullptr, CAR_BONNET, BONNET, params[4] ? 1.0f : 0.0f, true);
     if (params[5] <= 1)
-        OpenDoor(nullptr, CAR_BOOT, BOOT, params[5] ? 1.0f : 0.0f, false);
+        OpenDoor(nullptr, CAR_BOOT, BOOT, params[5] ? 1.0f : 0.0f, true);
     // driver, passenger, rear left, rear right
     static const int32 doorNodes[4] = {CAR_DOOR_LF, CAR_DOOR_RF, CAR_DOOR_LR, CAR_DOOR_RR};
     for (int i = 0; i < 4; i++)
     {
         if (params[8 + i] <= 1)
-            OpenDoor(nullptr, doorNodes[i], (eDoors)(FRONT_LEFT_DOOR + i), params[8 + i] ? 1.0f : 0.0f, false);
+            OpenDoor(nullptr, doorNodes[i], (eDoors)(FRONT_LEFT_DOOR + i), params[8 + i] ? 1.0f : 0.0f, true);
         // windows are inverted: 0 is open
         if (params[12 + i] == 0)
             SetWindowOpenFlag((uint8)doorNodes[i]);

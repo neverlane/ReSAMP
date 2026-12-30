@@ -5,11 +5,9 @@
 #include <stdio.h>
 #include <string>
 
-// the longest line LoadLine gives
 #define FILE_LINE_LEN 512
 
-// a line LoadLine gave that's to be skipped: empty or a comment
-#define LINE_IS_EMPTY_OR_COMMENT(pLine) (*(pLine) == '\0' || *(pLine) == '#')
+#define LINE_IS_EMPTY_OR_COMMENT(pLine) (*(pLine) == '\0' || *(pLine) == '#')            // a line LoadLine gave that's to be skipped: empty or a comment
 
 class CFileMgr
 {
@@ -26,13 +24,10 @@ public:
     // a data file's next line, control characters and commas as spaces, without the leading ones. valid until the next
     // call, NULL at the end
     static char* LoadLine(FILE* file);
-    // the same from a file in memory, moves pData and size past the line
-    static char* LoadLine(uint8** ppData, int32& size);
+    static char* LoadLine(uint8** ppData, int32& size);            // the same from a file in memory, moves pData and size past the line
     static int32 CloseFile(FILE* file);
     static int32 GetTotalSize(FILE* file);
-    // a "! " line in the console, each text once as some files are tried again and again
-    static void LogError(const char* pFormat, ...);
-    // that a file didn't open, and whether it's there
+    static void LogError(const char* pFormat, ...);            // a "! " line in the console, each text once as some files are tried again and again
     static void LogOpenError(const char* pFilename);
 
     // the game's folder, with a trailing separator
@@ -41,9 +36,7 @@ public:
         return ms_rootDirName;
     }
 
-    // the user's files (settings, gallery, user tracks), its folders are made at the first call
-    static const char* GetUserDirectory();
-    // the full path of a file in it
+    static const char* GetUserDirectory();            // the user's files (settings, gallery, user tracks), its folders are made at the first call
     static std::string GetUserPath(const char* pFilename);
 
 private:

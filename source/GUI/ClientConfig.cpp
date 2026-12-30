@@ -1,8 +1,11 @@
 #include "ClientConfig.h"
 
 #include "../App/Skeleton.h"
+#include "../Core/Console.h"
 #include "../Core/FileMgr.h"
+#include "../Core/MemoryMgr.h"
 #include "../Core/Platform/platform.h"
+#include "../FrontEnd/MenuSettings.h"
 #include "../Peds/IK/IKChain.h"
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
@@ -36,7 +39,7 @@ CConfig::~CConfig()
 {
     for (int i = 0; i < MAX_ENTRIES; i++)
         if (m_occupied[i])
-            free(m_entries[i].stringValue);
+            CMemoryMgr::Free(m_entries[i].stringValue);
 }
 
 void CConfig::FindFirstFree()
@@ -166,10 +169,14 @@ bool CConfig::Write(const char* name, const char* value, bool readOnly)
     int i = PrepareWrite(name, readOnly);
     if (i < 0)
         return FALSE;
-    char* copy = strdup(value ? value : "");
+    if (!value)
+        value = "";
+    size_t size = strlen(value) + 1;
+    char* copy = (char*)CMemoryMgr::Malloc(size, 0);
     if (!copy)
         return FALSE;
-    free(m_entries[i].stringValue);
+    memcpy(copy, value, size);
+    CMemoryMgr::Free(m_entries[i].stringValue);
     m_entries[i].stringValue = copy;
     m_entries[i].type = VALUE_TYPE_STRING;
     Save();
@@ -280,7 +287,7 @@ static void InitialisePaths()
 // samp only moves the engine's fps cap, the menu frame limiter still gates it. up to 1000 where sa-mp stops at 90
 bool ClientSetFrameLimiter(int fps)
 {
-    if (fps < 20 || fps > 1000)
+    if (fps < MIN_FPS_LIMIT || fps > 1000)
         return false;
     RsGlobal.maxFPS = fps;
     return true;
@@ -295,7 +302,6 @@ void ClientConfigInitialise()
     snprintf(path, sizeof(path), "%s\\sa-mp.cfg", s_dataDirectory);
     g_pConfig = new CConfig(path);
 
-    // gui keys samp reads straight from the config
     g_guiSettings.fontSize = g_pConfig->GetIntValue("fontsize");
     g_guiSettings.fontWeight = g_pConfig->GetIntValue("fontweight");
     const char* face = g_pConfig->GetStringValue("fontface");
@@ -313,7 +319,9 @@ void ClientConfigInitialise()
         g_pConfig->Write("fpslimit", 48);
         limit = 48;
     }
-    ClientSetFrameLimiter(limit);
+    if (!CMenuSettings::HasFpsLimit())
+        ClientSetFrameLimiter(limit);
+    CConsole::SaveConfig();
 
     // deviation: sa-mp's multicore setting is gone, the game always runs on every core
 

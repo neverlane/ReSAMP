@@ -1,19 +1,19 @@
 #include "TimeCycle.h"
 
+#include "../../Core/Exceptions.h"
+#include "../../Core/FileMgr.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Timer.h"
 #include "../../FrontEnd/Frontend.h"
-#include "../../Renderer/World/Coronas.h"
-#include "../../Renderer/World/PostEffects.h"
-#include "../../Renderer/World/Shadows.h"
+#include "../../ModLoader/DataMerge.h"
+#include "../../Vehicles/HandlingMgr.h"
 #include "../Camera/Camera.h"
+#include "../Scene/Coronas.h"
+#include "../Scene/PostEffects.h"
+#include "../Scene/Shadows.h"
 #include "../ZoneCull.h"
 #include "Clock.h"
 #include "Weather.h"
-// for handling.cfg's units
-#include "../../Core/FileMgr.h"
-#include "../../ModLoader/DataMerge.h"
-#include "../../Vehicles/HandlingMgr.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -23,7 +23,7 @@
 float gfLaRiotsLightMult = 1.0f;
 
 CTimeCycleTables CTimeCycle::ms_Tables;
-static_assert(sizeof(CTimeCycleTables) == 0x24a8, "the tables lie back to back, as the original's do");
+VALIDATE_SIZE(CTimeCycleTables, 0x24a8);            // the tables lie back to back, as the original's do
 bool CTimeCycle::m_bExtraColourOn;
 int32 CTimeCycle::m_NumBoxes;
 CColourSet CTimeCycle::m_CurrentColours;
@@ -76,7 +76,7 @@ uint8 (&CTimeCycle::m_fCloudAlpha)[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS] 
 uint8 (&CTimeCycle::m_nHighLightMinIntensity)[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS] = CTimeCycle::ms_Tables.m_nHighLightMinIntensity;
 uint8 (&CTimeCycle::m_nWaterFogAlpha)[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS] = CTimeCycle::ms_Tables.m_nWaterFogAlpha;
 uint8 (&CTimeCycle::m_nDirectionalMult)[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS] = CTimeCycle::ms_Tables.m_nDirectionalMult;
-CTimeCycleBox CTimeCycle::m_aBoxes[32];
+CTimeCycleBox CTimeCycle::m_aBoxes[NUM_TIMECYCLE_BOXES];
 uint32 CTimeCycle::m_CurrentStoredValue;
 CVector CTimeCycle::m_VectorToSun[16];
 float CTimeCycle::m_fShadowFrontX[16];
@@ -95,7 +95,6 @@ float CTimeCycle::m_BrightnessAddedToAmbientRed;
 float CTimeCycle::m_BrightnessAddedToAmbientGreen;
 float CTimeCycle::m_BrightnessAddedToAmbientBlue;
 
-// copies of the current weather types; nothing else reads them
 static int16 oldWeather = CWeather::OldWeatherType, newWeather = CWeather::NewWeatherType;
 
 static uint8 aTimeSamples[NUM_TIMECYCLE_HOURS + 1] = {0, 5, 6, 7, 12, 19, 20, 22, 24};
@@ -278,10 +277,8 @@ void CColourSet::Interpolate(CColourSet* pSet1, CColourSet* pSet2, float Mult1, 
     m_fWaterAlpha = InterpColorFloat(pSet1->m_fWaterAlpha, Mult1, pSet2->m_fWaterAlpha, Mult2);
 }
 
-// the values on a timecyc.dat line
 #define TIMECYC_LINE_VALUES 52
 
-// no colorcycle.dat part; the sun's direction is worked out from two angles
 void CTimeCycle::Initialise(bool bPalFile)
 {
     int32 nAmbR, nAmbG, nAmbB, nAmbR_Obj, nAmbG_Obj, nAmbB_Obj, nSkyTopR, nSkyTopG, nSkyTopB, nSkyBotR, nSkyBotG, nSkyBotB;
@@ -458,6 +455,12 @@ void CTimeCycle::StopExtraColour(bool bFade)
 
 void CTimeCycle::AddOne(CBox& bBox, int16 farClip, int32 index, float percentage, float range, float LODMult)
 {
+    if (m_NumBoxes >= NUM_TIMECYCLE_BOXES)
+    {
+        CFileMgr::LogError("the map has more than %d time cycle zones, the rest is left out", NUM_TIMECYCLE_BOXES);
+        return;
+    }
+
     m_aBoxes[m_NumBoxes].m_bBox = bBox;
     m_aBoxes[m_NumBoxes].m_farClip = farClip;
     m_aBoxes[m_NumBoxes].m_index = index;
@@ -616,14 +619,13 @@ float CTimeCycle::GetAmbientBlue_BeforeBrightness()
     return m_CurrentColours.m_fAmbientBlue_BeforeBrightness * gfLaRiotsLightMult;
 }
 
-// the underwater colours' sky and ambient members are multiplied by DarknessMult, a constant 1.0f
 void CTimeCycle::CalcColoursForPoint(CVector Coors, CColourSet* pResult)
 {
     float TimeInt, TimeInt2, WInt, WInt2;
     float BoxStrength, BoxStrengthLOD, BoxStrengthFarClip[2];
     CTimeCycleBox *currentTCB, *currentTCBLOD, *currentTCBFarClip[2];
-    int16 extraWeather;
-    int32 extraSample;
+    int16 extraWeather = 0;
+    int32 extraSample = 0;
 
     FindTimeCycleBox(Coors, &currentTCBLOD, &BoxStrengthLOD, true, false, NULL);
     FindTimeCycleBox(Coors, &currentTCBFarClip[0], &BoxStrengthFarClip[0], false, true, NULL);
@@ -760,7 +762,6 @@ void CTimeCycle::CalcColoursForPoint(CVector Coors, CColourSet* pResult)
         float Inter = currentTCB->m_percentage * BoxStrength;
         float InterOld = 1.0f - Inter;
 
-        // each group's first channel interpolates the table's value first and the others the result's
         if (m_nSkyTopRed[extraSample][extraWeather] != -1)
         {
             pResult->m_nSkyTopRed = InterpColorInt(pResult->m_nSkyTopRed, InterOld, m_nSkyTopRed[extraSample][extraWeather], Inter);
@@ -925,7 +926,7 @@ void CTimeCycle::CalcColoursForPoint(CVector Coors, CColourSet* pResult)
     pResult->m_fAmbientBlue_BeforeBrightness = pResult->m_fAmbientBlue;
 
     float AmbientMult = 1.0f;
-    float brightnessSetting = FrontEndMenuManager.m_field3c;
+    float brightnessSetting = FrontEndMenuManager.m_PrefsBrightness;
     if (brightnessSetting < 256.0f)
     {
         float Fraction = brightnessSetting / 256.0f;

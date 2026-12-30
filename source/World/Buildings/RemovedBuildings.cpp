@@ -4,20 +4,19 @@
 #include "../Objects/DummyObject.h"
 #include "../Objects/Object.h"
 #include "../Pools.h"
+#include "../Scene/StencilShadows.h"
 #include "../World.h"
 #include "Building.h"
 
 #include <math.h>
 
-// matching buildings and dummies are taken out of the world and kept in a list
-// until the next gmx or disconnect; ipl entities streamed in later are checked before they are added
-// sa-mp 0.3.7 allows 1000 removals per player
-#define MAX_REMOVED_BUILDINGS 1000
+// out of the world until the next gmx or disconnect, sa-mp 0.3.7 allows 1000 removals per player, some servers send more
+#define MAX_REMOVED_BUILDINGS 5000
 #define MAX_REMOVED_ENTITIES 8192
 
 struct RemovedBuilding
 {
-    int iModel; // -1 is every model
+    int iModel;            // -1 is every model
     CVector vecPos;
     float fRadius;
 };
@@ -60,6 +59,7 @@ static void TakeOutOfWorld(CEntity* pEntity, bool bInWorld)
         return;
     if (bInWorld)
         CWorld::Remove(pEntity);
+    RemoveStencilShadow(pEntity);
     s_pRemovedEntities[s_iNumRemovedEntities++] = pEntity;
     // the lod stays, as sa-mp's: servers remove the lod model with its own call
 }
@@ -100,6 +100,10 @@ static void ApplyRemoval(const RemovedBuilding& r)
 
 void RemoveBuilding(int iModel, const CVector& vecPos, float fRadius)
 {
+    // a removal sent again is kept once
+    for (int i = 0; i < s_iNumRemovedBuildings; i++)
+        if (s_RemovedBuildings[i].iModel == iModel && s_RemovedBuildings[i].fRadius == fRadius && s_RemovedBuildings[i].vecPos == vecPos)
+            return;
     if (s_iNumRemovedBuildings >= MAX_REMOVED_BUILDINGS)
         return;
     RemovedBuilding& r = s_RemovedBuildings[s_iNumRemovedBuildings++];

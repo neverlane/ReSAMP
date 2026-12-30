@@ -8,12 +8,11 @@
 
 #include <stddef.h>
 
-#define NUM_QUADTREE_NODES 400 // the node pool's size
+#define NUM_QUADTREE_NODES 400
 
 class CQuadTreeNode
 {
 public:
-    // the children's indices and count
     enum
     {
         TOP_LEFT,

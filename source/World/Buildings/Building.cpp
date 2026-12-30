@@ -1,5 +1,6 @@
 #include "Building.h"
 
+#include "../../Collision/CollisionGrid.h"
 #include "../../ModelInfo/BaseModelInfo.h"
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../Vehicles/HandlingMgr.h"
@@ -12,7 +13,7 @@ CBuilding::CBuilding()
     SetUsesCollision(true);
 }
 
-void* CBuilding::operator new(size_t nSize)
+void* CBuilding::operator new(size_t nSize) noexcept
 {
     return CPools::GetBuildingPool().New();
 }
@@ -30,6 +31,8 @@ void CBuilding::ReplaceWithNewModel(int32 index)
         CStreaming::RemoveModel(m_nModelIndex);
 
     m_nModelIndex = index;
+    // the new one has another collision
+    CCollisionGrid::BuildingsChanged();
 }
 
 bool IsBuildingPointerValid(CBuilding* pBuilding)

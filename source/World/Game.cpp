@@ -8,8 +8,6 @@
 #include "../Collision/SurfaceTable.h"
 #include "../Collision/TempColModels.h"
 #include "../Core/CdStream.h"
-#include "../Core/Exceptions.h"
-#include "../Core/FileMgr.h"
 #include "../Core/Log.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Templates/PtrList.h"
@@ -24,7 +22,7 @@
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
-#include "../Network/NetGame.h" // sa-mp
+#include "../Network/NetGame.h"
 #include "../Peds/Clothes/Clothes.h"
 #include "../Peds/IK/BoneNode.h"
 #include "../Peds/IK/IKChain.h"
@@ -37,7 +35,6 @@
 #include "../Peds/Tasks/TaskBasic.h"
 #include "../Peds/Tasks/TaskJumpFall.h"
 #include "../Plugins/PluginManager.h"
-#include "../Renderer/CustomCarPlateMgr.h"
 #include "../Renderer/CustomRoadsignMgr.h"
 #include "../Renderer/Draw.h"
 #include "../Renderer/Font.h"
@@ -50,18 +47,6 @@
 #include "../Renderer/RwStuff/TxdStore.h"
 #include "../Renderer/Sprite.h"
 #include "../Renderer/Sprite2d.h"
-#include "../Renderer/World/Clouds.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/Skidmarks.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/Effects/WaterCannon.h"
-#include "../Renderer/World/Occlusion.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/RealTimeShadow.h"
-#include "../Renderer/World/Shadows.h"
-#include "../Renderer/World/StencilShadows.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Scripts/Native/CarMod.h"
 #include "../Scripts/Native/World.h"
 #include "../Scripts/Script.h"
@@ -87,6 +72,19 @@
 #include "Pools.h"
 #include "References.h"
 #include "Ropes.h"
+#include "Scene/Clouds.h"
+#include "Scene/Coronas.h"
+#include "Scene/CustomCarPlateMgr.h"
+#include "Scene/Effects/Fx.h"
+#include "Scene/Effects/Skidmarks.h"
+#include "Scene/Effects/SpecialFX.h"
+#include "Scene/Effects/WaterCannon.h"
+#include "Scene/Occlusion.h"
+#include "Scene/PostEffects.h"
+#include "Scene/RealTimeShadow.h"
+#include "Scene/Shadows.h"
+#include "Scene/StencilShadows.h"
+#include "Scene/VisibilityPlugins.h"
 #include "Streaming/FileLoader.h"
 #include "Streaming/Streaming.h"
 #include "Water/WaterCreatures.h"
@@ -168,7 +166,7 @@ bool CGame::Initialise(const char* pDatFile)
 
     CCarMod::Shutdown();
 
-    InitUnknownRenderingSubsystem();
+    InitStencilShadows();
 
     CScriptWorld::Init();
 
@@ -286,7 +284,7 @@ void CGame::Process()
     // sees a paused player
     // here, before the render list is built, so entities the server deletes are not left in it
     // a faded out screen still runs it
-    if (!FrontEndMenuManager.m_field5c)
+    if (!FrontEndMenuManager.m_bMenuActive)
         NetGameProcess();
 
     CWaterLevel::PreRenderWater();
@@ -304,7 +302,7 @@ bool CGame::CanSeeWaterFromCurrArea()
 
 bool CGame::Shutdown()
 {
-    NetGameShutdown(); // sa-mp
+    NetGameShutdown();
 
     g_breakMan.Exit();
     g_interiorMan.Exit();
@@ -348,6 +346,7 @@ bool CGame::Shutdown()
     g_ikChainMan.Exit();
 
     g_realTimeShadowMan.Exit();
+    COcclusion::Shutdown();
 
     CModelInfo::ShutDown();
     CAnimManager::Shutdown();
@@ -399,43 +398,10 @@ bool CGame::Shutdown()
 
 extern bool gPlayerPedVisible;
 
-static void ValidateVersion()
-{
-    char buffer[128];
-    const char* pGta3 = "grandtheftauto3";
-    FILE* id = CFileMgr::OpenFile("models\\coll\\peds.col", "rb");
-    int32 i = 0;
-
-    if (id)
-    {
-        CFileMgr::Seek(id, 100, 0);
-
-        while (i < 128)
-        {
-            CFileMgr::Read(id, &buffer[i], 1);
-            buffer[i] -= 23;
-            if (buffer[i] == 0)
-                break;
-            i++;
-            CFileMgr::Seek(id, 99, 1);
-        }
-
-        if (strncmp(buffer, pGta3, 15) == 0)
-        {
-            CFileMgr::CloseFile(id);
-            return;
-        }
-    }
-
-    // fix: the original stopped in an endless loop
-    FatalError("models\\coll\\peds.col is missing or wrong");
-}
-
 bool CGame::InitialiseRenderWare()
 {
     rw::BBox bbox;
 
-    ValidateVersion();
     CTxdStore::Initialise([](int32 txd) { CStreaming::RemoveModel(txd + RESOURCE_ID_TXD); });
     CVisibilityPlugins::Initialise();
 
@@ -478,9 +444,6 @@ bool CGame::InitialiseRenderWare()
 
     m_pWorkingMatrix1 = rw::Matrix::create();
     m_pWorkingMatrix2 = rw::Matrix::create();
-
-    // gl3 loses no device, so the original's d3d9 restore callback (which reinits the real time shadows,
-    // the mirrors and sa-mp's device objects) has nothing to chain to
 
     return true;
 }
@@ -553,7 +516,6 @@ bool CGame::Init1()
 
     CWeather::Init();
     CCullZones::Init();
-    COcclusion::Init();
     CCollision::Init();
     CBirds::Init();
     CEntryExitManager::Init();
@@ -609,7 +571,6 @@ bool CGame::InitialiseCoreDataAfterRW()
         CLog::Print("! init: bone node manager failed");
         return false;
     }
-    // returns true only when the ik chain manager fails to initialise
     if (!g_ikChainMan.Init())
     {
         CLog::Print("! init: ik chain manager failed");

@@ -78,7 +78,6 @@ void CAnimBlendAssocGroup::CreateAssociations(const char* pAnimBlockName, const 
         return;
     }
 
-    // tested here as well
     if (m_aAssociationArray)
         DestroyAssociations();
 
@@ -176,7 +175,6 @@ void CAnimBlendAssocGroup::CreateAssociations(const char* pAnimBlockName, rw::Cl
         else
         {
             m_aAssociationArray[i].SetAnimId(-1);
-            // the group set in each branch
             m_aAssociationArray[i].SetAnimGrp(m_grpId);
         }
 

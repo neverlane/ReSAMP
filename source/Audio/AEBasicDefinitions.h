@@ -15,10 +15,8 @@ typedef short tSoundReference;
 #define AE_SEMITONES_UP_4 1.2599211f
 #define AE_SEMITONES_UP_5 1.3348398f
 
-// a mission audio slot's position (each coordinate) while it has none, played in the front end
-#define AE_NO_AUDIO_POSITION -1000.0f
+#define AE_NO_AUDIO_POSITION -1000.0f            // a mission audio slot's position (each coordinate) while it has none, played in the front end
 
-// the vehicle audio types (tVehicleAudioSettings::VehicleAudioType)
 enum
 {
     AE_CAR,
@@ -34,7 +32,6 @@ enum
     AE_NO_VEHICLE
 };
 
-// the vehicle audio types for names (tVehicleAudioSettings::VehicleAudioTypeForName)
 enum
 {
     AE_VAT_OFFROAD,

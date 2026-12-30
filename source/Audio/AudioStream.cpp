@@ -4,8 +4,12 @@
 
 #include "../App/App.h"
 #include "../App/Skeleton.h"
+#include "../Core/Charset.h"
+#include "../Core/Threading/Thread.h"
 #include "../FrontEnd/Frontend.h"
 #include "../GUI/ClientConfig.h"
+#include "../GUI/DXUT/FontRender.h"
+#include "../GUI/DXUT/GuiBase.h"
 #include "../GUI/Gui.h"
 #include "../Peds/PlayerPed.h"
 #include "../Peds/PlayerSlots.h"
@@ -46,7 +50,6 @@
 // downloaded ahead of the decoder while the pcm ring is full
 #define STREAM_BUFFER_BYTES (256 * 1024)
 #define PLAYLIST_MAX_BYTES (64 * 1024)
-// a playlist may point at another
 #define PLAYLIST_MAX_DEPTH 3
 // the icy header of a shoutcast v1 reply, which curl takes as an http/0.9 body
 #define ICY_HEADER_MAX_BYTES (16 * 1024)
@@ -58,7 +61,7 @@
 #define PREBUFFER_BUFFERS 10
 #define DECODE_FRAMES 2048
 #define DECODER_MAX_CHANNELS 8
-// a cleo stream's pcm decoded ahead of the game's thread
+#define STREAM_TEXT_CHARS 256
 #define NET_SOURCE_AHEAD_FRAMES (96 * 1024)
 // the least an mp3 read waits for: dr_mp3 asks for 64 kB at once, seconds of a live stream
 #define MP3_MIN_READ 4096
@@ -71,6 +74,9 @@ static char s_szURL[257];
 static CVector s_vecPos;
 static float s_fRadius = 50.0f;
 static bool s_bUsePos;
+static std::mutex s_TextMutex;
+static char s_szTitle[STREAM_TEXT_CHARS * UTF8_MAX_CHAR + 1];
+static char s_szStation[STREAM_TEXT_CHARS * UTF8_MAX_CHAR + 1];
 
 template <typename T>
 static T Min(T a, T b)
@@ -125,7 +131,6 @@ struct CStreamControl
     }
 };
 
-// sa-mp's stream
 static CStreamControl s_Control;
 
 // the http download, on the worker thread: curl's multi interface, pumped while the decoder waits for data
@@ -136,18 +141,20 @@ class CStreamConnection
     CURLM* m_pMulti;
     std::vector<uint8> m_Data;
     size_t m_nReadPos;
-    uint64 m_nConsumed; // bytes read by the decoder, its stream position
+    uint64 m_nConsumed;
     uint64 m_nReceived;
     bool m_bDone;
     std::chrono::steady_clock::time_point m_StartTime;
     std::string m_ContentType;
     // a shoutcast v1 reply's "ICY 200 OK" header, in the body
-    int m_nIcyState; // 0 deciding, 1 in the icy header, 2 audio
+    int m_nIcyState;            // 0 deciding, 1 in the icy header, 2 audio
     std::string m_IcyHeader;
-    // icy metadata blocks interleaved with the audio, dropped
+    // icy metadata blocks interleaved with the audio, taken out of it
+    curl_slist* m_pHeaders;
     uint32 m_nMetaInt;
     uint32 m_nMetaLeft;
-    uint32 m_nMetaSkip;
+    uint32 m_nMetaSize;
+    std::string m_Meta;
 
     void Reset()
     {
@@ -161,10 +168,31 @@ class CStreamConnection
         m_ContentType.clear();
         m_nIcyState = 0;
         m_IcyHeader.clear();
-        m_nMetaInt = m_nMetaLeft = m_nMetaSkip = 0;
+        m_pHeaders = nullptr;
+        m_nMetaInt = m_nMetaLeft = m_nMetaSize = 0;
+        m_Meta.clear();
     }
 
-    // a header line, "name: value"
+    bool IsShown()
+    {
+        return &m_Control == &s_Control;
+    }
+
+    // "StreamTitle='artist - title';StreamUrl='...';", padded with zeros
+    void ParseMetadata()
+    {
+        std::string title;
+        size_t start = m_Meta.find("StreamTitle='");
+        if (start != std::string::npos)
+        {
+            // deviation: up to the quote too, sa-mp cut a title at a ; of its own
+            title = m_Meta.substr(start + strlen("StreamTitle='"));
+            title = title.substr(0, title.find("';")).substr(0, STREAM_TEXT_CHARS);
+        }
+        std::lock_guard<std::mutex> lock(s_TextMutex);
+        ServerToUtf8(title.c_str(), s_szTitle, sizeof(s_szTitle));
+    }
+
     void ParseHeader(const std::string& line)
     {
         size_t colon = line.find(':');
@@ -179,18 +207,30 @@ class CStreamConnection
         }
         else if (name == "icy-metaint")
             m_nMetaInt = (uint32)strtoul(value.c_str(), nullptr, 10);
+        else if (name == "icy-name" && IsShown())
+        {
+            std::lock_guard<std::mutex> lock(s_TextMutex);
+            ServerToUtf8(value.substr(0, STREAM_TEXT_CHARS).c_str(), s_szStation, sizeof(s_szStation));
+        }
     }
 
     void AppendAudio(const uint8* pData, size_t size)
     {
         while (size)
         {
-            if (m_nMetaSkip)
+            if (m_nMetaSize)
             {
-                size_t n = Min<size_t>(size, m_nMetaSkip);
-                m_nMetaSkip -= (uint32)n;
+                size_t n = Min<size_t>(size, m_nMetaSize - m_Meta.size());
+                m_Meta.append((const char*)pData, n);
                 pData += n;
                 size -= n;
+                if (m_Meta.size() == m_nMetaSize)
+                {
+                    if (IsShown())
+                        ParseMetadata();
+                    m_Meta.clear();
+                    m_nMetaSize = 0;
+                }
             }
             else if (!m_nMetaInt)
             {
@@ -200,7 +240,7 @@ class CStreamConnection
             else if (!m_nMetaLeft)
             {
                 // the metadata's length byte, in 16-byte blocks
-                m_nMetaSkip = pData[0] * 16;
+                m_nMetaSize = pData[0] * 16;
                 m_nMetaLeft = m_nMetaInt;
                 pData++;
                 size--;
@@ -268,7 +308,6 @@ class CStreamConnection
             std::string line = Trim(header.substr(pos, eol - pos));
             if (bStatus)
             {
-                // "ICY 200 OK"
                 if (atoi(line.c_str() + 4) != 200)
                     return false;
                 bStatus = false;
@@ -296,7 +335,6 @@ class CStreamConnection
         CStreamConnection* pConn = (CStreamConnection*)pUser;
         size_t bytes = size * count;
         std::string line = Trim(std::string(pData, bytes));
-        // each response of a redirect starts over
         if (line.compare(0, 5, "HTTP/") == 0)
         {
             pConn->m_ContentType.clear();
@@ -359,8 +397,12 @@ public:
         curl_easy_setopt(m_pEasy, CURLOPT_WRITEDATA, this);
         curl_easy_setopt(m_pEasy, CURLOPT_HEADERFUNCTION, OnHeader);
         curl_easy_setopt(m_pEasy, CURLOPT_HEADERDATA, this);
-        // bass asked for shoutcast metadata (Icy-MetaData: 1) and nothing read it; it isn't asked for, and a
-        // server sending it anyway has its blocks dropped
+        // the title comes in the metadata; a server sending it unasked has its blocks taken out all the same
+        if (IsShown())
+        {
+            m_pHeaders = curl_slist_append(nullptr, "Icy-MetaData: 1");
+            curl_easy_setopt(m_pEasy, CURLOPT_HTTPHEADER, m_pHeaders);
+        }
 #if LIBCURL_VERSION_NUM >= 0x081400
         // the cleanup doesn't wait for a resolver thread stuck in getaddrinfo
         curl_multi_setopt(m_pMulti, CURLMOPT_QUICK_EXIT, 1L);
@@ -391,12 +433,12 @@ public:
             curl_multi_remove_handle(m_pMulti, m_pEasy);
         if (m_pEasy)
             curl_easy_cleanup(m_pEasy);
+        curl_slist_free_all(m_pHeaders);
         if (m_pMulti)
             curl_multi_cleanup(m_pMulti);
         Reset();
     }
 
-    // runs the transfer for up to timeoutMs, woken early by data or a stop
     void Pump(int timeoutMs)
     {
         if (m_bDone)
@@ -451,6 +493,15 @@ public:
         return m_nConsumed;
     }
 
+    void SetTitle(const char* szArtist, const char* szTitle)
+    {
+        if (!IsShown())
+            return;
+        std::string title = szArtist && szTitle ? std::string(szArtist) + " - " + szTitle : szTitle ? szTitle : szArtist ? szArtist : "";
+        std::lock_guard<std::mutex> lock(s_TextMutex);
+        Utf8Copy(s_szTitle, sizeof(s_szTitle), title.c_str(), STREAM_TEXT_CHARS);
+    }
+
     // waits for numBytes without reading them, returns what's buffered
     size_t Peek(size_t numBytes)
     {
@@ -476,7 +527,6 @@ public:
         return n;
     }
 
-    // forward only, by reading
     bool Skip(uint64 numBytes)
     {
         uint8 discard[4096];
@@ -490,7 +540,6 @@ public:
         return true;
     }
 
-    // keeps the download flowing while the decoder waits for room in the pcm ring
     void Idle(int timeoutMs)
     {
         if (GetBuffered() < STREAM_BUFFER_BYTES)
@@ -557,11 +606,9 @@ public:
     uint32 m_nSampleRate = 0;
 
     virtual ~CStreamDecoder() {}
-    // 0 at the stream's end
     virtual uint32 Read(float* pOut, uint32 numFrames) = 0;
 };
 
-// mpeg 1/2/2.5 layers 1 to 3
 class CMp3Decoder : public CStreamDecoder
 {
     drmp3 m_Mp3;
@@ -645,6 +692,15 @@ class CVorbisDecoder : public CStreamDecoder
 {
     OggVorbis_File m_File;
     bool m_bInitialised = false;
+    CStreamConnection* m_pConn = nullptr;
+    int m_nLink = 0;
+
+    void ReadComments()
+    {
+        vorbis_comment* pComment = ov_comment(&m_File, -1);
+        if (pComment)
+            m_pConn->SetTitle(vorbis_comment_query(pComment, "artist", 0), vorbis_comment_query(pComment, "title", 0));
+    }
 
 public:
     ~CVorbisDecoder()
@@ -663,6 +719,8 @@ public:
             return false;
         m_nChannels = pInfo->channels;
         m_nSampleRate = pInfo->rate;
+        m_pConn = pConn;
+        ReadComments();
         return true;
     }
     uint32 Read(float* pOut, uint32 numFrames) override
@@ -672,7 +730,6 @@ public:
             float** ppPCM;
             int bitstream;
             long frames = ov_read_float(&m_File, &ppPCM, numFrames, &bitstream);
-            // a gap in the data, skipped
             if (frames == OV_HOLE)
                 continue;
             if (frames <= 0)
@@ -682,6 +739,11 @@ public:
                 return 0;
             m_nChannels = pInfo->channels;
             m_nSampleRate = pInfo->rate;
+            if (bitstream != m_nLink)
+            {
+                m_nLink = bitstream;
+                ReadComments();
+            }
             for (long i = 0; i < frames; i++)
             {
                 for (uint32 c = 0; c < m_nChannels; c++)
@@ -745,7 +807,6 @@ static eStreamFormat DetectFormat(CStreamConnection& conn)
         return STREAM_FORMAT_NONE;
 
     size_t start = 0;
-    // a playlist's utf-8 bom
     if (size >= 3 && pData[0] == 0xEF && pData[1] == 0xBB && pData[2] == 0xBF)
         start = 3;
 
@@ -886,7 +947,6 @@ class CStreamOutput
     ALuint m_nSource = 0;
     ALuint m_aBuffers[QUEUE_BUFFERS] = {};
     std::vector<ALuint> m_FreeBuffers;
-    // the frames short of a buffer
     std::vector<float> m_Pending;
     uint32 m_nSampleRate = 0;
 
@@ -971,7 +1031,6 @@ public:
     // blocks while the queue is full; false on a stop
     bool Write(const float* pFrames, uint32 numFrames, uint32 channels, uint32 sampleRate, CStreamConnection& conn)
     {
-        // a queue's buffers share their rate, the old one's play out first
         if (sampleRate != m_nSampleRate)
         {
             if (m_nSampleRate && !Drain(conn))
@@ -1008,7 +1067,6 @@ public:
     }
 };
 
-// connects through any playlist, null if nothing plays
 static CStreamDecoder* Connect(std::string url, CStreamConnection& conn, CStreamControl& control)
 {
     for (int depth = 0; depth <= PLAYLIST_MAX_DEPTH && !control.m_bStopRequested; depth++)
@@ -1032,7 +1090,6 @@ static CStreamDecoder* Connect(std::string url, CStreamConnection& conn, CStream
     return nullptr;
 }
 
-// decodes into the mixer until the stream ends or a stop
 static void Worker(std::string url)
 {
     {
@@ -1088,6 +1145,7 @@ void AudioStreamPlay(const char* szURL, const CVector& vecPos, float fRadius, bo
     s_vecPos = vecPos;
     s_fRadius = fRadius;
     s_bUsePos = bUsePos;
+    s_szTitle[0] = s_szStation[0] = 0;
     // sa-mp.cfg audiomsgoff, toggled by /audiomsg
     if (!(g_pConfig && g_pConfig->GetIntValue("audiomsgoff")) && pChatWindow)
         pChatWindow->AddInfoMessage("Audio stream: %s", s_szURL);
@@ -1096,7 +1154,7 @@ void AudioStreamPlay(const char* szURL, const CVector& vecPos, float fRadius, bo
     s_bActive = true;
     try
     {
-        std::thread(Worker, std::string(s_szURL)).detach();
+        CThread::Start("Audio url", THREADPRIORITY_NORMAL, Worker, std::string(s_szURL)).detach();
     }
     catch (...)
     {
@@ -1121,7 +1179,6 @@ public:
     std::deque<SNetPcmChunk> m_Chunks;
     uint32 m_nQueuedFrames = 0;
     std::atomic<bool> m_bWorkerDone{false};
-    // the game's thread and the worker
     std::atomic<int> m_nRefs{2};
 
     void Release()
@@ -1179,7 +1236,7 @@ CNetAudioSource* NetAudioSourceOpen(const char* szURL)
     CNetAudioSource* pSource = new CNetAudioSource;
     try
     {
-        std::thread(NetWorker, pSource, std::string(szURL)).detach();
+        CThread::Start("Audio url 3d", THREADPRIORITY_NORMAL, NetWorker, pSource, std::string(szURL)).detach();
     }
     catch (...)
     {
@@ -1253,7 +1310,6 @@ void AudioStreamProcess()
     // sa-mp's volumes on bass' 0..10000 stream volume: 7000 at full radio, 8000 at a positional stream's centre
     float fRadioVolume = GetRadioVolume();
     float fGain = 0.0f;
-    // sa-mp's GetForegroundWindow() == the game's window
     if (!GuiIsMenuVisible() && IsForeground())
     {
         if (s_bUsePos)
@@ -1267,4 +1323,20 @@ void AudioStreamProcess()
             fGain = fRadioVolume * 0.7f;
     }
     s_fGain = fGain;
+}
+
+void AudioStreamDraw()
+{
+    if (!s_bActive)
+        return;
+    char szText[sizeof(s_szTitle) + sizeof(s_szStation) + 3];
+    {
+        std::lock_guard<std::mutex> lock(s_TextMutex);
+        if (!s_szTitle[0] || !s_szStation[0])
+            return;
+        snprintf(szText, sizeof(szText), "%s - %s", s_szTitle, s_szStation);
+    }
+    int height = GuiScreenHeight();
+    RECT rect = {15, height - 20, GuiScreenWidth(), height + 10};
+    pDefaultFont->DrawLittleText(szText, rect, DT_NOCLIP, 0x99ffffff, false);
 }

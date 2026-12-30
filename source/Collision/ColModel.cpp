@@ -9,6 +9,9 @@
 #include "ColTriangle.h"
 #include "Collision.h"
 
+#include <atomic>
+#include <mutex>
+
 #include <new>
 
 CBoundingBox::CBoundingBox()
@@ -142,6 +145,7 @@ CCollisionData& CCollisionData::Copy(const CCollisionData& cCol)
             m_pBoxArray[i] = cCol.m_pBoxArray[i];
     }
 
+    CCollision::RemoveTrianglePlanes(this);
     if (cCol.m_nNoOfTriangles == 0)
     {
         m_nNoOfTriangles = 0;
@@ -240,25 +244,29 @@ CCollisionData& CCollisionData::Copy(const CCollisionData& cCol)
     return *this;
 }
 
-// the pointer-aligned slots after the planes: the link pointer, then the tree's
-static void** LinkSlot(CColTrianglePlane* aPlanes, int32 nTriangles)
+static CColTriangleBvh** TreeSlot(CColTrianglePlane* aPlanes, int32 nTriangles)
 {
     uintptr_t ptr = (uintptr_t)&aPlanes[nTriangles];
     ptr = (ptr + sizeof(void*) - 1) & ~(uintptr_t)(sizeof(void*) - 1);
-    return (void**)ptr;
+    return (CColTriangleBvh**)ptr;
 }
 
 void CCollisionData::CalculateTrianglePlanes()
 {
-    // room for the link pointer after the planes (SetLinkPtr)
-    m_pTrianglePlaneArray = (CColTrianglePlane*)CMemoryMgr::Malloc(
-        // room for an 8-byte link pointer at an 8-byte boundary too, and the tree's after it
-        m_nNoOfTriangles * sizeof(CColTrianglePlane) + sizeof(CColTrianglePlane) + 2 * sizeof(void*), 0);
+    // two jobs may ask for them at once. who doesn't wait here sees them only when they're ready
+    static std::mutex s_mutex;
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (m_pTrianglePlaneArray)
+        return;
+
+    CColTrianglePlane* aPlanes = (CColTrianglePlane*)CMemoryMgr::Malloc(m_nNoOfTriangles * sizeof(CColTrianglePlane) + 2 * sizeof(void*), 0);
 
     for (int32 i = 0; i < m_nNoOfTriangles; i++)
-        m_pTrianglePlaneArray[i].Set(m_pTriCompressedVectorArray, m_pTriangleArray[i]);
+        aPlanes[i].Set(m_pTriCompressedVectorArray, m_pTriangleArray[i]);
 
-    LinkSlot(m_pTrianglePlaneArray, m_nNoOfTriangles)[1] = CColTriangleBvh::Build(this);
+    *TreeSlot(aPlanes, m_nNoOfTriangles) = CColTriangleBvh::Build(this);
+    std::atomic_thread_fence(std::memory_order_release);
+    m_pTrianglePlaneArray = aPlanes;
 }
 
 // the vectors are compressed here, 1/128 to a unit (CompressedFloat.h)
@@ -286,19 +294,9 @@ void CCollisionData::RemoveTrianglePlanes()
     m_pTrianglePlaneArray = NULL;
 }
 
-void CCollisionData::SetLinkPtr(CLink<CCollisionData*>* pLink)
-{
-    LinkSlot(m_pTrianglePlaneArray, m_nNoOfTriangles)[0] = pLink;
-}
-
-CLink<CCollisionData*>* CCollisionData::GetLinkPtr()
-{
-    return (CLink<CCollisionData*>*)LinkSlot(m_pTrianglePlaneArray, m_nNoOfTriangles)[0];
-}
-
 CColTriangleBvh* CCollisionData::GetTriangleBvh()
 {
-    return m_pTrianglePlaneArray ? (CColTriangleBvh*)LinkSlot(m_pTrianglePlaneArray, m_nNoOfTriangles)[1] : NULL;
+    return m_pTrianglePlaneArray ? *TreeSlot(m_pTrianglePlaneArray, m_nNoOfTriangles) : NULL;
 }
 
 // the m_deleteUncompressed bit decides whether the data is freed at all
@@ -328,6 +326,7 @@ void CColModel::MakeMultipleAlloc()
 
     p_newCollData->Copy(*m_pColData);
 
+    CCollision::RemoveTrianglePlanes(m_pColData);
     CMemoryMgr::Free(m_pColData);
     m_pColData = p_newCollData;
     m_useSingleAlloc = false;
@@ -460,10 +459,28 @@ void CColModel::RemoveTrianglePlanes()
         m_pColData->RemoveTrianglePlanes();
 }
 
-// the third bit starts set
 CColModel::CColModel() : m_pColData(NULL), m_level(0), m_hasCollisionVolumes(false), m_useSingleAlloc(false)
 {
     m_deleteUncompressed = true;
+}
+
+CColModel::CColModel(CColModel&& other) : CColModel()
+{
+    m_level = other.m_level;
+    Take(other);
+}
+
+void CColModel::Take(CColModel& other)
+{
+    GetBoundSphere() = other.GetBoundSphere();
+    GetBoundBox() = other.GetBoundBox();
+    m_hasCollisionVolumes = other.m_hasCollisionVolumes;
+    if (other.m_pColData)
+    {
+        m_pColData = other.m_pColData;
+        m_useSingleAlloc = other.m_useSingleAlloc;
+        other.m_pColData = NULL;
+    }
 }
 
 void* CColModel::operator new(size_t nSize)

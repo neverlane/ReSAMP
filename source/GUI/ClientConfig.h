@@ -59,15 +59,13 @@ private:
 
 extern CConfig* g_pConfig;
 
-// <user files>\SAMP, falls back to the working dir
-const char* ClientGetDataDirectory();
+const char* ClientGetDataDirectory();            // <user files>\SAMP, falls back to the working dir
 
-// creates the data dir and g_pConfig, copies the gui keys into g_guiSettings
-void ClientConfigInitialise();
+void ClientConfigInitialise();            // creates the data dir and g_pConfig, copies the gui keys into g_guiSettings
 void ClientConfigShutdown();
 
-// 20-90, false when out of range
-bool ClientSetFrameLimiter(int fps);
+#define MIN_FPS_LIMIT 20
 
-// head follows the camera, sa-mp.cfg disableheadmove
-extern bool g_bHeadMove;
+bool ClientSetFrameLimiter(int fps);            // MIN_FPS_LIMIT to 1000, false when out of range
+
+extern bool g_bHeadMove;            // head follows the camera, sa-mp.cfg disableheadmove

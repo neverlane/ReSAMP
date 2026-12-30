@@ -5,12 +5,12 @@
 
 #include <stddef.h>
 
-// no members of its own
 class CBuilding : public CEntity
 {
 public:
     CBuilding();
-    static void* operator new(size_t nSize);
+    // NULL when the pool is full, noexcept has new check it before the constructor runs
+    static void* operator new(size_t nSize) noexcept;
     static void operator delete(void* pVoid);
     void ReplaceWithNewModel(int32 index);
 };
@@ -27,5 +27,4 @@ public:
     virtual void PreRender();
 };
 
-// building.cpp's
 bool IsBuildingPointerValid(CBuilding* pBuilding);

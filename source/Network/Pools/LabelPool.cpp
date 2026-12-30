@@ -25,20 +25,20 @@ void CLabelPool::New(uint16 wLabelID, const char* szText, uint32 dwColor, CVecto
     if (GetSlotState(wLabelID))
         Delete(wLabelID);
 
-    TEXT_LABELS* pLabel = TakeSlot(wLabelID);
+    TEXT_LABELS* pTextLabel = TakeSlot(wLabelID);
     // sa-mp: room for 399 characters, ~k~ key tokens expanded as in the chat
     size_t len = szText ? strlen(szText) : 0;
     size_t size = len + 1 < 400 * UTF8_MAX_CHAR ? 400 * UTF8_MAX_CHAR : len + 1;
-    pLabel->text = new char[size];
-    memcpy(pLabel->text, szText ? szText : "", len + 1);
-    ChatPrepareMessage(pLabel->text, 399, (int)size);
+    pTextLabel->text = new char[size];
+    memcpy(pTextLabel->text, szText ? szText : "", len + 1);
+    ChatPrepareMessage(pTextLabel->text, 399, (int)size);
     // the server sends rgba, the label draws argb
-    pLabel->color = (dwColor << 24) | (dwColor >> 8);
-    pLabel->pos = vecPos;
-    pLabel->drawDistance = fDrawDistance;
-    pLabel->useLineOfSight = bUseLOS;
-    pLabel->attachedToPlayerID = wAttachedToPlayerID;
-    pLabel->attachedToVehicleID = wAttachedToVehicleID;
+    pTextLabel->color = (dwColor << 24) | (dwColor >> 8);
+    pTextLabel->pos = vecPos;
+    pTextLabel->drawDistance = fDrawDistance;
+    pTextLabel->useLineOfSight = bUseLOS;
+    pTextLabel->attachedToPlayerID = wAttachedToPlayerID;
+    pTextLabel->attachedToVehicleID = wAttachedToVehicleID;
 }
 
 bool CLabelPool::Delete(uint16 wLabelID)
@@ -50,7 +50,7 @@ bool CLabelPool::Delete(uint16 wLabelID)
     return true;
 }
 
-void CLabelPool::Draw()
+void CLabelPool::BeforeRender()
 {
     if (!pLabel)
         return;
@@ -60,8 +60,7 @@ void CLabelPool::Draw()
         return;
     CLocalPlayer* pLocal = pNetGame->GetPlayerPool()->GetLocalPlayer();
     CVector vecCam = TheCamera.GetPosition();
-    // distance reference is the camera while spectating or in rc mode
-    CVector vecRef = (pLocal->IsSpectating() || pLocal->IsInRCMode()) ? vecCam : pLocalPed->GetPosition();
+    CVector vecRef = pLocal->GetViewPosition();
 
     for (int i = 0; i <= GetLastId(); i++)
     {
@@ -104,6 +103,6 @@ void CLabelPool::Draw()
                 continue;
             vecPos = pText->pos;
         }
-        pLabel->Draw(&vecPos, pText->text, pText->color, bShadow, pText->useLineOfSight);
+        pLabel->Store(vecPos, pText->text, pText->color, bShadow, pText->useLineOfSight);
     }
 }

@@ -2,8 +2,7 @@
 
 #include "../../Core/_types.h"
 
-// the clock's speed a new game starts with: a game minute per real second
-#define CLOCK_DEFAULT_MS_PER_GAME_MINUTE 1000
+#define CLOCK_DEFAULT_MS_PER_GAME_MINUTE 1000            // a game minute per real second
 
 class CClock
 {

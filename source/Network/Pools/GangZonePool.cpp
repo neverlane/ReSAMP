@@ -7,6 +7,8 @@
 #include "../../Renderer/Color.h"
 #include "../NetGame.h"
 
+#include <vector>
+
 #define GANG_ZONE_FLASH_TIME 500
 
 void CGangZonePool::New(uint16 wZone, float fMinX, float fMinY, float fMaxX, float fMaxY, uint32 dwColor)
@@ -48,7 +50,21 @@ void CGangZonePool::Delete(uint16 wZone)
         FreeSlot(wZone);
 }
 
-void CGangZonePool::Draw(bool bFullMap)
+struct SDrawnGangZone
+{
+    CRect rect;
+    CRGBA colour;
+};
+static std::vector<SDrawnGangZone> s_aDrawnZones;
+
+void NetGangZonesBeforeRender()
+{
+    s_aDrawnZones.clear();
+    if (pNetGame && pNetGame->GetGangZonePool())
+        pNetGame->GetGangZonePool()->BeforeRender();
+}
+
+void CGangZonePool::BeforeRender()
 {
     bool bAlt = (TickCount() / GANG_ZONE_FLASH_TIME) & 1;
     for (int i = 0; i <= GetLastId(); i++)
@@ -59,13 +75,15 @@ void CGangZonePool::Draw(bool bFullMap)
         uint32 c = pZone->bFlashing && bAlt ? pZone->dwAltColor : pZone->dwColor;
         // sa-mp hands over min x, max y, max x, min y as the rect's memory (left, top, right, bottom) and the
         // colour dword as the CRGBA's bytes, so red is the low byte
-        CRect rect(pZone->fRect[0], pZone->fRect[1], pZone->fRect[2], pZone->fRect[3]);
-        CRadar::DrawAreaOnRadar(rect, CRGBA((uint8)c, (uint8)(c >> 8), (uint8)(c >> 16), (uint8)(c >> 24)), bFullMap);
+        s_aDrawnZones.push_back({CRect(pZone->fRect[0], pZone->fRect[1], pZone->fRect[2], pZone->fRect[3]), CRGBA((uint8)c, (uint8)(c >> 8), (uint8)(c >> 16), (uint8)(c >> 24))});
     }
 }
 
 void NetDrawGangZones(bool bFullMap)
 {
-    if (pNetGame && pNetGame->GetGangZonePool())
-        pNetGame->GetGangZonePool()->Draw(bFullMap);
+    // the menu's map is drawn without the radar's step
+    if (bFullMap)
+        NetGangZonesBeforeRender();
+    for (const SDrawnGangZone& zone : s_aDrawnZones)
+        CRadar::DrawAreaOnRadar(zone.rect, zone.colour, bFullMap);
 }

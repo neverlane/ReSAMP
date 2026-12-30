@@ -80,14 +80,14 @@ void CWeaponInfo::Initialise()
 
 void CWeaponInfo::LoadWeaponData()
 {
-    eWeaponType WeaponType;
+    eWeaponType WeaponType = WEAPONTYPE_UNARMED;
     int16 WeaponTypeSlot;
     char* pLine;
     bool bAssocWeaponModel = false;
     char aIdent[8];
     char aWeaponName[32], aFireType[32];
     float fRange1, fRange2;
-    int32 nModelId, nModelId2;
+    int32 nModelId = 0, nModelId2;
     int32 nRSampleA, nRSampleB;
     int32 nRSampleCrouchedA, nRSampleCrouchedB;
     int32 nSlot;
@@ -167,6 +167,8 @@ void CWeaponInfo::LoadWeaponData()
                     WeaponTypeSlot = WeaponType + WEAPONTYPE_LAST_WEAPONTYPE - WEAPONTYPE_PISTOL + NUM_WEAPON_TYPES_WITH_SKILL;
                 else if (nSkillLevel == WEAPONSKILL_SPECIAL)
                     WeaponTypeSlot = WeaponType + WEAPONTYPE_LAST_WEAPONTYPE - WEAPONTYPE_PISTOL + 2 * NUM_WEAPON_TYPES_WITH_SKILL;
+                else            // no such skill level
+                    continue;
             }
             else
             {
@@ -251,6 +253,11 @@ void CWeaponInfo::LoadWeaponData()
                     break;
             }
             nFindAnimGroup -= ANIM_ATTACK_PYTHON;
+            if (nFindAnimGroup < 0 || nFindAnimGroup >= NUM_WEAPON_AIM_OFFSETS)
+            {
+                CFileMgr::LogError("weapon.dat: %s isn't a weapon's animation group, its aim line is left out", aAnimGroupName);
+                continue;
+            }
             ms_aWeaponAimOffsets[nFindAnimGroup].fAimFromX = vecFireOffset.x;
             ms_aWeaponAimOffsets[nFindAnimGroup].fAimFromZ = vecFireOffset.z;
             ms_aWeaponAimOffsets[nFindAnimGroup].fDuckAimX = fRange1;
@@ -320,7 +327,7 @@ int32 CWeaponInfo::GetSkillStatIndex(eWeaponType WeaponType)
     if (WeaponType < WEAPONTYPE_PISTOL || WeaponType > WEAPONTYPE_TEC9)
         return -1;
 
-    int32 nWeaponIndex;
+    int32 nWeaponIndex = 0;
 
     if (WeaponType > WEAPONTYPE_M4)
     {

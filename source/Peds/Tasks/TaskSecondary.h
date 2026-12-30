@@ -19,40 +19,27 @@ class CPed;
 class CTaskUtilityLineUpPedWithCar;
 class CVehicle;
 
-// CTaskComplexFacial's pause between expressions, how long a chewing ped chews and the chance (out of 100) that a ped
-// chews
 #define FACIAL_PAUSE_TIME 5000
 #define FACIAL_CHEW_TIME 5000
-#define FACIAL_CHEW_CHANCE 70 // a ped chews if the 0 to 100 roll is above it
+#define FACIAL_CHEW_CHANCE 70            // a ped chews if the 0 to 100 roll is above it
 
 // CTaskSimpleHoldEntity's m_nOrientateFlags: only 0x10 is tested (the entity takes the bone's whole matrix and turns
 // with the hand); without it, it keeps the ped's matrix turned by m_fHeadingOffset
 #define HOLD_ENTITY_ORIENTATE_PED 1
 #define HOLD_ENTITY_ORIENTATE_BONE 0x10
 
-// DropEntity: a thrown entity's extra speed, along the ped's forward (a random range), right (either way) and up
-// axes, and the quiet sound a stealable one makes when the player throws it
 #define HOLD_ENTITY_THROW_MIN_FORWARD_SPEED 0.03f
 #define HOLD_ENTITY_THROW_MAX_FORWARD_SPEED 0.06f
 #define HOLD_ENTITY_THROW_MAX_SIDE_SPEED 0.03f
 #define HOLD_ENTITY_THROW_UP_SPEED 0.01f
 
-// ChoosePutDownHeight's line test, ahead of the ped's feet, and the heights (below the ped's position) that pick the
-// high (ANIM_CARRY_BOX_105) and middle (ANIM_CARRY_BOX_05) put-down anims
+// heights below the ped's position, the put-down anim is chosen by them
 #define PUTDOWN_TEST_FORWARD_DIST 0.65f
 #define PUTDOWN_TEST_START_HEIGHT 0.2f
 #define PUTDOWN_TEST_DEPTH 1.5f
 #define PUTDOWN_HIGH_MAX_DROP 0.2f
 #define PUTDOWN_MIDDLE_MAX_DROP 0.7f
 
-// CTaskComplexGoPickUpEntity: an entity this many times longer than it is wide is picked up across its long side;
-// one tipped further than this up.z is set upright first; the go-to's target radius, the heading it then achieves,
-// the height under which the middle pick-up anim plays, and the stick push that, away from the target, aborts the
-// player's walk to it
-
-// CTaskSimpleDuck: m_nCountDownFrames' no countdown and its reset while the duck is in control; the random time (ms)
-// a restarted shots-whizzing duck's counter starts from; ControlDuckMove's per-step change of the forward command and
-// the stick thresholds that turn it into a full sidestep
 #define DUCK_NO_COUNTDOWN 0xff
 #define DUCK_IN_CONTROL_COUNTDOWN_FRAMES 4
 #define DUCK_MOVE_ACCEL 0.07f
@@ -62,7 +49,6 @@ class CVehicle;
 class CTaskSimpleFacial : public CTaskSimple
 {
 public:
-    // m_type's values
     enum
     {
         FACIAL_SURPRISEPANIC,
@@ -242,8 +228,8 @@ class CTaskComplexGoPickUpEntity : public CTaskComplex
     CVector m_vecAttachOffset;
     CVector m_vecGoTargetOffset;
     uint32 m_nStartTime;
-    static uint32 MAX_GOTO_TIME;
-    static uint32 MAX_PICKUP_TIME;
+    static constexpr uint32 MAX_GOTO_TIME = 5000;
+    static constexpr uint32 MAX_PICKUP_TIME = 8000;
     AssocGroupId m_nAnimGroup;
     bool m_bAnimsReferenced;
 

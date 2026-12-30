@@ -5,7 +5,7 @@
 // the menus that can be open at once (MenuInUse's size), a menu's columns and items, the length of an item's and a
 // header's GXT key, a car colour grid's columns and colours, and the "none" that CheckForAccept and CheckForSelected
 // return for a menu that isn't open (CurrentOptionInUse until an item is accepted; Process takes it for all menus)
-#define MAX_NUM_MENUS 2
+#define MAX_NUM_MENUS 4
 #define MAX_MENU_COLUMNS 4
 #define MAX_MENU_ITEMS 12
 #define MENU_ITEM_TEXT_LENGTH 10
@@ -61,7 +61,6 @@ public:
     int8 CurrentOptionInUse;
 };
 
-// CSelectableMenu::type's values (CMenuSystem::CreateNewMenu's type)
 enum
 {
     MENU_TYPE_STANDARD,

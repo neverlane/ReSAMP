@@ -7,7 +7,8 @@
 #include "../../Collision/ColModel.h"
 #include "../../Collision/ColPoint.h"
 #include "../../Collision/ColSphere.h"
-#include "../../Core/General.h"
+#include "../../Collision/Collision.h"
+#include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Vector2D.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/HierarchyIds.h"
@@ -26,17 +27,14 @@
 #include "../Input/Pad.h"
 #include "../Ped.h"
 #include "../PedIntelligence.h"
+#include "../PedPlacement.h"
 #include "../PlayerPed.h"
 #include "Task.h"
 #include "TaskCar.h"
 #include "TaskCarAccessories.h"
 #include "TaskTypes.h"
-// for CTaskUtilityLineUpPedWithCar::ProcessPed
-#include "../../Collision/Collision.h"
-#include "../PedPlacement.h"
 
 const float CCarEnterExit::ms_fMaxSpeed_PlayerCanDragPedOut = 0.2f;
-float CCarEnterExit::ms_fPlayerMinQuitTime = 500.0f;
 CVector CCarEnterExit::ms_vecPedGetUpAnimOffset;
 CVector CCarEnterExit::ms_vecPedQuickDraggedOutCarAnimOffset;
 bool CCarEnterExit::ms_bPedOffsetsCalculated;
@@ -320,6 +318,8 @@ CVector CCarEnterExit::GetPositionToOpenCarDoor(const CVehicle& vehicle, const i
             iOffsetType = CVehicleAnimGroup::ANIM_OFFSET_GET_IN_REAR_DOOR;
         else if (iDoor == CAR_WINDSCREEN)
             iOffsetType = CVehicleAnimGroup::ANIM_OFFSET_GET_IN_WINDOW;
+        else            // no door, as for a passenger past the back seats: the offset is dropped below
+            iOffsetType = CVehicleAnimGroup::ANIM_OFFSET_GET_IN_FRONT_DOOR;
         vecAnimationOffset = CVehicleAnimGroupData::ComputeAnimDoorOffsets(vehicle.pHandling->AnimGroup, iOffsetType);
 
         switch (iDoor)
@@ -697,7 +697,7 @@ bool CCarEnterExit::IsPlayerToQuitCarEnter(const CPed& ped, const CVehicle& vehi
     else if (bAtTheCar || (float)(CTimer::GetTimeInMilliseconds() - iEnterCarStartTime) > ms_fPlayerMinQuitTime)
     {
         CVector2D vecStick(pPad->GetPedWalkLeftRight(), pPad->GetPedWalkUpDown());
-        float fInputDirn = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vecStick.x, vecStick.y) - TheCamera.Orientation;
+        float fInputDirn = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vecStick.x, vecStick.y) - ped.GetAim().fOrientation;
         float fInputMag = vecStick.Magnitude() * (1.0f / PAD_STICK_RANGE);
         if (fInputDirn > fTaskHeading + PI)
             fInputDirn -= (2.0f * PI);
@@ -1126,7 +1126,6 @@ bool CTaskUtilityLineUpPedWithCar::ProcessPed(CPed* pPed, CVehicle* pVehicle, CA
     {
         if (pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE && pAnim && pAnim->GetAnimId() != ANIM_VEH_GETIN_WINDOW)
         {
-            float fBlendDelta;
             if (pAnim->GetAnimId() == ANIM_VEH_GETOUT_FRONT_LHS || pAnim->GetAnimId() == ANIM_VEH_GETOUT_FRONT_RHS || pAnim->GetAnimId() == ANIM_VEH_GETOUT_REAR_LHS ||
                 pAnim->GetAnimId() == ANIM_VEH_GETOUT_REAR_RHS)
                 fBlendDelta = 1.0f - fXBlend;
@@ -1149,7 +1148,7 @@ bool CTaskUtilityLineUpPedWithCar::ProcessPed(CPed* pPed, CVehicle* pVehicle, CA
     if (CTimer::GetTimeInMilliseconds() < (uint32)m_iBlendTime)
     {
         CVector vecDiffToBlend;
-        float fDesiredHeading = CGeneral::LimitRadianAngle(pPed->m_fDesiredHeading);
+        float fDesiredHeading = CMaths::LimitRadianAngle(pPed->m_fDesiredHeading);
         float fCurrentHeading = pPed->m_fCurrentHeading;
 
         fTimeleft = m_iBlendTime - CTimer::GetTimeInMilliseconds();
@@ -1289,7 +1288,6 @@ CVector CTaskUtilityLineUpPedWithCar::GetLocalPositionToOpenCarDoor(CVehicle* pV
     else
         fWideVehicleXBlendOffset = pVehicle->pHandling->fSeatOffsetDist * XBlend;
 
-    // left unset for the animations no case names (ANIM_VEH_GETOUT_WINDOW, the jump outs)
     int iOffsetType;
     if (pAnim == NULL)
         iOffsetType = CVehicleAnimGroup::ANIM_OFFSET_GET_IN_FRONT_DOOR;
@@ -1321,6 +1319,7 @@ CVector CTaskUtilityLineUpPedWithCar::GetLocalPositionToOpenCarDoor(CVehicle* pV
             case ANIM_VEH_SHUFFLE_RHS:
             case ANIM_VEH_OPEN_OUTSIDE_LOCKED_LHS:
             case ANIM_VEH_OPEN_OUTSIDE_LOCKED_RHS:
+            default:            // the rolling close, the jump outs, ANIM_VEH_GETOUT_WINDOW
                 iOffsetType = CVehicleAnimGroup::ANIM_OFFSET_GET_IN_FRONT_DOOR;
                 break;
             case ANIM_STD_CRAWLOUT_LHS:

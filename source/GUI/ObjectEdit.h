@@ -27,12 +27,10 @@ public:
     void Process();
 };
 
-// edit targets
 #define OBJECT_EDIT_NONE 0
 #define OBJECT_EDIT_OBJECT 1
 #define OBJECT_EDIT_ATTACHED 2
 
-// hovered controls, samp's ids
 #define OBJECT_EDIT_CTRL_NONE -1
 #define OBJECT_EDIT_CTRL_MOVE 3
 #define OBJECT_EDIT_CTRL_ROTATE 4
@@ -42,8 +40,7 @@ public:
 class CObjectEdit
 {
 public:
-    // button hit rects: axes 0..2, move, rotate, scale, save
-    RECT m_rcButtons[7];
+    RECT m_rcButtons[7];            // button hit rects: axes 0..2, move, rotate, scale, save
     int m_nButtonW, m_nButtonH;
     int m_nTarget, m_nMode;
     bool m_bEditing, m_bControlsVisible;
@@ -73,8 +70,7 @@ public:
     void EnterEditAttachedObject(int index);
     void Disable(bool send);
     void SetEditMode(int mode);
-    // axis lines through a matrix, also used by the selection highlight
-    bool RenderAxes(const CMatrix& matrix, float axisSize);
+    bool RenderAxes(const CMatrix& matrix, float axisSize);            // axis lines through a matrix, also used by the selection highlight
     bool MsgProc(UINT message, WPARAM wparam, LPARAM lparam);
     void Process();
 

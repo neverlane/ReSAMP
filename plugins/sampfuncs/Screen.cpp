@@ -1,4 +1,3 @@
-// what's on the screen: samp's dialog, chat, 3d texts and textdraws, the cursor, objects and pickups
 #include "SampFuncs.h"
 
 #include <Core/_crt_extensions.h>
@@ -6,9 +5,6 @@
 #include <algorithm>
 #include <string.h>
 
-// dialogs
-
-// the last client side dialog's response (0B3C)
 static int32 s_nDialogResponseId = -1;
 static int32 s_nDialogResponseButton;
 static int32 s_nDialogResponseListItem;
@@ -172,8 +168,6 @@ static int8 CmdIsDialogClientside(CScript* pScript)
     return 0;
 }
 
-// objects and pickups
-
 // 0B50=2,  %2d% = samp get_object_handle_by_id %1d%
 static int8 CmdGetObjectById(CScript* pScript)
 {
@@ -210,8 +204,6 @@ static int8 CmdGetPickupId(CScript* pScript)
     SetCondition(pScript, id != -1);
     return 0;
 }
-
-// screen and cursor
 
 // 0B55=5,  convert_3d_coords %1d% %2d% %3d% to_screen %4d% %5d%
 static int8 CmdWorldToScreen(CScript* pScript)
@@ -323,8 +315,6 @@ static int8 CmdGetCursorMode(CScript* pScript)
     return 0;
 }
 
-// colours
-
 // 0B66=5,get_argb %1d% %2d% %3d% %4d% %5d%
 static int8 CmdHexToArgb(CScript* pScript)
 {
@@ -344,8 +334,6 @@ static int8 CmdArgbToHex(CScript* pScript)
     WriteInt(pScript, (int32)color);
     return 0;
 }
-
-// chat
 
 // 0B74=5,  samp set_chat_string %1d% text %2d% prefix %3d% color_t %4d% color_p %5d%
 static int8 CmdSetChatLine(CScript* pScript)
@@ -446,8 +434,6 @@ static int8 CmdSetChatDisplayMode(CScript* pScript)
     return 0;
 }
 
-// 3d texts
-
 struct tLabelArgs
 {
     std::string text;
@@ -473,7 +459,6 @@ static int8 CmdCreateLabel(CScript* pScript)
 {
     tLabelArgs args;
     ReadLabelArgs(pScript, &args);
-    // from the top down, away from the server's
     int32 id = g_screen->SetLabel(-1, &args.label);
     WriteInt(pScript, id);
     SetCondition(pScript, id != -1);
@@ -544,8 +529,6 @@ static int8 CmdSetLabelText(CScript* pScript)
     SetCondition(pScript, bResult);
     return 0;
 }
-
-// textdraws
 
 // 0C48=4,samp create_textdraw %1d% text %2d% position %3d% %4d%
 static int8 CmdCreateTextDraw(CScript* pScript)
@@ -756,7 +739,6 @@ static int8 CmdSetTextDrawLetter(CScript* pScript)
     return 0;
 }
 
-// the getters: the outputs skipped for no textdraw
 static bool ReadTextDrawForGet(CScript* pScript, int32 numOutputs, ReSAMPTextDraw* pTextDraw)
 {
     bool bResult = g_screen->GetTextDraw(ReadInt(pScript), pTextDraw);

@@ -123,9 +123,3 @@ rw::bool32 CCarFXRenderer::InitialiseDirtTexture()
 
     return TRUE;
 }
-
-void CCarFXRenderer::RemapDirt(const std::vector<rw::Material*>& materials, uint32 dirtLevel)
-{
-    for (rw::Material* pMaterial : materials)
-        pMaterial->setTexture(ms_aDirtTextures[dirtLevel]);
-}

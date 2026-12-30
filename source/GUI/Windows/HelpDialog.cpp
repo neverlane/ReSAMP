@@ -1,21 +1,63 @@
 #include "HelpDialog.h"
 
+#include "../../App/Input/Binds.h"
 #include "Dialog.h"
+
+#include <SDL3/SDL_stdinc.h>
+
+#include <string>
 
 CHelpDialog* pHelpDialog;
 
-static const char s_helpText[] = "{BB9999}F1\t{BBBBBB}Display this help dialog\n"
-                                 "{BB9999}Tab\t{BBBBBB}Display the scoreboard\n"
-                                 "{BB9999}F4\t{BBBBBB}Allows you to change class next time you respawn\n"
-                                 "{BB9999}F5\t{BBBBBB}Show bandwidth statistics\n"
-                                 "{BB9999}F7\t{BBBBBB}Toggle the chat box\n"
-                                 "{BB9999}F8\t{BBBBBB}Take a screenshot\n"
-                                 "{BB9999}F9\t{BBBBBB}Toggle the deathwindow\n"
-                                 "{BB9999}T/F6\t{BBBBBB}Allows you to enter a chat message\n"
-                                 "{BB9999}G\t{BBBBBB}Enter vehicle as passenger\n";
+struct HelpLine
+{
+    const char* apCommands[2];
+    const char* pText;
+};
+
+static const HelpLine s_aLines[] = {
+    {{"showhelp"}, "Display this help dialog"},
+    {{"scoreboard"}, "Display the scoreboard"},
+    {{"change_class"}, "Allows you to change class next time you respawn"},
+    {{"+netstats"}, "Show bandwidth statistics"},
+    {{"chat_mode"}, "Toggle the chat box"},
+    {{"screenshot"}, "Take a screenshot"},
+    {{"deathwindow"}, "Toggle the deathwindow"},
+    {{"chat_open", "chat_toggle"}, "Allows you to enter a chat message"},
+    {{"+group_forward"}, "Enter vehicle as passenger"},
+};
+
+// the binds' keys, "T/F6"
+static std::string GetKeysText(const HelpLine& line)
+{
+    std::string text;
+    for (const char* pCommand : line.apCommands)
+    {
+        if (!pCommand)
+            continue;
+        for (int32 key : CBinds::GetKeysOf(pCommand))
+        {
+            // the joypad's have no place in the list
+            if (CBinds::IsJoy(key))
+                continue;
+            std::string name = CBinds::GetKeyName(key);
+            name[0] = SDL_toupper(name[0]);
+            text += (text.empty() ? "" : "/") + name;
+        }
+    }
+    return text.empty() ? "-" : text;
+}
+
+static std::string GetHelpText()
+{
+    std::string text;
+    for (const HelpLine& line : s_aLines)
+        text += "{BB9999}" + GetKeysText(line) + "\t{BBBBBB}" + line.pText + "\n";
+    return text;
+}
 
 void CHelpDialog::Show()
 {
     if (pDialog && !pDialog->IsActive())
-        pDialog->Show(1, DIALOG_STYLE_MSGBOX, "SA-MP Keys:", s_helpText, "OK", "", FALSE);
+        pDialog->Show(1, DIALOG_STYLE_MSGBOX, "SA-MP Keys:", GetHelpText().c_str(), "OK", "", FALSE);
 }

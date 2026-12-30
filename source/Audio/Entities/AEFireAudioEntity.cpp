@@ -3,7 +3,7 @@
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Vector.h"
 #include "../../Core/Timer.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
+#include "../../World/Scene/Effects/FxSystem.h"
 #include "../AESoundManager.h"
 #include "../GameAudioEvents.h"
 #include "../Hardware/AEAudioHardware.h"

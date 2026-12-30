@@ -10,9 +10,9 @@
 #include "../Peds/PedIntelligence.h"
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
 #include "../World/Fire.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/RtShadows.h"
 #include "../World/World.h"
 #include "Weapon.h"
 
@@ -57,7 +57,8 @@ bool CShotInfo::AddShot(CEntity* pEntShotOwner, eWeaponType eShotType, CVector v
     int32 nRandTableIndex;
     CWeaponInfo* pWeaponInfo = CWeaponInfo::GetWeaponInfo(eShotType, WEAPONSKILL_STD);
 
-    while (gaShotInfo[i].m_bShotActive && i < MAX_SHOTS)
+    // the limit first: read before it, the compiler takes the index as in range and leaves the limit out
+    while (i < MAX_SHOTS && gaShotInfo[i].m_bShotActive)
     {
         i++;
     }

@@ -44,8 +44,7 @@ public:
 
     unsigned int m_nPageSize;
     int m_nMode;
-    // the mode f7 brings back, and the hud hidden with the chat
-    int m_nShownMode;
+    int m_nShownMode;            // the mode f7 brings back, and the hud hidden with the chat
     bool m_bHudHidden;
     bool m_bTimestamps;
     bool m_bDoesLogExist;
@@ -100,10 +99,8 @@ public:
     void Log(int type, const char* text, const char* prefix);
     void AddEntry(int type, const char* text, const char* prefix, uint32 color, uint32 prefixColor);
 
-    // samp api used by the netcode
     void AddChatMessage(const char* prefix, uint32 prefixColor, const char* text);
-    // color is rgba as sent by the server
-    void AddClientMessage(uint32 color, const char* text);
+    void AddClientMessage(uint32 color, const char* text);            // color is rgba as sent by the server
     void AddMessage(uint32 color, const char* text)
     {
         AddClientMessage(color, text);
@@ -118,7 +115,6 @@ public:
     void ReleaseCache();
 };
 
-// samp's class name
 typedef CChatWindow CChat;
 
 int ChatPrepareMessage(char* text, int maximumLength, int size);

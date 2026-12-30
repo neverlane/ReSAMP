@@ -520,7 +520,6 @@ enum AnimationId
     ANIM_VEH_OPEN_OUTSIDE_LOCKED_RHS,
 };
 
-// bone tags
 enum
 {
     BONETAG_ROOT = 0,

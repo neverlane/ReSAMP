@@ -45,8 +45,9 @@ public:
     CGuiFont();
     ~CGuiFont();
 
-    // D3DXCreateFontA arguments, mip levels / italic / precision / pitch are fixed like samp passes them
-    bool Create(int height, int width, int weight, uint8 charset, uint8 quality, const char* face);
+    // D3DXCreateFontA arguments, mip levels / italic / precision / pitch are fixed like samp passes them. bCommonGlyphs renders
+    // ascii and cyrillic up front, for a font that's drawn on the screen
+    bool Create(int height, int width, int weight, uint8 charset, uint8 quality, const char* face, bool bCommonGlyphs = true);
     void Release();
 
     // samp's CFontWrapper: DrawTextA through a sprite applies {RRGGBB} colour tags
@@ -65,8 +66,7 @@ public:
     // DrawTextA through a sprite into an argb image, {RRGGBB} tags coloured, blended as d3d does with src alpha
     // and inv src alpha or, with destOne, one as the dest factor
     INT DrawTextToImage(const char* text, RECT* rect, uint32 format, uint32 color, uint32* argb, int width, int height, bool destOne);
-    // the pen advance DrawText gives a code point, what the edit box measures its caret with
-    int GetAdvance(uint32 codepoint);
+    int GetAdvance(uint32 codepoint);            // the pen advance DrawText gives a code point, what the edit box measures its caret with
 
     // id3dxsprite's Begin/End: the glyphs of every DrawText in between go out in one flush
     void BeginBatch()
@@ -78,6 +78,10 @@ public:
     int GetHeight() const
     {
         return m_nHeight;
+    }
+    int GetNumPages() const
+    {
+        return m_nPages;
     }
 
     struct GlyphQuad
@@ -137,8 +141,7 @@ private:
     uint32 m_nId;
 };
 
-// samp names the screen size of a string FontSize
-typedef SIZE FontSize;
+typedef SIZE FontSize;            // samp names the screen size of a string FontSize
 
 // render/fontrender.cpp: the chat font, the little font, their shadow twins and the plate font
 class CFonts
@@ -170,8 +173,7 @@ int FontGetWeight();
 const char* FontGetFace();
 int FontGetDialogHeight();
 
-// parses a {RRGGBB} tag at text, returns 0xffffffff when none
-unsigned long ChatParseColorTag(const char* text);
+unsigned long ChatParseColorTag(const char* text);            // parses a {RRGGBB} tag at text, returns 0xffffffff when none
 void ChatStripColorTags(char* text);
 
 extern CFonts* pDefaultFont;

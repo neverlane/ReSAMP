@@ -4,14 +4,12 @@
 
 class CColPoint;
 
-// friction effects
 enum
 {
     FRICTION_FX_NONE,
     FRICTION_FX_SPARKS,
 };
 
-// surface types
 enum
 {
     SURFACE_TYPE_DEFAULT,
@@ -196,7 +194,6 @@ enum
     NUM_SURFACE_TYPES,
 };
 
-// adhesion groups
 enum
 {
     ADHESION_GROUP_RUBBER,
@@ -256,7 +253,6 @@ typedef struct
     uint32 isAudioTile : 1;
 } SurfaceInfo_t;
 
-// the surfaces' bullet effects (GetBulletFx)
 enum
 {
     BULLETFX_NONE,

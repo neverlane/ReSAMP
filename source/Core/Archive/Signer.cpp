@@ -84,44 +84,22 @@ static void SignerMulMod(uint32* pdwOut, const uint32* pdwA, const uint32* pdwB,
     memcpy(pdwOut, pdwResult, nWords * sizeof(uint32));
 }
 
-CSigner::CSigner(void)
+bool SignerVerify(const uint8* pbSignature, uint32 dwLength, const uint8* pbHash, const CKeyPair& keyPair)
 {
-    m_dwLength = 0;
-    m_pbSignature = NULL;
-}
-
-CSigner::~CSigner(void)
-{
-    if (m_pbSignature != NULL)
-        delete[] m_pbSignature;
-}
-
-void CSigner::SetSignature(uint32 dwLength, uint8* pbSignature)
-{
-    if (m_pbSignature != NULL)
-        delete[] m_pbSignature;
-
-    m_dwLength = dwLength;
-    m_pbSignature = new uint8[dwLength];
-    memcpy(m_pbSignature, pbSignature, m_dwLength);
-}
-
-bool CSigner::VerifySignature(CHasher* pHasher, CKeyPair* pKeyPair)
-{
-    if (m_pbSignature == NULL || !pKeyPair->IsLoaded())
+    if (!keyPair.IsLoaded())
         return false;
 
     // wincrypt takes a signature of the modulus' length only
-    uint32 dwModulusSize = pKeyPair->GetModulusSize();
-    if (m_dwLength != dwModulusSize || dwModulusSize < 3 + SIGNER_MIN_PADDING + HASHER_HASH_SIZE)
+    uint32 dwModulusSize = keyPair.GetModulusSize();
+    if (dwLength != dwModulusSize || dwModulusSize < 3 + SIGNER_MIN_PADDING + SIGNER_HASH_SIZE)
         return false;
 
     int nWords = (int)((dwModulusSize + 3) / 4) + 1;
 
     uint32 pdwModulus[SIGNER_MAX_WORDS];
     uint32 pdwSignature[SIGNER_MAX_WORDS];
-    SignerFromBytes(pdwModulus, nWords, pKeyPair->GetModulus(), dwModulusSize);
-    SignerFromBytes(pdwSignature, nWords, m_pbSignature, m_dwLength);
+    SignerFromBytes(pdwModulus, nWords, keyPair.GetModulus(), dwModulusSize);
+    SignerFromBytes(pdwSignature, nWords, pbSignature, dwLength);
 
     if (SignerCompare(pdwSignature, pdwModulus, nWords) >= 0)
         return false;
@@ -131,7 +109,7 @@ bool CSigner::VerifySignature(CHasher* pHasher, CKeyPair* pKeyPair)
     memset(pdwResult, 0, sizeof(pdwResult));
     pdwResult[0] = 1;
 
-    uint32 dwExp = pKeyPair->GetPublicExponent();
+    uint32 dwExp = keyPair.GetPublicExponent();
     for (int nBit = 31; nBit >= 0; nBit--)
     {
         SignerMulMod(pdwResult, pdwResult, pdwResult, pdwModulus, nWords);
@@ -147,10 +125,7 @@ bool CSigner::VerifySignature(CHasher* pHasher, CKeyPair* pKeyPair)
         pbBlock[i] = (uint8)(pdwResult[dwByte / 4] >> ((dwByte % 4) * 8));
     }
 
-    uint8 pbHash[HASHER_HASH_SIZE];
-    pHasher->GetHash(pbHash);
-
-    uint32 dwPadEnd = dwModulusSize - HASHER_HASH_SIZE - 1;
+    uint32 dwPadEnd = dwModulusSize - SIGNER_HASH_SIZE - 1;
     if (pbBlock[0] != 0x00 || pbBlock[1] != 0x01 || pbBlock[dwPadEnd] != 0x00)
         return false;
     for (uint32 i = 2; i < dwPadEnd; i++)
@@ -159,5 +134,5 @@ bool CSigner::VerifySignature(CHasher* pHasher, CKeyPair* pKeyPair)
             return false;
     }
 
-    return memcmp(pbBlock + dwPadEnd + 1, pbHash, HASHER_HASH_SIZE) == 0;
+    return memcmp(pbBlock + dwPadEnd + 1, pbHash, SIGNER_HASH_SIZE) == 0;
 }

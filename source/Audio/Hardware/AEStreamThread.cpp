@@ -1,6 +1,7 @@
 #include "AEStreamThread.h"
 
 #include "../../Core/Platform/platform.h"
+#include "../../Core/Threading/Thread.h"
 #include "AEAudioUtility.h"
 #include "AEStreamingChannel.h"
 #include "AEStreamingDecoder.h"
@@ -29,8 +30,6 @@ bool CAEStreamThread::Initialise(CAEStreamingChannel* pStreamingChannel, const t
     m_activeTrackID = pStreamingChannel->GetActiveTrackID();
     m_trackLengthMs = pStreamingChannel->GetLength();
 
-    // the original created the thread suspended here, std::thread starts it in Start
-
     m_pStreamingChannel = pStreamingChannel;
     m_callbacks = callbacks;
 
@@ -43,7 +42,7 @@ bool CAEStreamThread::Initialise(CAEStreamingChannel* pStreamingChannel, const t
 void CAEStreamThread::Start()
 {
     m_bActive = true;
-    m_thread = std::thread(MainLoop, this);
+    m_thread = CThread::Start("Audio stream", THREADPRIORITY_NORMAL, MainLoop, this);
 }
 
 void CAEStreamThread::Stop()
@@ -202,7 +201,7 @@ void CAEStreamThread::Service()
     else
         m_pStreamingChannel->SetNextStream(NULL);
 
-    if (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID)
+    if (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == (int32)TrackID)
     {
         if (nextTrack)
             m_pStreamingChannel->SetNextStream(nextTrack);

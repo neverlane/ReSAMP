@@ -1,4 +1,3 @@
-// the plugins' camera
 #include "../World/Camera/Camera.h"
 #include "../World/Camera/ScriptCamera.h"
 #include "../World/Entity/Entity.h"

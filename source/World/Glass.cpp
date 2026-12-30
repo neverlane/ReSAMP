@@ -15,14 +15,13 @@
 #include "../Renderer/Color.h"
 #include "../Renderer/RenderZone.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Vehicle.h"
-#include "Camera/Camera.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/Effects/Fx.h"
+#include "Scene/FrameView.h"
+#include "Scene/Shadows.h"
 #include "Sector.h"
-#include "Weather/TimeCycle.h"
 #include "World.h"
 
 #include <tracy/Tracy.hpp>
@@ -158,7 +157,7 @@ uint8 CGlass::CalcAlphaWithNormal(CVector* pNormal)
     float DotProductToSun;
     float DotProductOnNormal;
 
-    CamForward = TheCamera.m_cameraMatrix.GetForward();
+    CamForward = g_view.camMatrix.GetForward();
     DotProductOnNormal = DotProduct(*pNormal, CamForward);
     LookDir = CamForward - *pNormal * (2.0f * DotProductOnNormal);
     LightDir = CVector(0.57f, 0.57f, -0.57f);
@@ -260,14 +259,14 @@ void CFallingGlassPane::Render()
     uint8 Alpha;
     float AlphaMult, Dist;
 
-    Dist = (TheCamera.GetPosition() - CVector(Matrix.tx, Matrix.ty, Matrix.tz)).Magnitude();
+    Dist = (g_view.GetCamPosition() - CVector(Matrix.tx, Matrix.ty, Matrix.tz)).Magnitude();
 
     Normal = Matrix.GetForward();
     Normal.Normalise();
 
     Alpha = CGlass::CalcAlphaWithNormal(&Normal);
 
-    AlphaMult = MIN(500, MAX(0, (int32)CTimer::GetTimeInMilliseconds() - (int32)TimeOfActivation)) / 500.0f;
+    AlphaMult = MIN(500, MAX(0, (int32)g_view.time - (int32)TimeOfActivation)) / 500.0f;
 
     Alpha = AlphaMult * Alpha;
 
@@ -693,8 +692,6 @@ void CGlass::CarWindscreenShatters(CVehicle* pVehicle, bool bExplosion)
 void CGlass::Render()
 {
     CRenderZone zone("CGlass::Render");
-    // the temporary buffers in three parts: the highlights from vertex 0 (index 0), the shattered panes from vertex
-    // 1024 (index 2048) and the reflections from vertex 1536 (index 3072)
     TempBufferVerticesStoredHiLight = 0;
     TempBufferIndicesStoredHiLight = 0;
     TempBufferVerticesStoredShattered = GLASS_SHATTERED_FIRST_VERTEX;
@@ -705,8 +702,7 @@ void CGlass::Render()
     rw::SetRenderState(rw::ZWRITEENABLE, FALSE);
     rw::SetRenderState(rw::TEXTUREFILTER, rw::Texture::LINEAR);
     rw::SetRenderState(rw::FOGENABLE, TRUE);
-    rw::SetRenderState(
-        rw::FOGCOLOR, RWRGBALONG(CTimeCycle::m_CurrentColours.m_nSkyBottomRed, CTimeCycle::m_CurrentColours.m_nSkyBottomGreen, CTimeCycle::m_CurrentColours.m_nSkyBottomBlue, 255));
+    rw::SetRenderState(rw::FOGCOLOR, RWRGBALONG(g_view.colours.m_nSkyBottomRed, g_view.colours.m_nSkyBottomGreen, g_view.colours.m_nSkyBottomBlue, 255));
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDONE);
     rw::SetRenderState(rw::DESTBLEND, rw::BLENDONE);
     rw::SetRenderState(rw::VERTEXALPHA, TRUE);

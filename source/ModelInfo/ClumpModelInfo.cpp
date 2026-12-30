@@ -3,13 +3,12 @@
 #include "../Animation/AnimBlendAssociation.h"
 #include "../Animation/AnimManager.h"
 #include "../Animation/RpAnimBlend.h"
-#include "../Core/General.h"
 #include "../Renderer/Pipes/CarFXRenderer.h"
 #include "../Renderer/Pipes/CustomBuildingRenderer.h"
 #include "../Renderer/RwStuff/Handy.h"
 #include "../Renderer/RwStuff/NodeNamePlugin.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../World/2dEffect.h"
+#include "../World/Scene/VisibilityPlugins.h"
 
 #include <string.h>
 
@@ -123,7 +122,7 @@ void CClumpModelInfo::SetClump(rw::Clump* pClump)
         }
 
         rw::Atomic* pAtomic = GetFirstAtomic(pClump);
-        rw::Geometry* pGeom = pAtomic->geometry;
+        pGeom = pAtomic->geometry;
         pGeom->morphTargets[0].boundingSphere.radius *= MI_SKINNED_BOUND_SPHERE_SCALE;
 
         rw::HAnimHierarchy* pHierarchy = GETANIMHIERARCHYFROMCLUMP(pClump);
@@ -228,7 +227,7 @@ rw::Atomic* CClumpModelInfo::SetAtomicRendererCB(rw::Atomic* pAtomic, void* pDat
 
 rw::Frame* CClumpModelInfo::FindFrameFromNameCB(rw::Frame* pFrame, void* pData)
 {
-    if (CGeneral::faststricmp(((RwObjectNameAssoc*)pData)->pName, GetFrameNodeName(pFrame)) == 0)
+    if (StrICmp(((RwObjectNameAssoc*)pData)->pName, GetFrameNodeName(pFrame)) == 0)
     {
         ((RwObjectNameAssoc*)pData)->pObject = (rw::Object*)pFrame;
         return NULL;
@@ -243,7 +242,7 @@ rw::Frame* CClumpModelInfo::FindFrameFromNameCB(rw::Frame* pFrame, void* pData)
 
 rw::Frame* CClumpModelInfo::FindFrameFromNameWithoutIdCB(rw::Frame* pFrame, void* pData)
 {
-    if (CVisibilityPlugins::GetFrameHierarchyId(pFrame) == 0 && CGeneral::faststricmp(((RwObjectNameAssoc*)pData)->pName, GetFrameNodeName(pFrame)) == 0)
+    if (CVisibilityPlugins::GetFrameHierarchyId(pFrame) == 0 && StrICmp(((RwObjectNameAssoc*)pData)->pName, GetFrameNodeName(pFrame)) == 0)
     {
         ((RwObjectNameAssoc*)pData)->pObject = (rw::Object*)pFrame;
         return NULL;

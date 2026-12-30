@@ -1,6 +1,7 @@
 #include "Dialog.h"
 
 #include "../../Core/Charset.h"
+#include "../../Core/MemoryMgr.h"
 #include "../ClientConfig.h"
 #include "../DXUT/DXUTGui.h"
 #include "../DXUT/FontRender.h"
@@ -8,7 +9,6 @@
 #include "CmdWindow.h"
 #include "ScoreBoard.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 CDialog* pDialog;
@@ -45,7 +45,7 @@ CDialog::CDialog()
 
 CDialog::~CDialog()
 {
-    free(m_szText);
+    CMemoryMgr::Free(m_szText);
 }
 
 void CDialog::ResetDialogControls(CDXUTDialog* dialog)
@@ -226,7 +226,7 @@ bool CDialog::PopulateList(const char* text, SIZE* size)
             if (measured > widest)
                 widest = measured;
             totalHeight += GetFontHeight();
-            m_pList->AddItem(line, (void*)(INT_PTR)row, -1);
+            m_pList->AddItem(line, (void*)(INT_PTR)row, (uint32)-1);
             ++row;
         }
         if (!text)
@@ -299,7 +299,7 @@ int CDialog::PopulateTable(const char* text, SIZE* size, bool header)
                     widths[col] = measured;
                 if (col == 0)
                 {
-                    m_pList->AddItem(cell, (void*)(INT_PTR)row, -1);
+                    m_pList->AddItem(cell, (void*)(INT_PTR)row, (uint32)-1);
                     added = true;
                     totalHeight += GetFontHeight();
                 }
@@ -329,52 +329,16 @@ int CDialog::PopulateTable(const char* text, SIZE* size, bool header)
     return 1;
 }
 
-void CDialog::Show(int id, int type, const char* title, const char* text, const char* button1, const char* button2, bool serverSide)
+void CDialog::MeasureContent()
 {
-    if (id < 0)
-    {
-        if (m_bActive)
-            Hide();
-        return;
-    }
-    if (!m_pDialog)
-        return;
-    if (pCmdWindow && pCmdWindow->m_bEnabled)
-        pCmdWindow->Close();
-    if (!title)
-        title = "";
-    if (!text)
-        text = "";
-    if (!button1)
-        button1 = "";
-    if (!button2)
-        button2 = "";
-
-    m_nId = id;
-    m_nType = type;
-    m_bServerSide = serverSide;
-    memset(m_szTitle, 0, sizeof(m_szTitle));
-    Utf8Copy(m_szTitle, sizeof(m_szTitle), title, 64);
-    free(m_szText);
-    size_t length = strlen(text);
-    m_szText = (char*)calloc(1, length + 64);
-    if (!m_szText)
-        return;
-    memcpy(m_szText, text, length + 1);
     FontSize measured = pDefaultFont->GetLittleTextScreenSize(m_szText, DT_EXPANDTABS);
     m_nTextWidth = measured.cx;
     m_nTextHeight = measured.cy;
-    if (title[0])
-    {
-        // samp leaves the old caption when the new one is empty
-        FontSize titleSize = pDefaultFont->GetTextScreenSize("Y", 0);
-        m_pDialog->SetCaptionText(title);
-        m_pDialog->EnableCaption(true);
-        m_pDialog->SetCaptionHeight(titleSize.cy + 4);
-    }
+    if (m_szTitle[0])
+        m_pDialog->SetCaptionHeight(pDefaultFont->GetTextScreenSize("Y", 0).cy + 4);
 
     SIZE size = {0, 0};
-    switch (type)
+    switch (m_nType)
     {
         case DIALOG_STYLE_MSGBOX:
             m_nWidth = m_nTextWidth + 40;
@@ -392,8 +356,7 @@ void CDialog::Show(int id, int type, const char* title, const char* text, const 
             m_nHeight = editHeight + m_nTextHeight + m_nButtonHeight + m_pDialog->GetCaptionHeight() + 25;
             m_pInput->SetVisible(true);
             m_pInput->SetEnabled(true);
-            m_pInput->SetPasswordMode(type == DIALOG_STYLE_PASSWORD);
-            m_pInput->SetText("", false);
+            m_pInput->SetPasswordMode(m_nType == DIALOG_STYLE_PASSWORD);
             m_pList->SetVisible(false);
             m_pList->SetEnabled(false);
             break;
@@ -426,7 +389,7 @@ void CDialog::Show(int id, int type, const char* title, const char* text, const 
         case DIALOG_STYLE_TABLIST:
         case DIALOG_STYLE_TABLIST_HEADERS:
         {
-            bool header = type == DIALOG_STYLE_TABLIST_HEADERS;
+            bool header = m_nType == DIALOG_STYLE_TABLIST_HEADERS;
             PopulateTable(m_szText, &size, header);
             m_nWidth = size.cx + 40;
             if (m_nWidth < 400)
@@ -470,6 +433,60 @@ void CDialog::Show(int id, int type, const char* title, const char* text, const 
             break;
         }
     }
+}
+
+void CDialog::ResetFonts()
+{
+    if (!m_bActive)
+        return;
+    int selection = m_pList->GetSelectedIndex(-1);
+    MeasureContent();
+    if (selection >= 0)
+        m_pList->SelectItem(selection);
+    Recalc();
+}
+
+void CDialog::Show(int id, int type, const char* title, const char* text, const char* button1, const char* button2, bool serverSide)
+{
+    if (id < 0)
+    {
+        if (m_bActive)
+            Hide();
+        return;
+    }
+    if (!m_pDialog)
+        return;
+    if (pCmdWindow && pCmdWindow->m_bEnabled)
+        pCmdWindow->Close();
+    if (!title)
+        title = "";
+    if (!text)
+        text = "";
+    if (!button1)
+        button1 = "";
+    if (!button2)
+        button2 = "";
+
+    m_nId = id;
+    m_nType = type;
+    m_bServerSide = serverSide;
+    memset(m_szTitle, 0, sizeof(m_szTitle));
+    Utf8Copy(m_szTitle, sizeof(m_szTitle), title, 64);
+    CMemoryMgr::Free(m_szText);
+    size_t length = strlen(text);
+    m_szText = (char*)CMemoryMgr::Calloc(1, length + 64, 0);
+    if (!m_szText)
+        return;
+    memcpy(m_szText, text, length + 1);
+    if (title[0])
+    {
+        // samp leaves the old caption when the new one is empty
+        m_pDialog->SetCaptionText(title);
+        m_pDialog->EnableCaption(true);
+    }
+    if (type == DIALOG_STYLE_INPUT || type == DIALOG_STYLE_PASSWORD)
+        m_pInput->SetText("", false);
+    MeasureContent();
 
     bool second = button2[0] != 0;
     ((CDXUTStatic*)m_pDialog->GetControl(ID_BUTTON1, DXUT_CONTROL_BUTTON))->SetText(button1);

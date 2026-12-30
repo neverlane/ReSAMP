@@ -8,45 +8,44 @@ class CPed;
 class CVector;
 class FxSystem_c;
 
-// the Hydra's jet nozzles, m_fxSysNozzle's, and a plane's fire's time (ms) after it's hit
-#define HARRIER_NUM_NOZZLES 4
+#define HARRIER_NUM_NOZZLES 4            // m_fxSysNozzle's
 #define PLANE_FIRE_MIN_TIME 2000
 #define PLANE_FIRE_MAX_TIME 4000
 class CPlane : public CAutomobile
 {
 public:
-    static float ANDROM_COL_ANGLE_MULT;
-    float m_fYawControl;                // 0x988
-    float m_fPitchControl;              // 0x98c
-    float m_fRollControl;               // 0x990
-    float m_fThrottleControl;           // 0x994
-    uint32 m_nStallCounter;             // 0x998
-    float m_fEngineSpeed;               // 0x99c
-    float m_fPropellerAngle;            // 0x9a0
-    float m_fLGearAngle;                // 0x9a4
-    uint32 m_nDamageControlWaveCounter; // 0x9a8
-    FxSystem_c** m_GunflashFxPtrs;      // 0x9ac
-    uint8 m_FiringRateMultiplier;       // 0x9b0
-    uint32 m_FireMissilePressedTime;    // 0x9b4
-    CEntity* m_pLastMissileTarget;      // 0x9b8
-    uint32 m_LastHSMissileLOSTime : 31; // 0x9bc
+    static constexpr float ANDROM_COL_ANGLE_MULT = 0.00015f;
+    float m_fYawControl;
+    float m_fPitchControl;
+    float m_fRollControl;
+    float m_fThrottleControl;
+    uint32 m_nStallCounter;
+    float m_fEngineSpeed;
+    float m_fPropellerAngle;
+    float m_fLGearAngle;
+    uint32 m_nDamageControlWaveCounter;
+    FxSystem_c** m_GunflashFxPtrs;
+    uint8 m_FiringRateMultiplier;
+    uint32 m_FireMissilePressedTime;
+    CEntity* m_pLastMissileTarget;
+    uint32 m_LastHSMissileLOSTime : 31;
     uint32 m_bLastHSMissileLOS : 1;
-    FxSystem_c* m_fxSysNozzle[HARRIER_NUM_NOZZLES]; // 0x9c0
-    FxSystem_c* m_fxSysFire;                        // 0x9d0
-    int32 m_fireTime;                               // 0x9d4
-    bool m_fxActive;                                // 0x9d8
+    FxSystem_c* m_fxSysNozzle[HARRIER_NUM_NOZZLES];
+    FxSystem_c* m_fxSysFire;
+    int32 m_fireTime;
+    bool m_fxActive;
 
-    static int16 HARRIER_NOZZLE_ROTATE_LIMIT;
-    static int16 HARRIER_NOZZLE_SWITCH_LIMIT;
-    static float PLANE_MIN_PROP_SPEED;
-    static float PLANE_STD_PROP_SPEED;
-    static float PLANE_MAX_PROP_SPEED;
-    static float PLANE_ROC_PROP_SPEED;
+    static constexpr int16 HARRIER_NOZZLE_ROTATE_LIMIT = 5000;
+    static constexpr int16 HARRIER_NOZZLE_SWITCH_LIMIT = 3000;
+    static constexpr float PLANE_MIN_PROP_SPEED = 0.05f;
+    static constexpr float PLANE_STD_PROP_SPEED = 0.18f;
+    static constexpr float PLANE_MAX_PROP_SPEED = 0.34f;
+    static constexpr float PLANE_ROC_PROP_SPEED = 0.01f;
 
     CPlane(int, uint8);
     virtual ~CPlane();
     virtual void ProcessControl();
-    virtual void ProcessControlInputs(uint8 CtrlNum);
+    virtual void ProcessControlInputs(CPad* pPad);
     virtual void ProcessFlyingCarStuff();
     virtual void PreRender();
     virtual void Render();

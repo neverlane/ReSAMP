@@ -1,5 +1,3 @@
-// the user track player (AEUserRadioTrackManager.cpp), which scans "User Tracks" in My Documents and makes a
-// decoder for one of them
 #pragma once
 
 #include "../../Core/_types.h"
@@ -21,7 +19,6 @@ enum
     NUM_USER_TRACK_TYPES,
 };
 
-// m_nScanState's values
 enum
 {
     USER_TRACKS_SCAN_IDLE,
@@ -38,16 +35,16 @@ struct tUserTrackInfo
     int32 m_nType;
 };
 
-class CUserTracksStuff
+class CAEUserRadioTrackManager
 {
 public:
-    tUserTrackInfo* m_pTrackInfo; // sa-utrax.dat
+    tUserTrackInfo* m_pTrackInfo;            // sa-utrax.dat
     bool m_bTracksLoaded;
     bool m_bInitialised;
     uint16 m_nNumTracks;
     bool m_bDecoderAvailable[NUM_USER_TRACK_TYPES];
-    int32 m_nScanState;          // 1 while the scan runs, 2 when it worked and 3 when it failed
-    std::mutex m_TrackInfoMutex; // the stream thread reads the table the main thread replaces after a scan
+    int32 m_nScanState;                     // 1 while the scan runs, 2 when it worked and 3 when it failed
+    std::mutex m_TrackInfoMutex;            // the stream thread reads the table the main thread replaces after a scan
 
     // the scan's result, cleared once it's read as finished
     int32 GetScanResult()
@@ -66,24 +63,21 @@ public:
         return GetNumTracks() > 0;
     }
 
-    CUserTracksStuff();
-    ~CUserTracksStuff();
-    void Func4f2fb0();
+    CAEUserRadioTrackManager();
+    ~CAEUserRadioTrackManager();
+    void Shutdown();
     bool readSaUtraxDat();
     char* GetTrackPath(int32 TrackID);
     char* RetrievePathFromShortcutFile(const char* pShortcut);
     int32 getAudioFileTypeByName(const char* pName);
-    // the next track by the play mode
     int32 GetNextTrackID();
     bool IsShortcutFile(const char* pName);
-    // the front end's play mode
     int8 GetPlayMode();
     void SetLastTrackID(int32 TrackID);
     bool InitializeUtrax();
-    // a decoder for one of the tracks
     CAEStreamingDecoder* CreateDecoder(int32 TrackID);
     int32 writeSaUtraxDat(char* pPath, std::vector<tUserTrackInfo*>* pTracks, FILE* file, int32* pOffset, int32 depth);
     bool startUtraxThread();
 };
 
-extern CUserTracksStuff userTracksStuff;
+extern CAEUserRadioTrackManager AEUserRadioTrackManager;

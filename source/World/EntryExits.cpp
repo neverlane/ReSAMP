@@ -2,6 +2,7 @@
 
 #include "../Audio/AudioZones.h"
 #include "../Collision/ColStore.h"
+#include "../Core/FileMgr.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Maths/Matrix.h"
@@ -9,6 +10,7 @@
 #include "../Core/Templates/PtrList.h"
 #include "../Core/Templates/QuadTree.h"
 #include "../FrontEnd/Hud.h"
+#include "../FrontEnd/Text.h"
 #include "../ModelInfo/VehicleModelInfo.h"
 #include "../Peds/Clothes/Clothes.h"
 #include "../Peds/Events/Events.h"
@@ -20,6 +22,9 @@
 #include "../Peds/Tasks/Task.h"
 #include "../Peds/Tasks/TaskBasic.h"
 #include "../Peds/Tasks/TaskGoTo.h"
+#include "../Peds/Tasks/TaskSecondary.h"
+#include "../Vehicles/HandlingMgr.h"
+#include "../Vehicles/Vehicle.h"
 #include "Buildings/IplStore.h"
 #include "Camera/Camera.h"
 #include "Entity/Entity.h"
@@ -28,25 +33,19 @@
 #include "Garages.h"
 #include "Interiors/InteriorManager.h"
 #include "Objects/Object.h"
+#include "Scene/Effects/SpecialFX.h"
+#include "Scene/Renderer.h"
 #include "Shopping.h"
 #include "Streaming/Streaming.h"
+#include "Water/WaterLevel.h"
 #include "Weather/Clock.h"
 #include "Weather/TimeCycle.h"
 #include "World.h"
 
+#include <tracy/Tracy.hpp>
+
 #include <new>
 #include <string.h>
-
-// Maths.h's DEGTORAD
-#include "../FrontEnd/Text.h"
-#include "../Peds/Tasks/TaskSecondary.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/Renderer.h"
-#include "../Vehicles/HandlingMgr.h"
-#include "../Vehicles/Vehicle.h"
-#include "Water/WaterLevel.h"
-
-#include <tracy/Tracy.hpp>
 
 CEntryExit* CEntryExit::ms_spawnPoint;
 CEntity* CEntryExit::ms_pDoor;
@@ -234,7 +233,10 @@ int32 CEntryExitManager::AddOne(float px, float py, float pz, float prot, float 
     CEntryExit* p_newEntryExit = mp_poolEntryExits->New();
 
     if (p_newEntryExit == NULL)
-        return 0;
+    {
+        CFileMgr::LogError("the map has more than %d doors, the rest is left out", mp_poolEntryExits->GetSize());
+        return -1;
+    }
 
     if (flags & EEFLAG_BURGLARY_HOUSE)
     {
@@ -407,8 +409,23 @@ void CEntryExitManager::AddEntryExitToStack(CEntryExit* pEE)
     }
     else
     {
+        // when every place is taken, the oldest one goes
+        if (ms_entryExitStackPosn >= ENTRYEXIT_STACK_SIZE)
+        {
+            for (int32 i = 1; i < ENTRYEXIT_STACK_SIZE; i++)
+                ms_entryExitStack[i - 1] = ms_entryExitStack[i];
+            ms_entryExitStackPosn = ENTRYEXIT_STACK_SIZE - 1;
+        }
         ms_entryExitStack[ms_entryExitStackPosn++] = pEE;
     }
+}
+
+void CEntryExitManager::PlayerPutOutside(CPed* pPlayer)
+{
+    // as COMMAND_SET_CHAR_AREA_VISIBLE does for the main map
+    pPlayer->m_pLastEntryExit = NULL;
+    ClearEntryExitStack();
+    CTimeCycle::StopExtraColour(false);
 }
 
 void CEntryExitManager::GetPositionRelativeToOutsideWorld(CVector& posn)
@@ -779,7 +796,6 @@ void CEntryExit::GetPositionRelativeToOutsideWorld(CVector& posn)
     }
 }
 
-// the i-th of eight angles round a circle, as all four of FindValidTeleportPoint's Cos and Sin calls take it
 #define EIGHTH_TURN_ANGLE(i) (((i) * PI * 2.0f) / 8.0f)
 
 bool IsTeleportPointValid(const CVector& initPosn, const CVector& posn)

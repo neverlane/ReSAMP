@@ -5,20 +5,6 @@
 
 class CPed;
 
-#pragma pack(push, 1)
-// wire layout of CreateActor (0.3.7)
-struct NEW_ACTOR
-{
-    uint16_t wActorID;
-    int32_t iSkinID;
-    CVector vecPos;
-    float fRotation;
-    float fHealth;
-    uint8_t bInvulnerable;
-};
-#pragma pack(pop)
-static_assert(sizeof(NEW_ACTOR) == 27, "NEW_ACTOR wire size");
-
 struct NetActor
 {
     CPed* pPed;
@@ -32,7 +18,7 @@ class CActorPool : public CNetPool<NetActor, MAX_ACTORS>
 public:
     ~CActorPool();
 
-    bool New(NEW_ACTOR* pNewActor);
+    bool New(const NEW_ACTOR* pNewActor);
     bool Delete(uint16 wActorID);
 
     CPed* GetAt(uint16 wActorID)

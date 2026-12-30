@@ -25,8 +25,7 @@
 #define AE_BUFFER_VOLUME_MIN (-10000)
 #define AE_BUFFER_VOLUME_MAX 0
 
-// the parametric eq bands a buffer can have, as the streaming channel's two DirectSound ParamEq effects
-#define AE_BUFFER_MAX_EQ_BANDS 2
+#define AE_BUFFER_MAX_EQ_BANDS 2            // the parametric eq bands a buffer can have, as the streaming channel's two DirectSound ParamEq effects
 
 // a buffer's sample format: 16-bit pcm, mono or stereo (WAVEFORMATEX's fields the channels use)
 struct tAEWaveFormat
@@ -46,7 +45,6 @@ struct tAEParamEq
     float fGain;
 };
 
-// a peaking eq band's biquad, its state by channel
 struct tAEPeakFilter
 {
     float b0, b1, b2, a1, a2;
@@ -80,21 +78,20 @@ class CAESoundBuffer
     long m_nRefs;
     uint8* m_pData;
     uint32 m_nBytes;
-    uint32 m_nLoopBytes; // the whole frames' bytes
-    uint32 m_nLoopStart; // where a looped sound goes back to
+    uint32 m_nLoopBytes;            // the whole frames' bytes
+    uint32 m_nLoopStart;
     uint16 m_nChannels;
     uint32 m_nSampleRate;
     bool m_b3D;
     int32 m_nVolume;
-    float m_aPosition[3]; // as last set, openal's
-    uint32 m_nSource;     // ALuint
-    uint32 m_nBuffer;     // ALuint
+    float m_aPosition[3];
+    uint32 m_nSource;            // ALuint
+    uint32 m_nBuffer;            // ALuint
 
-    // the callback's state
     std::mutex m_Lock;
     uint32 m_nCursor;
     bool m_bLooping;
-    bool m_bEnded; // a sound that isn't looped has been read to its end, the source plays out what it was given
+    bool m_bEnded;            // a sound that isn't looped has been read to its end, the source plays out what it was given
     bool m_bEQEnabled;
     float m_fLowPassGain;
     float m_fLowPassGainHF;
@@ -120,11 +117,9 @@ public:
     {
         return m_nBytes;
     }
-    // copies to the sample data under the lock, clipped to the buffer
-    void Write(uint32 offset, const void* pSrc, uint32 numBytes);
+    void Write(uint32 offset, const void* pSrc, uint32 numBytes);            // copies to the sample data under the lock, clipped to the buffer
 
-    // a looped sound plays its start once, then loops from here
-    void SetLoopStart(uint32 offset);
+    void SetLoopStart(uint32 offset);            // a looped sound plays its start once, then loops from here
     void Play(bool bLooping);
     void Stop();
     uint32 GetStatus();
@@ -133,34 +128,30 @@ public:
     void SetFrequency(uint32 frequency);
     uint32 GetCurrentPosition();
     void SetCurrentPosition(uint32 offset);
-    // the source's position relative to the listener, for 3D buffers: x right, y forward, z up
-    void SetPosition(float x, float y, float z);
-    // a 3D buffer's size in metres: nearer than it the sound comes from all around, 0 for a point
-    void SetRadius(float radius);
+    void SetPosition(float x, float y, float z);            // the source's position relative to the listener, for 3D buffers: x right, y forward, z up
+    void SetRadius(float radius);                           // a 3D buffer's size in metres: nearer than it the sound comes from all around, 0 for a point
     void SetEQ(bool bEnabled, const tAEParamEq* pBands);
-    // a 3D buffer's send to the reverb, on from the start as EAX's default source room
-    void SetReverbSend(bool bOn);
+    void SetReverbSend(bool bOn);            // a 3D buffer's send to the reverb, on from the start as EAX's default source room
     // the direct sound's low pass, the reverb's send not: its gain and its high frequencies' further gain, 1 for none
     void SetLowPass(float gain, float gainHF);
 };
 
-// the playback device and the buffers it plays
 class CAEAudioMixer
 {
     friend class CAESoundBuffer;
 
     std::mutex m_Mutex;
     std::vector<CAESoundBuffer*> m_Buffers;
-    void* m_pDevice;         // ALCdevice
-    void* m_pContext;        // ALCcontext
-    uint32 m_nReverbEffect;  // ALuint
-    uint32 m_nReverbSlot;    // ALuint
-    uint32 m_nLowPassFilter; // ALuint, its settings copied into a source as it's set
-    uint32 m_nEchoEffect;    // ALuint
-    uint32 m_nEchoSlot;      // ALuint, the sources' second send
+    void* m_pDevice;                    // ALCdevice
+    void* m_pContext;                   // ALCcontext
+    uint32 m_nReverbEffect;             // ALuint
+    uint32 m_nReverbSlot;               // ALuint
+    uint32 m_nLowPassFilter;            // ALuint, its settings copied into a source as it's set
+    uint32 m_nEchoEffect;               // ALuint
+    uint32 m_nEchoSlot;                 // ALuint, the sources' second send
     float m_fEchoGain;
     bool m_bMuted;
-    int32 m_aAttributes[7]; // ALCint, the context's, to reopen the device with
+    int32 m_aAttributes[7];            // ALCint, the context's, to reopen the device with
 
 public:
     CAEAudioMixer();
@@ -171,10 +162,8 @@ public:
     {
         return m_pDevice != NULL;
     }
-    // muted, everything plays on (buffers play out, the stream drains) but the output is silence
-    void SetMuted(bool bMuted);
-    // the device is reset with it, the sources staying
-    void SetHrtf(bool bOn);
+    void SetMuted(bool bMuted);            // muted, everything plays on (buffers play out, the stream drains) but the output is silence
+    void SetHrtf(bool bOn);                // the device is reset with it, the sources staying
     // on the game thread: a change of the system's default device moves the output to it, the sources, buffers and
     // reverb going along
     void Service();

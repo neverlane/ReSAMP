@@ -7,19 +7,17 @@
 
 #define NUM_RADAR_TRACES 175
 
-// the radar map's tiles per side (gRadarTextures holds RADAR_NUM_TILES * RADAR_NUM_TILES)
 #define RADAR_NUM_TILES 12
 // a radar tile's side and the map's half width, in world units: the map runs from -3000 to 3000 each way
 // (RADAR_NUM_TILES tiles of 500)
 #define RADAR_TILE_SIZE 500
-#define RADAR_MAP_HALF_WIDTH 3000.0f // same as WORLD_HALF_SIZE (World.h), for Frontend.cpp
+#define RADAR_MAP_HALF_WIDTH 3000.0f
 
 // the radar's place on the 640 x 448 screen that SCREEN_SCALE_X and SCREEN_SCALE_Y scale from: its left edge, its top
 // as a distance up from the screen's bottom, and its size
 #define RADAR_LEFT 40.0f
 #define RADAR_TOP_FROM_BOTTOM 104.0f
-// round, as many pixels wide as high under HUD_SCALE_X, where the original was 94 wide
-#define RADAR_HEIGHT 76.0f
+#define RADAR_HEIGHT 76.0f            // round, as many pixels wide as high under HUD_SCALE_X, where the original was 94 wide
 #define RADAR_WIDTH (RADAR_HEIGHT / SCREEN_UNIT_ASPECT)
 
 // CRadar::m_radarRange, in world units: on foot, zooming out with the vehicle's speed (or a plane's height / 200) from
@@ -41,10 +39,10 @@
 // is its sprite, and ArrowBlipColour is indexed by their negation
 #define LEGEND_ARROW_COORDS (-1)
 #define LEGEND_ARROW_OBJECT (-2)
-#define LEGEND_ARROW_FRIEND (-3) // a friendly car or char
-#define LEGEND_ARROW_ENEMY (-4)  // any other car or char
+#define LEGEND_ARROW_FRIEND (-3)            // a friendly car or char
+#define LEGEND_ARROW_ENEMY (-4)             // any other car or char
 #define LEGEND_ARROW_OTHER (-5)
-#define NUM_LEGEND_ARROW_COLOURS 6 // ArrowBlipColour's size, indexed 1 to 5
+#define NUM_LEGEND_ARROW_COLOURS 6            // ArrowBlipColour's size, indexed 1 to 5
 
 // the frontend map's timings, in milliseconds: the legend's arrow icon steps through its three shapes, and the player's
 // sprite flashes on and off
@@ -64,14 +62,13 @@
 #define BLIP_COLOUR_YELLOW 4
 #define BLIP_COLOUR_RED_ALT 5
 #define BLIP_COLOUR_BLUE_ALT 6
-#define BLIP_COLOUR_THREAT 7 // red, or blue for a friendly blip
+#define BLIP_COLOUR_THREAT 7            // red, or blue for a friendly blip
 #define BLIP_COLOUR_DESTINATION 8
 // the scripts' blips and their 3d markers
 #define BLIP_SCALE_SCRIPT 3
 #define BLIP_MARKER_SET_ALPHA 228
 #define BLIP_MARKER_SET_PERIOD 2048
 
-// the radar's blip sprites (RadarBlipSprites's indices)
 enum
 {
     RADAR_SPRITE_NONE,
@@ -145,7 +142,6 @@ class CEntryExit;
 class CRGBA;
 class CSprite2d;
 
-// ShowRadarTraceWithHeight's blip shapes, where the blip is against the player
 enum
 {
     BLIP_HEIGHER_THAN_PLAYER,
@@ -181,7 +177,6 @@ enum eCoordBlipAppearance
     COORD_BLIP_APPEARANCE_ENEMY,
 };
 
-// the airstrips planes get a runway blip for (airstrip_table's indices)
 enum
 {
     RADAR_AIRSTRIP_LA,
@@ -216,8 +211,7 @@ class CRadar
 {
 public:
     static sRadarTrace ms_RadarTrace[NUM_RADAR_TRACES];
-    // set while a shop puts the player off the map: no blips and the map centred on nothing
-    static bool ms_bPlayerIsOffTheMap;
+    static bool ms_bPlayerIsOffTheMap;            // set while a shop puts the player off the map: no blips and the map centred on nothing
     static float m_radarRange;
     static CRect m_radarRect;
     static CVector2D vec2DRadarOrigin;
@@ -234,6 +228,14 @@ public:
 
 private:
     static void ClearActualBlip(int32 ActualIndex);
+    static void UpdateMap();
+    static void TakeDrawn();
+    static void Draw3dMarkers();
+    static bool DisplayThisBlip(int32 nIndex, int8 force);
+    static void DrawYouAreHereSprite(float fXPos, float fYPos);
+    static void AddBlipToLegendList(bool ArrowBlip, int32 BlipIndex);
+    static void DrawCoordBlip(int32 BlipIndex, bool bDrawSpriteBlip);
+    static void DrawEntityBlip(int32 BlipIndex, bool bDrawSpriteBlip);
 
 public:
     static void Initialise();
@@ -243,7 +245,6 @@ public:
     static void Shutdown();
     static int32 GetNewUniqueBlipIndex(int32 ArrayIndex);
     static int32 GetActualBlipArrayIndex(int32 Index);
-    static bool DisplayThisBlip(int32 nIndex, int8 force);
     static float LimitRadarPoint(CVector2D& radarPt);
     static void LimitToMap(float* pXPos, float* pYPos);
     static uint8 CalculateBlipAlpha(float AlphaMultiplier);
@@ -269,18 +270,14 @@ public:
     static void StreamRadarSections(int32 x, int32 y);
     static void StreamRadarSections(const CVector& posn);
     static void RemoveRadarSections();
-    static void Draw3dMarkers();
     static void InitFrontEndMap();
     static void CalculateCachedSinCos();
     static void DrawRotatingRadarSprite(CSprite2d* pSprite, float fXPos, float fYPos, float angle, uint32 Width, uint32 Height, CRGBA colour);
-    static void DrawYouAreHereSprite(float fXPos, float fYPos);
-    static void AddBlipToLegendList(bool ArrowBlip, int32 BlipIndex);
     static void SetRadarMarkerState(int32 ActualIndex, bool NewState);
     static void DrawRadarMask();
     static void SetMapCentreToPlayerCoords();
-    static void DrawCoordBlip(int32 BlipIndex, bool bDrawSpriteBlip);
-    static void DrawEntityBlip(int32 BlipIndex, bool bDrawSpriteBlip);
     static void ShowRadarTraceWithHeight(float fXPos, float fYPos, uint32 Size, uint8 R, uint8 G, uint8 B, uint8 A, uint8 h);
+    static void BeforeRender();            // once a frame, after CHud's and before anything is drawn. the main thread's, it asks for models
     static void DrawMap();
     static void DrawBlips();
     static void DrawRadarSection(int32 x, int32 y);

@@ -168,3 +168,5 @@ CVector CrossProduct(const CVector& v1, const CVector& v2);
 
 CVector Multiply3x3(const CMatrix& m, const CVector& v);
 CVector Multiply3x3(const CVector& v, const CMatrix& m);
+
+void RotateVecAboutVec(rw::V3d* vecRes, rw::V3d* vec, rw::V3d* axis, float angle);            // by an angle in radians, through the sine table

@@ -5,14 +5,14 @@
 #include "../Core/General.h"
 #include "../ModLoader/DataMerge.h"
 #include "../Peds/Player.h"
-#include "../Renderer/CustomCarPlateMgr.h"
 #include "../Renderer/Pipes/CarFXRenderer.h"
 #include "../Renderer/RwStuff/Handy.h"
 #include "../Renderer/RwStuff/NodeNamePlugin.h"
 #include "../Renderer/RwStuff/TxdStore.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Vehicle.h"
+#include "../World/Scene/CustomCarPlateMgr.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Weather/Weather.h"
 #include "AtomicModelInfo.h"
 #include "ClumpModelInfo.h"
@@ -21,6 +21,7 @@
 #include "ModelInfo.h"
 #include "TimeModelInfo.h"
 
+#include <algorithm>
 #include <ctype.h>
 #include <math.h>
 #include <new>
@@ -31,7 +32,7 @@ int8 CVehicleModelInfo::ms_compsToUse[2] = {-2, -2};
 
 CPool<CVehicleModelInfo::CVehicleStructure, CVehicleModelInfo::CVehicleStructure>* CVehicleModelInfo::CVehicleStructure::m_pInfoPool;
 
-rw::SurfaceProperties gLightSurfProps = {16.0f, 0.0f, 0.0f};
+static const rw::SurfaceProperties gLightSurfProps = {16.0f, 0.0f, 0.0f};
 
 static RwObjectNameIdAssocation carIds[] = {
     {"chassis", CAR_CHASSIS, 0},
@@ -518,29 +519,19 @@ rw::Texture* CVehicleModelInfo::ms_pLightsOnTexture = NULL;
 int16 CVehicleModelInfo::ms_numWheelUpgrades[NUM_WHEEL_UPGRADE_CLASSES];
 int16 CVehicleModelInfo::ms_upgradeWheels[NUM_WHEEL_UPGRADE_CLASSES][MAX_WHEEL_UPGRADES];
 int8 CVehicleModelInfo::ms_compsUsed[2];
-uint8 CVehicleModelInfo::ms_currentCol[NUM_VEHICLE_COLOUR_SLOTS];
-rw::Texture* CVehicleModelInfo::ms_pRemapTexture;
+thread_local uint8 CVehicleModelInfo::ms_currentCol[NUM_VEHICLE_COLOUR_SLOTS];
+thread_local rw::Texture* CVehicleModelInfo::ms_pRemapTexture;
+thread_local rw::Texture* CVehicleModelInfo::ms_pDirtTexture;
+thread_local rw::Texture* CVehicleModelInfo::ms_pPlateTexture;
+thread_local rw::Texture* CVehicleModelInfo::ms_pPlatebackTexture;
+thread_local const CVehicleModelInfo* CVehicleModelInfo::ms_pDrawnModel;
 CVehicleModelInfo::CLinkedUpgradeList CVehicleModelInfo::ms_linkedUpgrades;
 
 rw::Texture* gpWhiteTexture;
 
-bool CVehicleModelInfo::ms_lightsOn[4];
-
-static rw::Texture* (*gDefaultFindCB)(const char* name) = NULL;
+thread_local bool CVehicleModelInfo::ms_lightsOn[4];
 
 static int32 wheelIds[4] = {CAR_WHEEL_LF, CAR_WHEEL_LR, CAR_WHEEL_RF, CAR_WHEEL_RR};
-
-// saves a material value SetEditableMaterialsCB or RemoveWindowAlphaCB is about to change, for
-// ResetEditableMaterials: its address, the value's size (a pointer's, or 4) and the old value
-#define STORE_MATERIAL_VALUE(pp, pValue)                                                                                                                                           \
-    (*(*(pp))++ = (uintptr_t)(pValue), *(*(pp))++ = sizeof(*(pValue)) == sizeof(uintptr_t) ? sizeof(uintptr_t) : 4,                                                                \
-     *(*(pp))++ = sizeof(*(pValue)) == sizeof(uintptr_t) ? *(uintptr_t*)(pValue) : *(uint32*)(pValue))
-#define MATERIAL_WORD uintptr_t
-
-#define NUM_STORED_MATERIAL_WORDS 4096
-static uintptr_t gStoredMaterials[NUM_STORED_MATERIAL_WORDS];
-// a material stores at most 4 values (window alpha, colour, texture, surface props), 3 words each
-#define MAX_STORED_WORDS_PER_MATERIAL 12
 
 static rw::Frame* pMatFxIdentityFrame = NULL;
 static const float fEnvMapCoefficient = 0.25f;
@@ -576,7 +567,7 @@ CVehicleModelInfo::CVehicleStructure::~CVehicleStructure()
 void CVehicleModelInfo::ClearVehicleUpgrades()
 {
     ms_linkedUpgrades.m_number = 0;
-    for (int32 i = 0; i < NUM_MODEL_INFOS; i++)
+    for (int32 i = 0; i < NUM_STOCK_MODEL_INFOS; i++)
     {
         CBaseModelInfo* pModelInfo = CModelInfo::GetModelInfo(i);
         if (!pModelInfo || pModelInfo->GetModelType() != MI_TYPE_VEHICLE)
@@ -776,7 +767,7 @@ void CVehicleModelInfo::LoadVehicleColours()
             if (!pModelInfo)
                 continue;
 
-            num = num - 1; // the values after the name, two colours per variation
+            num = num - 1;            // the values after the name, two colours per variation
             num = num > 0 ? num / 2 : 0;
             if (num > MAX_POSSIBLE_VEHICLE_COLOURS)
                 num = MAX_POSSIBLE_VEHICLE_COLOURS;
@@ -801,10 +792,13 @@ void CVehicleModelInfo::LoadVehicleColours()
             if (!pModelInfo)
                 continue;
 
-            num = num - 1; // the values after the name, four colours per variation
-            pModelInfo->m_numPossibleColours = num > 0 ? num / 4 : 0;
+            num = num - 1;            // the values after the name, four colours per variation
+            num = num > 0 ? num / 4 : 0;
+            if (num > MAX_POSSIBLE_VEHICLE_COLOURS)
+                num = MAX_POSSIBLE_VEHICLE_COLOURS;
+            pModelInfo->m_numPossibleColours = num;
 
-            for (i = 0; i < pModelInfo->m_numPossibleColours; i++)
+            for (i = 0; i < num; i++)
             {
                 pModelInfo->m_possibleColours[0][i] = index[i][0];
                 pModelInfo->m_possibleColours[1][i] = index[i][1];
@@ -835,6 +829,11 @@ void CVehicleModelInfo::SetupCommonData()
         vehicleTxd = CTxdStore::GetTxd(txdSlot);
     ms_pLightsTexture = vehicleTxd->find("vehiclelights128");
     ms_pLightsOnTexture = vehicleTxd->find("vehiclelightson128");
+    // fix: they're destroyed in ShutdownLightTexture, the dictionary's references aren't ours to drop
+    if (ms_pLightsTexture)
+        ms_pLightsTexture->addRef();
+    if (ms_pLightsOnTexture)
+        ms_pLightsOnTexture->addRef();
 
     CVehicleStructure::m_pInfoPool = new CPool<CVehicleStructure, CVehicleStructure>(NUM_VEHICLE_STRUCTURES, "VehicleStruct");
 
@@ -910,14 +909,12 @@ rw::Texture* CVehicleModelInfo::FindTextureCB(const char* pTexname)
 
 void CVehicleModelInfo::UseCommonVehicleTexDicationary()
 {
-    gDefaultFindCB = rw::Texture::findCB;
-    rw::Texture::findCB = FindTextureCB;
+    CTxdStore::SetFindTexture(FindTextureCB);
 }
 
 void CVehicleModelInfo::StopUsingCommonVehicleTexDicationary()
 {
-    rw::Texture::findCB = gDefaultFindCB;
-    gDefaultFindCB = NULL;
+    CTxdStore::SetFindTexture(NULL);
 }
 
 CVehicleModelInfo::CVehicleModelInfo()
@@ -957,10 +954,27 @@ void CVehicleModelInfo::ConvertAnimFileIndex()
     m_animFileIndex = (char*)(intptr_t)index;
 }
 
+// parts misspelt in the stock models (dft30's wheel, uranus' lights, dumper's axles, the boats' radars and marquis' rudder)
+static void FixFrameNames(rw::Clump* pClump)
+{
+    static const char* const aNames[][2] = {
+        {"wheel_lm", "wheel_lm_dummy"},      {"tailights", "taillights"},       {"tailights2", "taillights2"},     {"transmision_f", "transmission_f"},
+        {"transmision_r", "transmission_r"}, {"boat_moving", "boat_moving_hi"}, {"boat_rudder", "boat_rudder_hi"},
+    };
+
+    for (const auto& name : aNames)
+    {
+        rw::Frame* pFrame = CClumpModelInfo::GetFrameFromName(pClump, name[0]);
+        if (pFrame && !CClumpModelInfo::GetFrameFromName(pClump, name[1]))
+            SetFrameNodeName(pFrame, name[1]);
+    }
+}
+
 void CVehicleModelInfo::SetClump(rw::Clump* pClump)
 {
     m_pStructure = new CVehicleStructure;
 
+    FixFrameNames(pClump);
     CClumpModelInfo::SetClump(pClump);
     SetAtomicRenderCallbacks();
     SetFrameIds(ms_vehicleDescs[m_vehicleType].pAssocArray);
@@ -1044,6 +1058,7 @@ void CVehicleModelInfo::SetEnvMapCoeff(float coeff)
 void CVehicleModelInfo::DeleteRwObject()
 {
     m_dirtMaterials.clear();
+    m_plateMaterials.clear();
     m_platebackMaterials.clear();
 
     if (m_pStructure)
@@ -1397,7 +1412,7 @@ void CVehicleModelInfo::PreprocessHierarchy()
                 {
                     pFrame = (rw::Frame*)nameAssoc.pObject;
                     const int32 id = pVehicle->pAssocArray[i].hierId;
-                    rw::Matrix* pMatrix = (&pFrame->matrix);
+                    pMatrix = (&pFrame->matrix);
                     rw::Frame* pParentFrame = pFrame->getParent();
                     const int32 parentId = (int32)CVisibilityPlugins::GetFrameHierarchyId(pParentFrame);
 
@@ -1507,8 +1522,7 @@ void CVehicleModelInfo::PreprocessHierarchy()
                             ((rw::Frame*)assoc.pObject)->addChild(pExtraFrame);
                             rw::Matrix* pExtraMatrix = (&pExtraFrame->matrix);
                             pExtraMatrix->setIdentity();
-                            static const float DOUBLE_WHEEL_POS_MULT = 1.15f;
-                            pExtraMatrix->pos.x = -0.25f * DOUBLE_WHEEL_POS_MULT;
+                            pExtraMatrix->pos.x = -DOUBLE_WHEEL_OFFSET;
 
                             ((rw::Clump*)m_pRwObject)->addAtomic(pAtomic);
 
@@ -1546,7 +1560,6 @@ void CVehicleModelInfo::PreprocessHierarchy()
     }
 }
 
-// Takes a txd's name and slot: a txd named after a vehicle with digits on the end is one of its remaps. LoadCdDirectory calls it.
 void AddVehicleRemapTxd(const char* pName, int32 txdIndex)
 {
     char modelName[24];
@@ -1574,6 +1587,12 @@ void CVehicleModelInfo::GetWheelPosn(int32 num, CVector& posn, bool bSkipTransfo
 {
     rw::Frame* pFrame;
     pFrame = CClumpModelInfo::GetFrameFromId((rw::Clump*)m_pRwObject, wheelIds[num]);
+    // a modded car may lack a wheel
+    if (pFrame == NULL)
+    {
+        posn = CVector(0.0f, 0.0f, 0.0f);
+        return;
+    }
 
     if (m_vehicleType == VEHICLE_TYPE_PLANE && !bSkipTransforms)
     {
@@ -1764,19 +1783,34 @@ int32 CVehicleModelInfo::ChooseSecondComponent()
     return index;
 }
 
-rw::Material* CVehicleModelInfo::SetEditableMaterialsCB(rw::Material* pMat, void* pData)
+static bool Contains(const std::vector<rw::Material*>& materials, rw::Material* pMaterial)
 {
-    MATERIAL_WORD** ppData = (MATERIAL_WORD**)pData;
-    int32 index;
-    uint32 matCol = *(uint32*)(&pMat->color) & VEHICLE_MATCOL_MASK;
+    return std::find(materials.begin(), materials.end(), pMaterial) != materials.end();
+}
 
-    if (ms_pRemapTexture && pMat->texture && pMat->texture->name[0] == '#')
+void CVehicleModelInfo::SwapMaterialCB(rw::Atomic* pAtomic, rw::vk::MaterialSwap* pSwap)
+{
+    if (ms_pDirtTexture && Contains(ms_pDrawnModel->m_dirtMaterials, pSwap->material))
+        pSwap->texture = ms_pDirtTexture;
+    // all of them, the game's only did the last: the rear one or a damaged bumper's had the model's text
+    if (ms_pPlateTexture)
     {
-        STORE_MATERIAL_VALUE(ppData, &pMat->texture);
-        pMat->texture = ms_pRemapTexture;
+        if (Contains(ms_pDrawnModel->m_plateMaterials, pSwap->material))
+            pSwap->texture = ms_pPlateTexture;
+        else if (Contains(ms_pDrawnModel->m_platebackMaterials, pSwap->material))
+            pSwap->texture = ms_pPlatebackTexture;
     }
 
-    if (pMat->texture == ms_pLightsTexture)
+    // no windows, by their alpha
+    if ((CVisibilityPlugins::GetAtomicId(pAtomic) & VEHICLE_ATOMIC_DONTRENDERALPHA) && pSwap->color.alpha < 255)
+        pSwap->color = {0, 0, 0, 0};
+
+    if (ms_pRemapTexture && pSwap->texture && pSwap->texture->name[0] == '#')
+        pSwap->texture = ms_pRemapTexture;
+
+    const uint32 matCol = *(uint32*)&pSwap->color & VEHICLE_MATCOL_MASK;
+    int32 index;
+    if (pSwap->texture == ms_pLightsTexture)
     {
         index = -1;
 
@@ -1789,16 +1823,12 @@ rw::Material* CVehicleModelInfo::SetEditableMaterialsCB(rw::Material* pMat, void
         else if (matCol == VEHICLE_MATCOL_LIGHT_REAR_RIGHT)
             index = REAR_RIGHT_LIGHT;
 
-        STORE_MATERIAL_VALUE(ppData, (&pMat->color));
-
-        *(uint32*)(&pMat->color) |= VEHICLE_MATCOL_MASK;
+        *(uint32*)&pSwap->color |= VEHICLE_MATCOL_MASK;
 
         if (index != -1 && ms_lightsOn[index])
         {
-            STORE_MATERIAL_VALUE(ppData, &pMat->texture);
-            STORE_MATERIAL_VALUE(ppData, &pMat->surfaceProps);
-            pMat->texture = ms_pLightsOnTexture;
-            pMat->surfaceProps = gLightSurfProps;
+            pSwap->texture = ms_pLightsOnTexture;
+            pSwap->surfaceProps = gLightSurfProps;
         }
     }
     else
@@ -1812,80 +1842,27 @@ rw::Material* CVehicleModelInfo::SetEditableMaterialsCB(rw::Material* pMat, void
         else if (matCol == VEHICLE_MATCOL_QUATERNARY)
             index = ms_currentCol[3];
         else
-            return pMat;
+            return;
 
-        STORE_MATERIAL_VALUE(ppData, (&pMat->color));
-        pMat->color.red = ms_vehicleColourTable[index].red;
-        pMat->color.green = ms_vehicleColourTable[index].green;
-        pMat->color.blue = ms_vehicleColourTable[index].blue;
+        pSwap->color.red = ms_vehicleColourTable[index].red;
+        pSwap->color.green = ms_vehicleColourTable[index].green;
+        pSwap->color.blue = ms_vehicleColourTable[index].blue;
     }
-
-    return pMat;
 }
 
-rw::Material* RemoveWindowAlphaCB(rw::Material* pMat, void* pData)
+void CVehicleModelInfo::SetEditableMaterials()
 {
-    MATERIAL_WORD** ppData = (MATERIAL_WORD**)pData;
-
-    if (pMat->color.alpha < 255)
-    {
-        STORE_MATERIAL_VALUE(ppData, (&pMat->color));
-        *(uint32*)(&pMat->color) = 0;
-    }
-
-    return pMat;
+    ms_pDrawnModel = this;
+    rw::vk::drawSwaps.materialCB = SwapMaterialCB;
 }
 
-rw::Atomic* CVehicleModelInfo::SetEditableMaterialsCB(rw::Atomic* pAtomic, void* pData)
+void CVehicleModelInfo::ResetEditableMaterials()
 {
-    if (pAtomic->getFlags() & rw::Atomic::RENDER)
-    {
-        MATERIAL_WORD** ppData = (MATERIAL_WORD**)pData;
-        const bool bWindows = (CVisibilityPlugins::GetAtomicId(pAtomic) & VEHICLE_ATOMIC_DONTRENDERALPHA) != 0;
-
-        for (rw::int32 i_ = 0; i_ < pAtomic->geometry->matList.numMaterials; i_++)
-        {
-            // leave room for the terminator, materials past a full store keep their model colours
-            if (*ppData + MAX_STORED_WORDS_PER_MATERIAL >= gStoredMaterials + NUM_STORED_MATERIAL_WORDS)
-                break;
-
-            rw::Material* pMat = pAtomic->geometry->matList.materials[i_];
-            if (bWindows)
-                RemoveWindowAlphaCB(pMat, pData);
-            SetEditableMaterialsCB(pMat, pData);
-        }
-    }
-
-    return pAtomic;
-}
-
-void CVehicleModelInfo::SetEditableMaterials(rw::Clump* pClump)
-{
-    MATERIAL_WORD* pData = gStoredMaterials;
-    FORLIST(lnk, pClump->atomics) if (!SetEditableMaterialsCB(rw::Atomic::fromClump(lnk), &pData)) break;
-    *pData = 0;
-}
-
-void CVehicleModelInfo::SetEditableMaterials(rw::Atomic* pAtomic)
-{
-    MATERIAL_WORD* pData = gStoredMaterials;
-    SetEditableMaterialsCB(pAtomic, &pData);
-    *pData = 0;
-}
-
-void CVehicleModelInfo::ResetEditableMaterials(rw::Clump* pClump)
-{
-    MATERIAL_WORD* pData = gStoredMaterials;
-
-    while (*pData)
-    {
-        uintptr_t Address = *pData++;
-        uintptr_t Size = *pData++;
-        if (Size == sizeof(uintptr_t))
-            *(uintptr_t*)Address = *pData++;
-        else
-            *(uint32*)Address = (uint32)*pData++;
-    }
+    rw::vk::drawSwaps.materialCB = NULL;
+    ms_pDrawnModel = NULL;
+    ms_pDirtTexture = NULL;
+    ms_pPlateTexture = NULL;
+    ms_pPlatebackTexture = NULL;
 }
 
 static void FindDirtMaterials(rw::Atomic* pAtomic, std::vector<rw::Material*>& materials)
@@ -1905,11 +1882,6 @@ void CVehicleModelInfo::FindEditableMaterialList()
     FORLIST(lnk, ((rw::Clump*)m_pRwObject)->atomics) FindDirtMaterials(rw::Atomic::fromClump(lnk), m_dirtMaterials);
     for (int32 i = 0; i < m_pStructure->m_numXtraAtomics; i++)
         FindDirtMaterials(m_pStructure->m_pXtraAtomic[i], m_dirtMaterials);
-
-    m_lastCol[0] = VEHICLE_COLOUR_NONE;
-    m_lastCol[1] = VEHICLE_COLOUR_NONE;
-    m_lastCol[2] = VEHICLE_COLOUR_NONE;
-    m_lastCol[3] = VEHICLE_COLOUR_NONE;
 }
 
 void CVehicleModelInfo::SetVehicleColour(uint8 col1, uint8 col2, uint8 col3, uint8 col4)
@@ -1918,10 +1890,6 @@ void CVehicleModelInfo::SetVehicleColour(uint8 col1, uint8 col2, uint8 col3, uin
     ms_currentCol[1] = col2;
     ms_currentCol[2] = col3;
     ms_currentCol[3] = col4;
-    m_lastCol[0] = col1;
-    m_lastCol[1] = col2;
-    m_lastCol[2] = col3;
-    m_lastCol[3] = col4;
 }
 
 void CVehicleModelInfo::ChooseVehicleColour(uint8& col1, uint8& col2, uint8& col3, uint8& col4, int32 inc)
@@ -2103,15 +2071,20 @@ void CVehicleModelInfo::SetCarCustomPlate()
     CCustomCarPlateMgr::GeneratePlateText(plateText, CARPLATE_NUM_CHARS);
 
     // found before SetupClump gives them the design's texture and its name
+    m_plateMaterials.clear();
     m_platebackMaterials.clear();
     FORLIST(lnk, ((rw::Clump*)m_pRwObject)->atomics)
     {
         rw::Geometry* pGeom = rw::Atomic::fromClump(lnk)->geometry;
         for (rw::int32 i = 0; i < pGeom->matList.numMaterials; i++)
         {
-            rw::Material* pPlateback = pGeom->matList.materials[i];
-            if (pPlateback->texture && !StrICmp(pPlateback->texture->name, "carpback"))
-                m_platebackMaterials.push_back(pPlateback);
+            rw::Material* pMaterial = pGeom->matList.materials[i];
+            if (!pMaterial->texture)
+                continue;
+            if (!StrICmp(pMaterial->texture->name, "carplate"))
+                m_plateMaterials.push_back(pMaterial);
+            else if (!StrICmp(pMaterial->texture->name, "carpback"))
+                m_platebackMaterials.push_back(pMaterial);
         }
     }
 

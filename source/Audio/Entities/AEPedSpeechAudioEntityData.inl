@@ -1,5 +1,3 @@
-// the voices' tables, from the original's data. Only AEPedSpeechAudioEntity.cpp includes it.
-
 static const char gSpecialPedVoiceNameLookup[45][20] = {
     // clang-format off
     "GANGRL1",

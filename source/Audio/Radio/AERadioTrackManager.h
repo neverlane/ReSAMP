@@ -91,7 +91,6 @@ class CAERadioTrackManager
     uint32 m_nLastVehicleExitTimeMs;
     uint32 m_nRetuneTimeMs;
     uint32 m_nLastPlayStartTimeMs;
-    int m_nHardwareClientHandle;
     int m_nRadioStatus;
     int m_nRetunesPending;
     int m_nPreviousRetunesPending;
@@ -106,10 +105,7 @@ class CAERadioTrackManager
     int8 m_lastRadioMode;
 
 public:
-    CAERadioTrackManager()
-    {
-        m_nHardwareClientHandle = -1;
-    }
+    CAERadioTrackManager() {}
     ~CAERadioTrackManager() {}
     bool Initialise(int HardwareClientHandle);
     void Service(int TrackPlayTime);

@@ -1,21 +1,20 @@
-#include "Entities/AEFrontendAudioEntity.h"
+#include "AudioEngine.h"
 
-#include <new>
-// for MIN_HORIZONTAL_ACCEL
 #include "../App/App.h"
 #include "../Core/Exceptions.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Log.h"
+#include "../Core/Threading/JobManager.h"
 #include "../Core/Timer.h"
 #include "../FrontEnd/Frontend.h"
 #include "../Peds/Player.h"
 #include "../World/Entity/Physical.h"
 #include "AESoundManager.h"
-#include "AudioEngine.h"
 #include "Entities/AECollisionAudioEntity.h"
 #include "Entities/AEDoorAudioEntity.h"
 #include "Entities/AEExplosionAudioEntity.h"
 #include "Entities/AEFireAudioEntity.h"
+#include "Entities/AEFrontendAudioEntity.h"
 #include "Entities/AEGlobalWeaponAudioEntity.h"
 #include "Entities/AEPedAudioEntity.h"
 #include "Entities/AEPedSpeechAudioEntity.h"
@@ -38,6 +37,7 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <new>
 #include <stdio.h>
 #include <string.h>
 
@@ -55,7 +55,6 @@ void CAudioEngine::Service()
         ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_RADIO_RETUNE_STOP_PAUSED, 0.0f, 1.0f);
 
     TrackPlayTime = AEAudioHardware.GetTrackPlayTime();
-    AEAudioHardware.GetChannelPlayTimes(m_nAudioStreamClientHandle, NULL);
 
     AEAmbienceTrackManager.Service(TrackPlayTime);
     AERadioTrackManager.Service(TrackPlayTime);
@@ -78,7 +77,6 @@ void CAudioEngine::Service()
     CAEPedSpeechAudioEntity::Service();
 
     AESoundManager.Service();
-
     CAEPoliceScannerAudioEntity::Service();
 }
 
@@ -115,13 +113,13 @@ void CAudioEngine::InitialisePostLoading()
             CLog::Print("! audio: some of the sound banks didn't load");
             break;
         }
-        AEAudioHardware.Service();
+        AESoundManager.ServiceHardware();
     }
 }
 
 void CAudioEngine::Reset()
 {
-    AESoundManager.Service();
+    AESoundManager.Service(true);
 
     if (IsRadioOn())
     {
@@ -130,7 +128,7 @@ void CAudioEngine::Reset()
         while (IsRadioOn())
         {
             AERadioTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
-            AEAudioHardware.Service();
+            AESoundManager.ServiceHardware();
         }
     }
     else if (IsAmbienceTrackActive())
@@ -157,7 +155,7 @@ void CAudioEngine::Reset()
     CAEPoliceScannerAudioEntity::Reset();
 
     AESoundManager.Reset();
-    AESoundManager.Service();
+    AESoundManager.Service(true);
     AESoundManager.PauseManually(true);
 }
 
@@ -194,7 +192,7 @@ void CAudioEngine::Shutdown()
     delete[] CAEAudioEntity::m_pAudioEventVolumes;
     CAEAudioEntity::m_pAudioEventVolumes = NULL;
 
-    userTracksStuff.Func4f2fb0();
+    AEUserRadioTrackManager.Shutdown();
 }
 
 void CAudioEngine::SetMusicMasterVolume(int8 Volume)
@@ -239,12 +237,14 @@ void CAudioEngine::EnableEffectsLoading()
 
 void CAudioEngine::ReportFrontendAudioEvent(tAudioEvent AudioEvent, float fVolumeOffsetdB, float fFrequencyScaling)
 {
+    ASSERT_NOT_IN_JOB();
     m_FrontendAudioEntity.AddAudioEvent(AudioEvent, fVolumeOffsetdB, fFrequencyScaling);
 }
 
 void CAudioEngine::ReportCollision(CEntity* pEntityA, CEntity* pEntityB, uint8 SurfaceA, uint8 SurfaceB, CVector& vPosition, CVector* pvNormal, float fImpulseMagnitude,
                                    float fRelVelSqr, bool bForceOneShot, bool bForceLooping)
 {
+    ASSERT_NOT_IN_JOB();
     m_CollisionAudioEntity.ReportCollision(pEntityA, pEntityB, SurfaceA, SurfaceB, vPosition, pvNormal, fImpulseMagnitude, fRelVelSqr, bForceOneShot, bForceLooping);
 }
 
@@ -377,7 +377,7 @@ void CAudioEngine::StopAmbienceTrack(bool bWaitForFinish)
         while (IsAmbienceTrackActive())
         {
             AEAmbienceTrackManager.Service(AEAudioHardware.GetTrackPlayTime());
-            AEAudioHardware.Service();
+            AESoundManager.ServiceHardware();
         }
     }
 }
@@ -464,17 +464,19 @@ void CAudioEngine::ReportMissionAudioEvent(uint16 Event, CPhysical* pPhysical, f
 
 void CAudioEngine::PauseAllSounds()
 {
+    AESoundManager.WaitForChannels();
     AEAudioHardware.PauseAllSounds();
 }
 
 void CAudioEngine::ResumeAllSounds()
 {
+    AESoundManager.WaitForChannels();
     AEAudioHardware.ResumeAllSounds();
 }
 
 static CAEStreamingDecoder* CreateUserTrackDecoder(int32 TrackID)
 {
-    return userTracksStuff.CreateDecoder(TrackID);
+    return AEUserRadioTrackManager.CreateDecoder(TrackID);
 }
 
 bool CAudioEngine::Initialise()
@@ -482,16 +484,15 @@ bool CAudioEngine::Initialise()
     FILE* hFile = NULL;
     int BytesRead = 0;
 
-    // the hardware's stream thread asks for the time already
     CAEAudioUtility::StaticInitialise();
 
     if (FrontEndMenuManager.m_PrefsAutoMediaScan)
     {
-        userTracksStuff.startUtraxThread();
-        while (userTracksStuff.GetScanResult() == 1)
+        AEUserRadioTrackManager.startUtraxThread();
+        while (AEUserRadioTrackManager.GetScanResult() == 1)
             SDL_Delay(100);
     }
-    userTracksStuff.InitializeUtrax();
+    AEUserRadioTrackManager.InitializeUtrax();
 
     if (!AEAudioHardware.Initialise({CreateUserTrackDecoder, IsAudioForeground}))
         return false;

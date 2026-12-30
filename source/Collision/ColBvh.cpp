@@ -62,7 +62,6 @@ static void BuildRange(std::vector<BuildNode>& nodes, std::vector<BuildTriangle>
         return;
     }
 
-    // halved at the median along the centres' longest axis
     CVector extent = centreMax - centreMin;
     int axis = extent.x > extent.y ? (extent.x > extent.z ? 0 : 2) : (extent.y > extent.z ? 1 : 2);
     uint32 half = count / 2;
@@ -109,7 +108,6 @@ CColTriangleBvh* CColTriangleBvh::Build(CCollisionData* pColData)
     nodes.reserve(2 * nTriangles);
     BuildRange(nodes, tris, 0, nTriangles);
 
-    // one block: the tree, the nodes, the triangle boxes, the triangle indices
     size_t nodesOffset = (sizeof(CColTriangleBvh) + 15) & ~(size_t)15;
     size_t boxesOffset = nodesOffset + nodes.size() * sizeof(Node);
     size_t trianglesOffset = boxesOffset + nTriangles * sizeof(TriangleBox);

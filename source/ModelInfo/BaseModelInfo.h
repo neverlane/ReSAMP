@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Collision/ColModel.h" // GetBoundingBox's body needs CColModel
+#include "../Collision/ColModel.h"            // GetBoundingBox's body needs CColModel
 #include "../Core/KeyGen.h"
 #include "../Core/_types.h"
 #include "../World/Camera/Camera.h"
@@ -36,13 +36,11 @@ enum ModelInfoType
 #define MI_IS_LOD 0x20
 #define MI_IS_BACKFACE_CULLED 0x40
 #define MI_OWNS_COLMODEL 0x80
-// the bits above: CAtomicModelInfo's and CClumpModelInfo's own flags start at 0x100
-#define MI_BASE_FLAGS_MASK 0xff
+#define MI_BASE_FLAGS_MASK 0xff            // the bits above: CAtomicModelInfo's and CClumpModelInfo's own flags start at 0x100
 
-// a model's defaults and its fade in
-#define MI_DEFAULT_LOD_DISTANCE 2000.0f // Init's m_lodDistance
-#define MI_ALPHA_OPAQUE 255             // m_alpha's full value
-#define MI_ALPHA_FADE_IN_STEP 16        // IncreaseAlpha's step
+#define MI_DEFAULT_LOD_DISTANCE 2000.0f            // Init's m_lodDistance
+#define MI_ALPHA_OPAQUE 255                        // m_alpha's full value
+#define MI_ALPHA_FADE_IN_STEP 16                   // IncreaseAlpha's step
 
 class CBaseModelInfo
 {
@@ -54,8 +52,7 @@ protected:
     uint8 m_num2dEffects;
     int16 m_n2dEffects;
     int16 m_dynamicIndex;
-    // ClumpCollisionStreamRead sets 0x800 in it
-    uint16 m_flags;
+    uint16 m_flags;            // ClumpCollisionStreamRead sets 0x800 in it
     CColModel* m_pColModel;
     float m_lodDistance;
     rw::Object* m_pRwObject;
@@ -85,8 +82,7 @@ public:
     {
         return m_hashKey;
     }
-    // the name the model was defined with, NULL for none
-    const char* GetModelName();
+    const char* GetModelName();            // the name the model was defined with, NULL for none
     // the 0x20 bytes as gta_sa.exe lays them out (32-bit pointers), for sa-mp's ClientCheck
     void GetOriginalImage(uint8 (&image)[0x20]) const;
     float GetLodDistance()
@@ -254,6 +250,7 @@ public:
         return m_numRefs;
     }
     void SetTexDictionary(const char* pName);
+    void SetTexDictionary(int32 index);
     int32 GetTexDictionary()
     {
         return m_txdIndex;
@@ -267,6 +264,7 @@ public:
     }
     virtual void Init();
     virtual void Shutdown();
+    virtual void InitCopy(const char* pName);            // a copy's own state: nothing's loaded or held, the collision stays the first one's
     virtual void DeleteRwObject() = 0;
     virtual int32 GetRwModelType() = 0;
     virtual rw::Object* CreateInstance() = 0;

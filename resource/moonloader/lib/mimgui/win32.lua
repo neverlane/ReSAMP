@@ -23,12 +23,14 @@ ffi.cdef [[
     float ImGui_ImplWin32_GetDpiScale(HWND hwnd);
 ]]
 
+local lib = ffi.os == 'Windows' and ffi.load('moonloader.dll2') or ffi.C
+
 function mod.GetDpiScaleForMonitor(monitor)
-    return ffi.C.ImGui_ImplWin32_GetDpiScale(nil)
+    return lib.ImGui_ImplWin32_GetDpiScale(nil)
 end
 
 function mod.GetDpiScaleForWindow(hwnd)
-    return ffi.C.ImGui_ImplWin32_GetDpiScale(hwnd)
+    return lib.ImGui_ImplWin32_GetDpiScale(hwnd)
 end
 
 return mod

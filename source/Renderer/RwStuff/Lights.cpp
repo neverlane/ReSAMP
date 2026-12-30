@@ -6,16 +6,26 @@
 
 #include <tracy/Tracy.hpp>
 
-int32 NumExtraDirLightsInWorld;
-rw::Light* pExtraDirectionals[6];
-rw::Light* pDirect;
-rw::Light* pAmbient;
+// a thread's world of lights
+struct SLightSet
+{
+    rw::World* pWorld;
+    rw::Light* pAmbient;
+    rw::Light* pDirect;
+    rw::Light* pExtraDirectionals[6];
+};
+static SLightSet s_mainSet, s_partSets[NUM_SCENE_PART_JOBS];
+
+thread_local int32 NumExtraDirLightsInWorld;
+thread_local rw::Light* pExtraDirectionals[6];
+thread_local rw::Light* pDirect;
+thread_local rw::Light* pAmbient;
 rw::RGBAf AmbientLightColourForFrame;
 rw::RGBAf AmbientLightColourForFrame_PedsCarsAndObjects;
 rw::RGBAf DirectionalLightColourForFrame;
 
-static rw::RGBAf AmbientLightColour;
-static rw::RGBAf DirectionalLightColour;
+static thread_local rw::RGBAf AmbientLightColour;
+static thread_local rw::RGBAf DirectionalLightColour;
 
 void SetLightsWithTimeOfDayColour(rw::World* world)
 {
@@ -55,7 +65,34 @@ void SetLightsWithTimeOfDayColour(rw::World* world)
     }
 }
 
-rw::World* LightsCreate(rw::World* world)
+static void UseLightSet(const SLightSet& set)
+{
+    pAmbient = set.pAmbient;
+    pDirect = set.pDirect;
+    memcpy(pExtraDirectionals, set.pExtraDirectionals, sizeof(set.pExtraDirectionals));
+}
+
+rw::World* LightsGetPartWorld(int32 job)
+{
+    return s_partSets[job].pWorld;
+}
+
+void LightsBeginPart(int32 job)
+{
+    const SLightSet& set = s_partSets[job];
+    UseLightSet(set);
+    set.pDirect->getFrame()->transform(&s_mainSet.pDirect->getFrame()->matrix, rw::COMBINEREPLACE);
+    RemoveExtraDirectionalLights(set.pWorld);
+    SetAmbientColours();
+    DeActivateDirectional();
+}
+
+void LightsEndPart()
+{
+    UseLightSet(s_mainSet);
+}
+
+static rw::World* CreateLightSet(rw::World* world)
 {
     rw::Frame* frame;
     int16 ExtraDirNum;
@@ -108,7 +145,26 @@ rw::World* LightsCreate(rw::World* world)
     return NULL;
 }
 
-rw::World* LightsDestroy(rw::World* world)
+rw::World* LightsCreate(rw::World* world)
+{
+    rw::BBox bbox;
+    bbox.sup = {1.0f, 1.0f, 1.0f};
+    bbox.inf = {-1.0f, -1.0f, -1.0f};
+    // the main one last, it's the one in use then
+    for (int32 i = 0; i <= NUM_SCENE_PART_JOBS; i++)
+    {
+        SLightSet* pSet = i < NUM_SCENE_PART_JOBS ? &s_partSets[i] : &s_mainSet;
+        pSet->pWorld = pSet == &s_mainSet ? world : rw::World::create(&bbox);
+        if (!CreateLightSet(pSet->pWorld))
+            return NULL;
+        pSet->pAmbient = pAmbient;
+        pSet->pDirect = pDirect;
+        memcpy(pSet->pExtraDirectionals, pExtraDirectionals, sizeof(pExtraDirectionals));
+    }
+    return world;
+}
+
+static rw::World* DestroyLightSet(rw::World* world)
 {
     int16 ExtraDirNum;
 
@@ -144,6 +200,22 @@ rw::World* LightsDestroy(rw::World* world)
     return world;
 }
 
+rw::World* LightsDestroy(rw::World* world)
+{
+    for (SLightSet& set : s_partSets)
+    {
+        if (!set.pWorld)
+            continue;
+        UseLightSet(set);
+        DestroyLightSet(set.pWorld);
+        set.pWorld->destroy();
+        set = {};
+        UseLightSet(s_mainSet);
+    }
+    s_mainSet = {};
+    return DestroyLightSet(world);
+}
+
 void WorldReplaceNormalLightsWithScorched(rw::World* world, float Darkness)
 {
     rw::RGBAf color;
@@ -155,7 +227,7 @@ void WorldReplaceNormalLightsWithScorched(rw::World* world, float Darkness)
     pDirect->setFlags(0);
 }
 
-float LightStrengths[6];
+static thread_local float LightStrengths[6];
 
 void AddAnExtraDirectionalLight(rw::World* world, float DirX, float DirY, float DirZ, float R, float G, float B)
 {
@@ -292,8 +364,8 @@ void SetLightColoursForPedsCarsAndObjects(float Mult)
     pDirect->setColor(DirectionalLightColour.red, DirectionalLightColour.green, DirectionalLightColour.blue);
 }
 
-static rw::RGBAf originalAmbientColour;
-static rw::RGBAf originalDirectionalColour;
+static thread_local rw::RGBAf originalAmbientColour;
+static thread_local rw::RGBAf originalDirectionalColour;
 
 void StoreAndSetLightsForInfraredVisionHeatObjects(const rw::RGBAf& colour)
 {

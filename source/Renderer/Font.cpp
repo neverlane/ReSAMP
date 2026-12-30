@@ -1,5 +1,6 @@
 #include "Font.h"
 
+#include "../Core/Exceptions.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Maths/Rect.h"
 #include "Draw.h"
@@ -122,6 +123,15 @@ float CFont::GetCharacterSize(uint8 Character)
     return ((float)Size[Details.Style].NonProportionalWidth + Details.EdgeAmount) * Details.ScaleX;
 }
 
+// the line after a section's title, which has to be there
+static char* LoadFontValueLine(FILE* fid, const char* pPath)
+{
+    char* pLine = CFileMgr::LoadLine(fid);
+    if (!pLine)
+        FatalError("%s is cut short", pPath);
+    return pLine;
+}
+
 void CFont::LoadFontValues(const char* pPath)
 {
     char title[32];
@@ -140,18 +150,18 @@ void CFont::LoadFontValues(const char* pPath)
 
         if (!strcmp(title, "[TOTAL_FONTS]"))
         {
-            pLine = CFileMgr::LoadLine(fid);
+            pLine = LoadFontValueLine(fid, pPath);
             sscanf(pLine, "%d", &num[0]);
         }
         else if (!strcmp(title, "[FONT_ID]"))
         {
-            pLine = CFileMgr::LoadLine(fid);
+            pLine = LoadFontValueLine(fid, pPath);
             sscanf(pLine, "%d", &num[0]);
             font_number_in_use = num[0];
         }
         else if (!strcmp(title, "[REPLACEMENT_SPACE_CHAR]"))
         {
-            pLine = CFileMgr::LoadLine(fid);
+            pLine = LoadFontValueLine(fid, pPath);
             sscanf(pLine, "%d", &num[0]);
             Size[font_number_in_use].x[FONT_REPLACEMENT_SPACE_CHAR] = num[0];
         }
@@ -159,7 +169,7 @@ void CFont::LoadFontValues(const char* pPath)
         {
             for (uint16 char_num = 0; char_num < FONT_NUM_PROP_CHARACTERS; char_num += 8)
             {
-                pLine = CFileMgr::LoadLine(fid);
+                pLine = LoadFontValueLine(fid, pPath);
                 sscanf(pLine, "%d  %d  %d  %d  %d  %d  %d  %d", &num[0], &num[1], &num[2], &num[3], &num[4], &num[5], &num[6], &num[7]);
                 for (uint8 c = 0; c < 8; c++)
                     Size[font_number_in_use].x[char_num + c] = num[c];
@@ -167,7 +177,7 @@ void CFont::LoadFontValues(const char* pPath)
         }
         else if (!strcmp(title, "[UNPROP]"))
         {
-            pLine = CFileMgr::LoadLine(fid);
+            pLine = LoadFontValueLine(fid, pPath);
             sscanf(pLine, "%d", &num[0]);
             Size[font_number_in_use].NonProportionalWidth = num[0];
         }
@@ -550,7 +560,7 @@ void CFont::ProcessStringToDisplay(float x, float y, char* pCharacters)
 int16 CFont::ProcessCurrentString(bool PrintTheString, float x, float y, char* NewStringChars)
 {
     char* pNewStringChars = NewStringChars;
-    char NewTempChars[1024]; // sa-mp: long textdraws (original 256)
+    char NewTempChars[1024];            // sa-mp: long textdraws (original 256)
     bool FirstWord;
     int16 NumberSpaces = 0;
     float LastWordEndx;
@@ -788,7 +798,7 @@ float CFont::GetStringWidth(char* pInCharacters, bool bIncludeSpaces, const CFon
     char TempString[FONT_MAX_WIDTH_STRING];
     int32 NewCharLoop;
 
-    int32 TotalLength = strlen(pCharacters);
+    int32 TotalLength = (int32)strlen(pCharacters);
 
     for (NewCharLoop = 0; NewCharLoop < (TotalLength > FONT_MAX_WIDTH_STRING - 1 ? FONT_MAX_WIDTH_STRING - 1 : TotalLength); NewCharLoop++)
         TempString[NewCharLoop] = pCharacters[NewCharLoop];

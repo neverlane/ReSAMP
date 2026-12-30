@@ -61,6 +61,8 @@ BreakBeforeBinaryOperators: None
 AlignOperands: Align
 AlignAfterOpenBracket: Align
 AlignTrailingComments: true
+# three tabs
+SpacesBeforeTrailingComments: 12
 
 Cpp11BracedListStyle: true
 SpaceBeforeCpp11BracedList: false
@@ -86,4 +88,4 @@ IncludeCategories:
     Priority: 3
   - Regex: '^<.*>$'
     Priority: 2
-FixNamespaceComments: true
+FixNamespaceComments: false

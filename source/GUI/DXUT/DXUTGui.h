@@ -26,7 +26,6 @@ struct DXUTFontNode;
 
 typedef DWORD D3DCOLOR;
 
-// CGrowableArray, only what the gui uses
 template <typename TYPE>
 class CGrowableArray
 {
@@ -138,7 +137,6 @@ enum DXUT_CONTROL_STATE
 #define EVENT_LISTBOX_SELECTION 0x0702
 #define EVENT_LISTBOX_SELECTION_END 0x0703
 
-// D3DXCOLOR
 struct DXUTColor
 {
     float r, g, b, a;
@@ -344,7 +342,6 @@ public:
 
     static void ClearFocus();
     void FocusDefaultControl();
-    // samp's ClientRefreshGuiFonts reaches into this
     void InitFont();
 
     bool m_bNonUserEvents;
@@ -367,8 +364,7 @@ private:
     bool m_bVisible;
     bool m_bCaption;
     bool m_bMinimized;
-    // utf-8, samp's 255 characters
-    char m_wszCaption[255 * 4 + 1];
+    char m_wszCaption[255 * 4 + 1];            // utf-8, samp's 255 characters
 
     int m_x;
     int m_y;
@@ -650,8 +646,7 @@ private:
     int m_nBufferSize;
     DXUTFontNode* m_pFontNode;
     bool m_bAnalyseRequired;
-    // leading and trailing caret x of every utf-16 unit (a surrogate pair shares its edges), one past the end
-    std::vector<int> m_leadX, m_trailX;
+    std::vector<int> m_leadX, m_trailX;            // leading and trailing caret x of every utf-16 unit (a surrogate pair shares its edges), one past the end
     bool m_nativeMaskText;
 
     friend class CDXUTEditBox;
@@ -765,8 +760,7 @@ public:
     {
         return s_CompString.GetTextSize() > 0;
     }
-    // sdl's text editing events, utf-8
-    static void SetComposition(const char* text, int start, int length);
+    static void SetComposition(const char* text, int start, int length);            // sdl's text editing events, utf-8
     static void SetCandidates(const char* const* candidates, int count, int selected, bool horizontal);
     static void CheckInputLocale();
 #endif
@@ -904,8 +898,7 @@ public:
     HRESULT SetText(const char* text);
 
 protected:
-    // utf-8, samp's 259 characters
-    char m_strText[259 * 4 + 1];
+    char m_strText[259 * 4 + 1];            // utf-8, samp's 259 characters
 };
 
 class CDXUTButton : public CDXUTStatic
@@ -1035,7 +1028,6 @@ public:
     virtual bool CanHaveFocus();
 
     HRESULT AddItem(const char* text, void* data, uint32 color);
-    // before index, at the end past the last
     HRESULT InsertItem(int index, const char* text, void* data);
     void SetSubItemText(int row, int column, const char* text);
     DXUTListBoxItem* GetItem(int row);
@@ -1045,7 +1037,6 @@ public:
     int GetSelectedIndex(int previous = -1);
 };
 
-// DXUTGetHWND, the game window
 HWND DXUTGetHWND();
 
 // samp input helpers (DXUTgui.cpp tail); the gui's narrow text is utf-8
@@ -1059,8 +1050,7 @@ bool ChatImeActive();
 void InputEnableIme(bool enable);
 void InputResetIme();
 #if !defined(PLATFORM_WINDOWS)
-// sdl's SDL_EVENT_TEXT_EDITING / _CANDIDATES / SDL_EVENT_KEYMAP_CHANGED into the ime box
-void InputImeEditing(const char* text, int start, int length);
+void InputImeEditing(const char* text, int start, int length);            // sdl's SDL_EVENT_TEXT_EDITING / _CANDIDATES / SDL_EVENT_KEYMAP_CHANGED into the ime box
 void InputImeCandidates(const char* const* candidates, int count, int selected, bool horizontal);
 void InputImeKeymapChanged();
 #endif

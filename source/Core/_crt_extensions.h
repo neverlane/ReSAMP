@@ -1,4 +1,3 @@
-// what we add to the c runtime: string helpers that are the same on every compiler
 #pragma once
 
 #include "Platform/common.h"
@@ -9,7 +8,6 @@
 #include <string.h>
 #include <time.h>
 
-// ascii case, as the crt's "C" locale
 inline int AsciiToLower(int c)
 {
     return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
@@ -19,7 +17,6 @@ inline int AsciiToUpper(int c)
     return c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c;
 }
 
-// case-insensitive compares, both sides lowered
 inline int StrNICmp(const char* a, const char* b, size_t count)
 {
     for (; count > 0; count--)
@@ -93,7 +90,6 @@ inline int StrPrintf(char (&dst)[N], const char* format, ...)
     return length;
 }
 
-// in place
 inline char* StrLower(char* text)
 {
     for (char* p = text; *p; p++)
@@ -110,7 +106,7 @@ inline char* StrUpper(char* text)
 // the local time of t, false if there is none
 inline bool LocalTime(time_t t, struct tm* out)
 {
-#if defined(COMPILER_MSVC) || defined(COMPILER_CLANG_CL)
+#if defined(_WIN32)
     return localtime_s(out, &t) == 0;
 #else
     return localtime_r(&t, out) != NULL;

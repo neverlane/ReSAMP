@@ -10,6 +10,8 @@
 #include "../World/Objects/Object.h"
 #include "../World/Objects/ObjectMaterial.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/RtShadows.h"
 #include "../World/World.h"
 #include "PlayerPed.h"
 #include "PlayerSlots.h"
@@ -19,12 +21,14 @@
 struct NetPedAttachment
 {
     NET_ATTACHED_OBJECT info;
-    NetObject* pNet; // the object, with the material colours for ObjectMaterial.cpp
-    int32 iPedRef;   // sa-mp keeps accessories on the ped, they die with it
+    NetObject* pNet;            // the object, with the material colours for ObjectMaterial.cpp
+    int32 iPedRef;              // sa-mp keeps accessories on the ped, they die with it
 };
 
 static NetPedAttachment* s_pAttachments[MAX_PLAYERS][MAX_PLAYER_ATTACHED_OBJECTS];
 static int s_iHighestPlayer = -1;
+// the carriers' refs by the object's place in the pool, 0 none
+static int32 s_aCarriers[NUM_OBJECTS];
 
 static CPed* GetPlayerPed(uint16 wPlayerID)
 {
@@ -42,6 +46,7 @@ static void DestroyAttachment(NetPedAttachment* pAttach)
         ObjectMaterialRelease(pNet, &pNet->Materials[i]);
     if (CObject* pObject = pNet->pObject)
     {
+        s_aCarriers[CPools::GetObjectPool().GetJustIndex(pObject)] = 0;
         CWorld::Remove(pObject);
         CWorld::RemoveReferencesToDeletedObject(pObject);
         delete pObject;
@@ -74,7 +79,6 @@ void RemoveAllAttachedObjects()
     s_iHighestPlayer = -1;
 }
 
-// as sa-mp's CPed::AddAccessory
 void PlayerAttachObject(uint16 wPlayerID, int iIndex, const NET_ATTACHED_OBJECT* pInfo)
 {
     if (wPlayerID >= MAX_PLAYERS || iIndex < 0 || iIndex >= MAX_PLAYER_ATTACHED_OBJECTS)
@@ -86,11 +90,8 @@ void PlayerAttachObject(uint16 wPlayerID, int iIndex, const NET_ATTACHED_OBJECT*
         return;
     PlayerRemoveAttachedObject(wPlayerID, iIndex);
 
-    // sa-mp falls back to 18631 (a question mark) for models it can't create
-    int iModel = pInfo->iModel;
-    if (iModel < 0 || iModel >= 20000 || !CModelInfo::GetModelInfo(iModel))
-        iModel = 18631;
-    if (!LoadModel(iModel))
+    const int iModel = LoadObjectModel(pInfo->iModel);
+    if (iModel < 0)
         return;
 
     // as sa-mp's object constructor with draw distance 200, which goes on an object model
@@ -110,8 +111,11 @@ void PlayerAttachObject(uint16 wPlayerID, int iIndex, const NET_ATTACHED_OBJECT*
 
     NetPedAttachment* pAttach = new NetPedAttachment;
     pAttach->info = *pInfo;
-    pAttach->info.iModel = iModel;
+    // it goes back to the server when it's edited, its own model is the server's id even if it isn't here
+    if (pInfo->iModel >= 0)
+        pAttach->info.iModel = iModel;
     pAttach->iPedRef = CPools::GetPedRef(pPed);
+    s_aCarriers[CPools::GetObjectPool().GetJustIndex(pObject)] = pAttach->iPedRef + 1;
     pAttach->pNet = new NetObject;
     memset(pAttach->pNet, 0, sizeof(NetObject));
     pAttach->pNet->pObject = pObject;
@@ -161,10 +165,8 @@ static void PlaceOnBone(CPed* pPed, rw::HAnimHierarchy* pHierarchy, NetPedAttach
 
     CMatrix newMatrix;
     newMatrix.UpdateMatrix(&mat);
-    CWorld::Remove(pObject);
     pObject->SetMatrix(newMatrix);
-    pObject->UpdateRwFrame();
-    CWorld::Add(pObject);
+    CWorld::UpdateMoved(pObject);
 }
 
 // the objects of players that left or whose ped went away. sa-mp does this in ProcessAccessories, after
@@ -199,6 +201,43 @@ void RemoveStaleAttachedObjects()
     }
 }
 
+void RefreshAttachedObjects()
+{
+    for (int p = 0; p <= s_iHighestPlayer; p++)
+    {
+        for (int i = 0; i < MAX_PLAYER_ATTACHED_OBJECTS; i++)
+        {
+            NetPedAttachment* pAttach = s_pAttachments[p][i];
+            if (!pAttach || LoadLateObjectModel(pAttach->info.iModel, pAttach->pNet->iModel) < 0)
+                continue;
+            const NET_ATTACHED_OBJECT info = pAttach->info;
+            PlayerAttachObject((uint16)p, i, &info);
+        }
+    }
+}
+
+// the mirrors and the ray traced shadows show what the camera doesn't
+static bool NeedsBones(CPed* pPed)
+{
+    // the scan found it behind something
+    const bool bSeen = !pPed->m_nFlags.bOffscreen && pPed->GetIsOnScreen();
+    return bSeen || pPed == GetLocalPed() || CMirrors::TypeOfMirror != CMirrors::MIRTYPE_NONE || AreRtShadowsEnabled();
+}
+
+// optimisation: an off-screen ped's objects are only near it, in the render list the frame it's seen
+static void FollowOffScreen(CPed* pPed, NetPedAttachment* const* ppAttachments)
+{
+    static const float FOLLOW_DISTANCE = 1.0f;
+    for (int i = 0; i < MAX_PLAYER_ATTACHED_OBJECTS; i++)
+    {
+        CObject* pObject = ppAttachments[i] ? ppAttachments[i]->pNet->pObject : nullptr;
+        if (!pObject || (pObject->GetPosition() - pPed->GetPosition()).MagnitudeSqr() < CMaths::Sqr(FOLLOW_DISTANCE))
+            continue;
+        pObject->SetPosition(pPed->GetPosition());
+        CWorld::UpdateMoved(pObject);
+    }
+}
+
 // as sa-mp's CPed::ProcessAccessories, run for each player from CPlayerPool::ProcessPlayerPosesAndAccessories
 void ProcessAttachedObjects()
 {
@@ -217,6 +256,11 @@ void ProcessAttachedObjects()
         rw::HAnimHierarchy* pHierarchy = nullptr;
         if (pPed && pPed->m_pRwObject)
         {
+            if (!NeedsBones(pPed))
+            {
+                FollowOffScreen(pPed, s_pAttachments[p]);
+                continue;
+            }
             pPed->UpdateRpHAnim();
             pHierarchy = GetAnimHierarchyFromSkinClump((rw::Clump*)pPed->m_pRwObject);
         }
@@ -239,6 +283,12 @@ void ProcessAttachedObjects()
             PlaceOnBone(pPed, pHierarchy, pAttach);
         }
     }
+}
+
+CPed* GetAttachedObjectPed(CObject* pObject)
+{
+    int32 ref = s_aCarriers[CPools::GetObjectPool().GetJustIndex(pObject)];
+    return ref ? CPools::GetPed(ref - 1) : nullptr;
 }
 
 NET_ATTACHED_OBJECT* GetLocalAttachedObject(int iIndex, CObject** ppObject, CMatrix* pBoneMatrix)

@@ -127,7 +127,6 @@ typedef struct
     uint16 nReloadSampleCrouchedB;
 } tAnimAimOffsets;
 
-// m_nFlags bits
 #define WEAPONINFO_CANAIM 0x1
 #define WEAPONINFO_AIMWITHARM 0x2
 #define WEAPONINFO_FIRSTPERSON 0x4
@@ -170,14 +169,14 @@ public:
         int32 m_nFlags;
         struct
         {
-            uint32 : 1; // WEAPONINFO_CANAIM
-            uint32 : 1; // WEAPONINFO_AIMWITHARM
-            uint32 : 1; // WEAPONINFO_FIRSTPERSON
-            uint32 : 1; // WEAPONINFO_ONLYFREEAIM
+            uint32 : 1;            // WEAPONINFO_CANAIM
+            uint32 : 1;            // WEAPONINFO_AIMWITHARM
+            uint32 : 1;            // WEAPONINFO_FIRSTPERSON
+            uint32 : 1;            // WEAPONINFO_ONLYFREEAIM
             uint32 : 5;
-            uint32 : 1; // WEAPONINFO_HEAVY
+            uint32 : 1;            // WEAPONINFO_HEAVY
             uint32 : 3;
-            uint32 : 1; // WEAPONINFO_CROUCHFIRE
+            uint32 : 1;            // WEAPONINFO_CROUCHFIRE
         };
     };
     AssocGroupId m_animGroup;
@@ -343,5 +342,4 @@ public:
     }
 };
 
-// WeaponInfo.cpp's table
 extern CWeaponInfo aWeaponInfo[NUM_WEAPON_INFOS];

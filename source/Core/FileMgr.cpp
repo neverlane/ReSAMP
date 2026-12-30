@@ -1,6 +1,7 @@
 #include "FileMgr.h"
 
 #include "Archive/ArchiveFiles.h"
+#include "Charset.h"
 #include "Log.h"
 #include "Platform/platform.h"
 
@@ -16,7 +17,6 @@ char CFileMgr::ms_rootDirName[GAME_MAX_PATH];
 
 void CFileMgr::Initialise()
 {
-    // room for the separator
     GetWorkingDirectory(ms_rootDirName, sizeof(ms_rootDirName) - 1);
     StrCat(ms_rootDirName, "\\");
 }
@@ -201,7 +201,10 @@ void CFileMgr::LogError(const char* pFormat, ...)
         if (!s_logged.insert(text).second)
             return;
     }
-    CLog::Print("! %s", text);
+    // the texts have paths in, the log is utf-8
+    char utf8[sizeof(text) * 2];
+    SystemToUtf8(text, utf8, sizeof(utf8));
+    CLog::Print("! %s", utf8);
 }
 
 void CFileMgr::LogOpenError(const char* pFilename)

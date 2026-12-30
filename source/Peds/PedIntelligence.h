@@ -24,7 +24,6 @@ class CEntityScanner
     friend class CPedIntelligence;
 
 public:
-    // ScanForEntitiesInRange's iScanType: which sector list it scans
     enum
     {
         VEHICLE_SCAN,
@@ -140,7 +139,6 @@ public:
         m_nStuckCounter = 0;
         m_nStuck = 0;
     }
-    // m_nStuck's values
     enum
     {
         PED_NOT_STUCK,
@@ -361,8 +359,7 @@ public:
     }
     void ClearTasks(const bool bClearMainTask, const bool bClearSecondaryTask);
     void FlushImmediately(const bool bRestartDefaultTasks);
-    // what a ped does on foot when it has nothing else to do
-    void RestartDefaultTask();
+    void RestartDefaultTask();            // what a ped does on foot when it has nothing else to do
     CEvent* AddEvent(CEvent& rEvent, const bool bForcePersistence)
     {
         return m_eventGroup.Add(rEvent, bForcePersistence);

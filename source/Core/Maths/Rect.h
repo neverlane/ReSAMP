@@ -2,8 +2,7 @@
 
 #include "Vector2D.h"
 
-// an empty CRect's sides (Init): beyond any point, so the first one Add takes sets them
-#define RECT_EMPTY_EXTENT 1000000.0f
+#define RECT_EMPTY_EXTENT 1000000.0f            // an empty CRect's sides (Init): beyond any point, so the first one Add takes sets them
 
 class CRect
 {
@@ -39,7 +38,6 @@ public:
         top = pos.y + size;
     }
 
-    // empty: any point grows it
     void Init()
     {
         left = RECT_EMPTY_EXTENT;

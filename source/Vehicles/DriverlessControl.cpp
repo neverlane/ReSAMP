@@ -15,11 +15,9 @@
 #define NODES_LOADED_CHECK_RANGE 270.0f
 
 // a car on its roof waits
-#define UPSIDE_DOWN_UP_Z 0.7f // negated
+#define UPSIDE_DOWN_UP_Z 0.7f            // negated
 #define UPSIDE_DOWN_WAIT_TIME 1000
 
-// was CCarCtrl::SteerAICarWithPhysics: the STATUS_PHYSICS vehicles' controls
-// parked cars no longer wait or brake for peds in front of them (ScanForPedDanger), they keep the handbrake
 void CDriverlessControl::Process(CVehicle* pVehicle)
 {
     CDriverlessControl& Control = pVehicle->DriverlessControl;
@@ -31,7 +29,6 @@ void CDriverlessControl::Process(CVehicle* pVehicle)
 
     if (Control.bWaitForValidNodes)
     {
-        // wait for the nodes around the car to be loaded
         BrakePedal = 0.2f;
 
         if (ThePaths.AreNodesLoadedForArea(pVehicle->GetPosition().x - NODES_LOADED_CHECK_RANGE, pVehicle->GetPosition().x + NODES_LOADED_CHECK_RANGE,
@@ -92,7 +89,6 @@ void CDriverlessControl::Process(CVehicle* pVehicle)
     }
 }
 
-// a parked car holds the handbrake; a blown up plane or heli spins down
 void CDriverlessControl::SteerForMission(CVehicle* pVehicle, float* pGasPedal, float* pBrakePedal, bool* pHandBrake)
 {
     switch (pVehicle->DriverlessControl.Mission)

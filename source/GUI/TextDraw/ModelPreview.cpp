@@ -7,10 +7,11 @@
 #include "../../Peds/PlayerPed.h"
 #include "../../Peds/PlayerSlots.h"
 #include "../../Renderer/RwStuff/Setup.h"
-#include "../../Renderer/World/Renderer.h"
-#include "../../Renderer/World/VisibilityPlugins.h"
 #include "../../Vehicles/Train.h"
 #include "../../Vehicles/Vehicle.h"
+#include "../../World/Scene/Frame.h"
+#include "../../World/Scene/Renderer.h"
+#include "../../World/Scene/VisibilityPlugins.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/World.h"
 
@@ -53,7 +54,7 @@ static bool GetModelCollisionCentre(int model, CVector* centre)
 // samp's CGame model helpers, the request/load/has-loaded/release script commands
 static bool IsModelAvailable(int model)
 {
-    if (model <= 20000 && model >= 0)
+    if (model >= 0 && model < NUM_MODEL_INFOS)
         return CStreaming::HasModelLoaded(model);
     return true;
 }
@@ -66,11 +67,10 @@ static void RequestAndLoadModel(int model)
 
 static void ReleaseModel(int model)
 {
-    if (model >= 0 && model < 20000 && CStreaming::HasModelLoaded(model))
+    if (model >= 0 && model < NUM_MODEL_INFOS && CStreaming::HasModelLoaded(model))
         CStreaming::SetMissionDoesntRequireModel(model);
 }
 
-// samp's CEntity helpers
 static void EntityTeleport(CEntity* entity, float x, float y, float z)
 {
     entity->Teleport(CVector(x, y, z), false);
@@ -113,7 +113,6 @@ static void EntityRotate(CEntity* entity, const CVector* rotation)
         matrix.rotate(&g_previewAxes[1], rotation->y, rw::COMBINEPRECONCAT);
     if (rotation->z != 0.0f)
         matrix.rotate(&g_previewAxes[2], rotation->z, rw::COMBINEPRECONCAT);
-    // ApplyMatrix
     entity->Remove();
     entity->GetMatrix().UpdateMatrix(&matrix);
     entity->UpdateRwMatrix();
@@ -143,7 +142,6 @@ static void SetPreviewRenderStates()
     rw::SetRenderState(rw::ZWRITEENABLE, TRUE);
 }
 
-// samp's CVehicle constructor at a position, heading 0
 static CVehicle* CreatePreviewVehicle(int model, float x, float y, float z)
 {
     CVehicle* vehicle = nullptr;
@@ -205,7 +203,6 @@ static int CountLoadedVehicleModels()
     return count;
 }
 
-// samp's CVehicle destructor
 static void DestroyPreviewVehicle(CVehicle* vehicle)
 {
     int model = vehicle->GetModelIndex();
@@ -226,7 +223,6 @@ CModelPreview::CModelPreview()
     camera = nullptr;
     frame = nullptr;
     texture = nullptr;
-    unknown18 = 0;
     light = nullptr;
     colorRaster = nullptr;
     depthRaster = nullptr;
@@ -268,6 +264,7 @@ bool CModelPreview::Reset()
 
 rw::Texture* CModelPreview::RenderPed(int model, uint32 background, const CVector* rotation, float zoom)
 {
+    WaitForSceneCollect();
     rw::Raster* raster = rw::Raster::create(PREVIEW_SIZE, PREVIEW_SIZE, 0, rw::Raster::CAMERATEXTURE | rw::Raster::C8888);
     rw::Texture* result = rw::Texture::create(raster);
     // a remote player using the slot would be clobbered
@@ -304,6 +301,7 @@ rw::Texture* CModelPreview::RenderPed(int model, uint32 background, const CVecto
 
 rw::Texture* CModelPreview::RenderVehicle(int model, uint32 background, const CVector* rotation, float zoom, int primary, int secondary)
 {
+    WaitForSceneCollect();
     rw::Raster* raster = rw::Raster::create(PREVIEW_SIZE, PREVIEW_SIZE, 0, rw::Raster::CAMERATEXTURE | rw::Raster::C8888);
     rw::Texture* result = rw::Texture::create(raster);
     if (model == 570)
@@ -345,6 +343,7 @@ rw::Texture* CModelPreview::RenderVehicle(int model, uint32 background, const CV
 
 rw::Texture* CModelPreview::RenderObject(int model, uint32 background, const CVector* rotation, float zoom)
 {
+    WaitForSceneCollect();
     rw::Raster* raster = rw::Raster::create(PREVIEW_SIZE, PREVIEW_SIZE, 0, rw::Raster::CAMERATEXTURE | rw::Raster::C8888);
     rw::Texture* result = rw::Texture::create(raster);
     if (!raster || !result)
@@ -356,7 +355,6 @@ rw::Texture* CModelPreview::RenderObject(int model, uint32 background, const CVe
     {
         requested = TRUE;
         RequestAndLoadModel(model);
-        // samp sleeps until it is in
         if (!IsModelAvailable(model))
             return result;
     }
@@ -404,10 +402,10 @@ rw::Texture* CModelPreview::RenderObject(int model, uint32 background, const CVe
         Scene.world->removeLight(light);
     if (object->type == rw::Atomic::ID)
     {
-        rw::Frame* frame = ((rw::Atomic*)object)->getFrame();
+        rw::Frame* atomicFrame = ((rw::Atomic*)object)->getFrame();
         ((rw::Atomic*)object)->destroy();
-        if (frame)
-            frame->destroy();
+        if (atomicFrame)
+            atomicFrame->destroy();
     }
     else if (object->type == rw::Clump::ID)
         ((rw::Clump*)object)->destroy();

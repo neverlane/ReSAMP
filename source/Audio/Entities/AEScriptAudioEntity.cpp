@@ -398,7 +398,6 @@ void CAEScriptAudioEntity::UpdateParameters(CAESound* pSound, int16 PlayTime)
         case AUDIO_EVENT_CRANE_WINCH_MOVE:
             if ((uint32)CurrentTimeMs > m_nLastMiniGameLoopTriggerTimeMs + 300)
             {
-                // stopping forgets the physical
                 CPhysical* pCrane = (CPhysical*)pSound->GetpPhysicalEntity();
                 pSound->StopSoundAndForget();
                 m_nLastMiniGameLoopTriggerTimeMs = 0;

@@ -26,7 +26,7 @@ static constexpr uint64 MAX_README_SIZE = 60000;
 struct SModInput
 {
     std::string absPath;
-    std::string relPath; // lowercase, '/' separated
+    std::string relPath;            // lowercase, '/' separated
     uint64 size;
     int64 time;
 };
@@ -56,7 +56,7 @@ struct STarget
 struct SScan
 {
     std::vector<SModInput> inputs;
-    std::map<std::string, STarget> targets; // by game path
+    std::map<std::string, STarget> targets;            // by game path
     std::vector<std::pair<size_t, const CDataFileInfo*>> tables;
     std::vector<size_t> ides;
     std::vector<size_t> ipls;
@@ -68,10 +68,6 @@ static std::unordered_map<std::string, std::string> s_paths;
 // the game folder and the cache's, with a trailing slash
 static std::string s_gameDir;
 static std::string s_cacheDir;
-
-//
-// files
-//
 
 static std::string NormaliseGamePath(const char* pPath)
 {
@@ -165,10 +161,6 @@ static std::string GetCacheFileName(const std::string& gamePath)
     std::replace(name.begin(), name.end(), '/', '_');
     return name;
 }
-
-//
-// readme files
-//
 
 // a readme's text as the original reads it: utf-16 down to its single bytes, the utf-8 byte order mark off, and
 // weapon.dat's pound sign as its single byte
@@ -296,10 +288,6 @@ static void LoadReadmes(SScan& scan, std::map<std::string, SReadme>& readmes)
     if (!WriteFileText(cachePath, cache))
         CModLoader::Log("Warning: Failed to write the readme cache \"%s\".", cachePath.c_str());
 }
-
-//
-// merging
-//
 
 // a data file's text into the store, as the game reads it: up to its end line, comments out
 static void ParseDataText(CDataTraits* pTraits, const std::string& text, CDataStore& store)
@@ -461,10 +449,6 @@ static std::string MergeStores(CDataTraits* pTraits, const std::vector<const CDa
         text += std::string(pTraits->m_pEndLine) + "\n";
     return text;
 }
-
-//
-// the scan
-//
 
 static void AddModFile(const CMod& mod, const char* pRelPath, const char* pAbsPath, void* pUser)
 {
@@ -635,7 +619,6 @@ static void LoadCacheList(std::unordered_map<std::string, SCacheEntry>& list)
     }
 }
 
-// the merged file for the target, the cached one if its files didn't change
 static bool MakeMergedFile(const std::string& gamePath, const STarget& target, const std::unordered_map<std::string, SCacheEntry>& cacheList,
                            std::unordered_map<std::string, SCacheEntry>& newCacheList)
 {
@@ -748,7 +731,6 @@ void CModData::Rescan()
     std::map<std::string, SReadme> readmes;
     LoadReadmes(scan, readmes);
 
-    // the ide and ipl files, where gta.dat has them
     bool bReadmeIdes = false;
     for (const auto& readme : readmes)
     {
@@ -786,7 +768,6 @@ void CModData::Rescan()
         target.files.push_back(&input);
     }
 
-    // the readmes' lines go to the files that take them
     auto findIde = [&](const char* pName, const char* pDefault) {
         auto it = levelFiles.find(pName);
         return it != levelFiles.end() && it->second.size() == 1 ? *it->second.begin() : std::string(pDefault);

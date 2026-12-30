@@ -14,13 +14,13 @@
 #include "../../ModelInfo/HierarchyIds.h"
 #include "../../Network/NetGame.h"
 #include "../../Renderer/RwStuff/Handy.h"
-#include "../../Renderer/World/Effects/Fx.h"
-#include "../../Renderer/World/Effects/FxManager.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
-#include "../../Renderer/World/Effects/FxUtils.h"
 #include "../../Weapons/WeaponEffects.h"
 #include "../../Weapons/WeaponInfo.h"
 #include "../../World/Camera/Camera.h"
+#include "../../World/Scene/Effects/Fx.h"
+#include "../../World/Scene/Effects/FxManager.h"
+#include "../../World/Scene/Effects/FxSystem.h"
+#include "../../World/Scene/Effects/FxUtils.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/Water/WaterLevel.h"
 #include "../../World/World.h"
@@ -38,16 +38,12 @@
 #include "TaskJumpFall.h"
 #include "TaskSecondary.h"
 
-float CTaskSimpleSwim::SWIM_STOP_TIME = 15.0f;
-float CTaskSimpleSwim::SWIM_DIVE_UNDER_ANGLE = -35.0f;
-
 const float FIGHTER_LOCKON_BREAKFIGHT_DISTSQR = 16.0f;
 const float FIGHTER_NOLOCK_BREAKFIGHT_COUNTER = 2000.0f;
 
 static const float SWIM_AI_TARGET_RANGE = 1.0f;
 static const float SWIM_PLAYER_TARGET_RANGE = 0.5f;
 
-// tweak values
 static const float SWIM_HEADING_RATE = -0.03f;
 static const float SWIM_PITCH_RATE = 0.02f;
 static const float SWIM_ROLL_RATE = 0.04f;
@@ -66,12 +62,10 @@ static const float SWIM_DIVE_GO_VERT = 0.001f;
 static const float SWIM_JUMP_LAUNCH_FORCE = 8.0f;
 static const float SWIM_JUMP_TIME_TO_ADD_GRAB_ANIM = 0.25f;
 
-// swim heights and resistance tweaks
 static const float SWIM_IDLE_HEIGHT_BELOW_WATER = 0.55f;
 static const float SWIM_BREAST_HEIGHT_BELOW_WATER = 0.4f;
 static const float SWIM_CRAWL_HEIGHT_BELOW_WATER = 0.2f;
 static const float SWIM_UWATER_FLOAT_UP = 0.01f;
-// used by CTaskSimpleSwim::ProcessSwimmingResistance
 static const float SWIM_WATER_RESISTANCE_BASE = 0.9f;
 static const float SWIM_BUOYANCY_BOB_SPEED_LIMIT = 0.1f;
 static const float SWIM_BUOYANCY_BOB_RATE = 0.02f;
@@ -83,7 +77,7 @@ static const float SWIM_SURFACE_UWATER_HEIGHT = 0.65f;
 static const float SWIM_HEAD_ABOVE_ROOT = 0.6f;
 
 CTaskSimplePlayerOnFoot::CTaskSimplePlayerOnFoot() :
-    CTaskSimple(), m_nPlayerIdlesAnimBlock(-1), // the player idle anims are never loaded
+    CTaskSimple(), m_nPlayerIdlesAnimBlock(-1),            // the player idle anims are never loaded
     m_fControlSprint(0.0f)
 {
     m_nLastFrameProcessed = CTimer::m_FrameCounter;
@@ -125,7 +119,7 @@ bool CTaskSimplePlayerOnFoot::MakeAbortable(CPed* pPed, const int iPriority, con
 
     if (bReturn == true)
     {
-        if (pPed->GetWeaponLockOnTarget() || pPed->GetPlayerData()->m_bFreeAiming || TheCamera.Using1stPersonWeaponMode())
+        if (pPed->GetWeaponLockOnTarget() || pPed->GetPlayerData()->m_bFreeAiming || pPed->GetAim().Is1stPersonWeapon())
         {
             if (pEvent && (pEvent->GetEventType() == CEventTypes::EVENT_DAMAGE || pEvent->GetEventType() == CEventTypes::EVENT_IN_WATER))
             {
@@ -134,8 +128,9 @@ bool CTaskSimplePlayerOnFoot::MakeAbortable(CPed* pPed, const int iPriority, con
                     (!pPed->m_pAttachToEntity &&
                      (pDamageEvent->GetFallDown() || (pDamageEvent->GetWeaponUsed() > WEAPONTYPE_LAST_WEAPONTYPE && pDamageEvent->GetWeaponUsed() != WEAPONTYPE_UZI_DRIVEBY))))
                 {
-                    TheCamera.ClearPlayerWeaponMode();
-                    CWeaponEffects::ClearCrossHair(pPed->GetPedType());
+                    pPed->ClearWeaponCamMode();
+                    if (pPed->IsLocalPlayer())
+                        CWeaponEffects::ClearCrossHair(pPed->GetPedType());
                     pPed->SetWeaponLockOnTarget(NULL);
                 }
             }
@@ -153,8 +148,9 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
 
     if (pPlayerPed->GetPlayerData()->m_bHaveTargetSelected && !pPlayerPed->m_pEntLockOnTarget)
     {
-        TheCamera.ClearPlayerWeaponMode();
-        CWeaponEffects::ClearCrossHair(pPlayerPed->GetPedType());
+        pPlayerPed->ClearWeaponCamMode();
+        if (pPlayerPed->IsLocalPlayer())
+            CWeaponEffects::ClearCrossHair(pPlayerPed->GetPedType());
     }
 
     if (pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_CANAIM))
@@ -164,27 +160,28 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
 
     if (!pPlayerPed->m_pFire && pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_FIRSTPERSON))
     {
-        if (pPad->TargetJustDown() || TheCamera._pad1f[1] || (pPad->GetTarget() && m_nLastFrameProcessed < CTimer::m_FrameCounter - 1))
+        if (pPad->TargetJustDown() || (pPlayerPed->IsLocalPlayer() && TheCamera.m_bLeftFirstPersonByTargeting) ||
+            (pPad->GetTarget() && m_nLastFrameProcessed < pPlayerPed->GetTickFrame() - 1))
         {
             if (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_ROCKETLAUNCHER)
-                TheCamera.SetNewPlayerWeaponMode(CCam::MODE_ROCKETLAUNCHER, 0, 0);
+                pPlayerPed->SetWeaponCamMode(CCam::MODE_ROCKETLAUNCHER);
             else if (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_ROCKETLAUNCHER_HS)
             {
                 CPlayerPedData* pPlayerPedData = pPlayerPed->GetPlayerData();
                 pPlayerPedData->m_FireHSMissilePressedTime = CTimer::GetTimeInMilliseconds();
                 pPlayerPedData->m_LastHSMissileTarget = NULL;
-                TheCamera.SetNewPlayerWeaponMode(CCam::MODE_ROCKETLAUNCHER_HS, 0, 0);
+                pPlayerPed->SetWeaponCamMode(CCam::MODE_ROCKETLAUNCHER_HS);
             }
             else if (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_SNIPERRIFLE)
-                TheCamera.SetNewPlayerWeaponMode(CCam::MODE_SNIPER, 0, 0);
+                pPlayerPed->SetWeaponCamMode(CCam::MODE_SNIPER);
             else if (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_CAMERA)
-                TheCamera.SetNewPlayerWeaponMode(CCam::MODE_CAMERA, 0, 0);
+                pPlayerPed->SetWeaponCamMode(CCam::MODE_CAMERA);
             else
-                TheCamera.SetNewPlayerWeaponMode(CCam::MODE_M16_1STPERSON, 0, 0);
+                pPlayerPed->SetWeaponCamMode(CCam::MODE_M16_1STPERSON);
             pPlayerPed->SetPedState(PED_SNIPER_MODE);
             return;
         }
-        else if (!TheCamera.Using1stPersonWeaponMode() &&
+        else if (!pPlayerPed->GetAim().Is1stPersonWeapon() &&
                  (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_ROCKETLAUNCHER || pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_ROCKETLAUNCHER_HS ||
                   pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_SNIPERRIFLE || pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_CAMERA))
         {
@@ -384,7 +381,7 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
                         ((CTaskSimpleThrowProjectile*)pPlayerPed->GetPedIntelligence()->GetTaskSecondaryAttack())->ControlThrow(pPad->WeaponJustDown(pPlayerPed), NULL, NULL);
                     break;
                 case FIRETYPE_CAMERA:
-                    if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_CAMERA && CTimer::GetTimeInMilliseconds() > pPlayerPed->GetWeapon()->m_nTimer)
+                    if (pPlayerPed->GetAim().nMode == CCam::MODE_CAMERA && CTimer::GetTimeInMilliseconds() > pPlayerPed->GetWeapon()->m_nTimer)
                     {
                         CVector offset(0.0f, 0.0f, PLAYER_CAMERA_SHOT_HEIGHT);
                         offset = pPlayerPed->GetMatrix() * offset;
@@ -424,14 +421,15 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
     }
 
     if (pPad->GetTarget() && pPlayerPed->GetPlayerData()->m_nChosenWeapon == pPlayerPed->m_nCurrentWeapon &&
-        (pPlayerPed->GetMoveState() != PEDMOVE_SPRINT || pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE) && !TheCamera.Using1stPersonWeaponMode())
+        (pPlayerPed->GetMoveState() != PEDMOVE_SPRINT || pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE) && !pPlayerPed->GetAim().Is1stPersonWeapon())
     {
         if (pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_CANAIM))
         {
             // Player-controlled weapon aiming is always free aim; vehicle drive-by targeting is separate.
             pPlayerPed->ClearWeaponTarget();
             pPlayerPed->GetPlayerData()->m_bFreeAiming = true;
-            if (CCamera::m_bUseMouse3rdPerson)
+            // whom a remote player's gun points at is nobody's business here
+            if (CCamera::m_bUseMouse3rdPerson && (pPlayerPed->IsLocalPlayer() || pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE))
             {
                 const bool bUseCrosshair = pWeaponInfo->GetWeaponFireType() != FIRETYPE_MELEE;
                 pPlayerPed->Compute3rdPersonMouseTarget(bUseCrosshair);
@@ -439,7 +437,7 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
         }
         else if (!pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_ONLYFREEAIM) || pPlayerPed->GetWeaponLockOnTarget() || pPlayerPed->GetPlayerData()->m_bFreeAiming)
         {
-            if (CCamera::m_bUseMouse3rdPerson && pPlayerPed->GetPlayerData()->m_bFreeAiming)
+            if (CCamera::m_bUseMouse3rdPerson && pPlayerPed->GetPlayerData()->m_bFreeAiming && (pPlayerPed->IsLocalPlayer() || pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE))
             {
                 bool bUseCrosshair = true;
                 if (pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE)
@@ -457,10 +455,11 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
         if (pPlayerPed->GetWeaponLockOnTarget() && (pWeaponInfo->GetWeaponFireType() != FIRETYPE_MELEE || pPlayerPed->m_nPedFlags.bIsDucking))
             pPlayerPed->GetPlayerData()->m_bFreeAiming = false;
 
-        TheCamera.SetNewPlayerWeaponMode(CCam::MODE_AIMWEAPON, 0, 0);
-        if (pPlayerPed->GetWeaponLockOnTarget())
+        pPlayerPed->SetWeaponCamMode(CCam::MODE_AIMWEAPON);
+        // our camera doesn't follow what another player aims at
+        if (pPlayerPed->IsLocalPlayer() && pPlayerPed->GetWeaponLockOnTarget())
             TheCamera.UpdateAimingCoors(pPlayerPed->GetWeaponLockOnTarget()->GetPosition());
-        else
+        else if (pPlayerPed->IsLocalPlayer())
         {
             CVector vecTarget = pPlayerPed->GetMatrix().GetForward();
             vecTarget.z += CMaths::Sin(pPlayerPed->GetPlayerData()->m_fLookPitch);
@@ -475,7 +474,7 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
             ((CTaskSimpleUseGun*)pPlayerPed->GetPedIntelligence()->GetTaskSecondaryAttack())->ControlGun(pPlayerPed, pPlayerPed->GetWeaponLockOnTarget(), GCOMMAND_AIM);
     }
     else if ((pPad->GetTarget() || pPlayerPed->m_pAttachToEntity) && pPlayerPed->GetPlayerData()->m_nChosenWeapon == pPlayerPed->m_nCurrentWeapon &&
-             pPlayerPed->GetMoveState() != PEDMOVE_SPRINT && TheCamera.Using1stPersonWeaponMode())
+             pPlayerPed->GetMoveState() != PEDMOVE_SPRINT && pPlayerPed->GetAim().Is1stPersonWeapon())
     {
         if (!pPlayerPed->GetPedIntelligence()->GetTaskSecondaryAttack())
             pPlayerPed->GetPedIntelligence()->AddTaskSecondaryAttack(new CTaskSimpleUseGun(pPlayerPed->GetWeaponLockOnTarget(), CVector(0.0f, 0.0f, 0.0f), GCOMMAND_AIM, 1, false));
@@ -500,8 +499,9 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed* pPlayerPed)
             else
                 pPlayerPed->GetPedIntelligence()->GetTaskUseGun()->PlayerPassiveControlGun();
 
-            if (!pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM) && TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FOLLOWPED)
-                pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-TheCamera.Cams[TheCamera.ActiveCam].Front.x, TheCamera.Cams[TheCamera.ActiveCam].Front.y);
+            const SPlayerAim aim = pPlayerPed->GetAim();
+            if (!pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_AIMWITHARM) && aim.nMode == CCam::MODE_FOLLOWPED)
+                pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-aim.vecFront.x, aim.vecFront.y);
 
             if (pPlayerPed->GetWeaponLockOnTarget() || pPlayerPed->GetPlayerData()->m_bFreeAiming)
                 pPlayerPed->GetPedIntelligence()->GetTaskUseGun()->AbortIK(pPlayerPed);
@@ -565,7 +565,6 @@ void CTaskSimplePlayerOnFoot::PlayerControlFighter(CPlayerPed* pPlayerPed)
     float maxAccel = CTimer::GetTimeStep() * PLAYER_MOVE_BLEND_ACCEL;
     uint32 nBreakOutCommand = 0;
 
-    // mouse aiming
     if (pPlayerPed->m_pEntLockOnTarget || (CCamera::m_bUseMouse3rdPerson && pPad->GetTarget()))
     {
         moveBlendRatio = vec2dStickVector.Magnitude();
@@ -573,8 +572,8 @@ void CTaskSimplePlayerOnFoot::PlayerControlFighter(CPlayerPed* pPlayerPed)
         {
             if (moveBlendRatio > 1.0f)
                 moveBlendRatio = 1.0f;
-            float fStickAngle = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2dStickVector.x, vec2dStickVector.y) - TheCamera.Orientation;
-            fStickAngle = CGeneral::LimitRadianAngle(fStickAngle);
+            fStickAngle = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2dStickVector.x, vec2dStickVector.y) - pPlayerPed->GetAim().fOrientation;
+            fStickAngle = CMaths::LimitRadianAngle(fStickAngle);
             CVector vecDesiredDirection(-CMaths::Sin(fStickAngle), CMaths::Cos(fStickAngle), 0.0f);
             vec2dStickVector.x = moveBlendRatio * DotProduct(vecDesiredDirection, pPlayerPed->GetMatrix().GetRight());
             vec2dStickVector.y = -(moveBlendRatio * DotProduct(vecDesiredDirection, pPlayerPed->GetMatrix().GetForward()));
@@ -620,7 +619,7 @@ void CTaskSimplePlayerOnFoot::PlayerControlFighter(CPlayerPed* pPlayerPed)
     }
     else
     {
-        fStickAngle = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY);
+        fStickAngle = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY);
         moveBlendRatio = vec2dStickVector.Magnitude();
         if (moveBlendRatio > 1.0f)
             moveBlendRatio = 1.0f;
@@ -642,8 +641,8 @@ void CTaskSimplePlayerOnFoot::PlayerControlFighter(CPlayerPed* pPlayerPed)
             else
                 pPlayerPed->GetPlayerData()->m_vecFightMovement.y = -moveBlendRatio;
             pPlayerPed->GetPlayerData()->m_vecFightMovement.x = 0.0f;
-            fStickAngle -= TheCamera.Orientation;
-            pPlayerPed->m_fDesiredHeading = CGeneral::LimitRadianAngle(fStickAngle);
+            fStickAngle -= pPlayerPed->GetAim().fOrientation;
+            pPlayerPed->m_fDesiredHeading = CMaths::LimitRadianAngle(fStickAngle);
         }
 
         if (!pPlayerPed->m_pEntLockOnTarget && vec2dStickVector.y <= 0.0f && pFightTask->GetCurrentCommand() < MCOMMAND_ATTACK_1)
@@ -698,7 +697,7 @@ void CTaskSimplePlayerOnFoot::PlayerControlZeldaWeapon(CPlayerPed* pPlayerPed)
     CVector2D vec2dStickVector(0.0f, 0.0f);
     if (pGunTask->GetWeaponInfo()->IsWeaponFlagSet(WEAPONINFO_FIRSTPERSON))
     {
-        if (TheCamera.Using1stPersonWeaponMode())
+        if (pPlayerPed->GetAim().Is1stPersonWeapon())
             vec2dStickVector = CVector2D(pPad->SniperModeMoveLeftRight(pPlayerPed), pPad->SniperModeMoveUpDown(pPlayerPed));
     }
     else
@@ -716,7 +715,6 @@ void CTaskSimplePlayerOnFoot::PlayerControlZeldaWeapon(CPlayerPed* pPlayerPed)
 
 void CTaskSimplePlayerOnFoot::PlayerControlDucked(CPlayerPed* pPlayerPed)
 {
-    // blend delta for standing up
     static const float fStandUpBlendDelta = 4.0f;
     CTaskSimpleDuck* pDuckTask = (CTaskSimpleDuck*)pPlayerPed->GetPedIntelligence()->GetTaskSecondaryDuck();
     if (pDuckTask == NULL)
@@ -781,10 +779,10 @@ void CTaskSimplePlayerOnFoot::PlayerControlDucked(CPlayerPed* pPlayerPed)
     {
         if (moveBlendRatio > 0.0)
         {
-            float fStickAngle = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2dStickVector.x, vec2dStickVector.y) - TheCamera.Orientation;
-            fStickAngle = CGeneral::LimitRadianAngle(fStickAngle);
+            float fStickAngle = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2dStickVector.x, vec2dStickVector.y) - pPlayerPed->GetAim().fOrientation;
+            fStickAngle = CMaths::LimitRadianAngle(fStickAngle);
             // sa-mp: only the local ped steers with the stick, a remote one keeps its synced heading
-            if (!pNetGame || pPlayerPed == FindPlayerPed())
+            if (pPlayerPed->IsLocalPlayer())
                 pPlayerPed->m_fDesiredHeading = fStickAngle;
         }
         pPlayerPed->GetPlayerData()->m_moveBlendRatio = moveBlendRatio;
@@ -794,7 +792,7 @@ void CTaskSimplePlayerOnFoot::PlayerControlDucked(CPlayerPed* pPlayerPed)
 
 void CTaskSimplePlayerOnFoot::PlayerControlZelda(CPlayerPed* pPlayerPed, const bool bMoveOnly)
 {
-    float fCamOrientation = TheCamera.Orientation;
+    float fCamOrientation = pPlayerPed->GetAim().fOrientation;
     pPlayerPed->GetPlayerData()->m_vecFightMovement = CVector2D(0.0f, 0.0f);
     CPad* pPad = pPlayerPed->GetPadFromPlayer();
     float moveBlendRatio;
@@ -812,10 +810,10 @@ void CTaskSimplePlayerOnFoot::PlayerControlZelda(CPlayerPed* pPlayerPed, const b
 
     if (moveBlendRatio > 0.0f)
     {
-        float fStickAngle = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY) - fCamOrientation;
-        fStickAngle = CGeneral::LimitRadianAngle(fStickAngle);
+        float fStickAngle = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY) - fCamOrientation;
+        fStickAngle = CMaths::LimitRadianAngle(fStickAngle);
         // sa-mp: only the local ped steers with the stick
-        if (!pNetGame || pPlayerPed == FindPlayerPed())
+        if (pPlayerPed->IsLocalPlayer())
             pPlayerPed->m_fDesiredHeading = fStickAngle;
         float maxAccel = PLAYER_MOVE_BLEND_ACCEL * CTimer::GetTimeStep();
         if (moveBlendRatio - pPlayerPed->GetPlayerData()->m_moveBlendRatio > maxAccel)
@@ -845,15 +843,15 @@ void CTaskSimplePlayerOnFoot::PlayerControlZelda(CPlayerPed* pPlayerPed, const b
 
     pPlayerPed->SetRealMoveAnim();
 
+    const int16 nCamMode = pPlayerPed->GetAim().nMode;
     if (pPad->DuckJustDown() && CTaskSimpleDuck::CanPedDuck(pPlayerPed) && !bMoveOnly)
         pPlayerPed->GetPedIntelligence()->SetTaskDuckSecondary(0);
 
     if (!bMoveOnly && !pPlayerPed->m_nPedFlags.bIsInTheAir &&
         !CWeaponInfo::GetWeaponInfo(pPlayerPed->GetWeapon()->GetWeaponType(), WEAPONSKILL_STD)->IsWeaponFlagSet(WEAPONINFO_HEAVY) && pPad->JumpJustDown() && !pPad->GetTarget() &&
         !pPlayerPed->m_pAttachToEntity &&
-        !(TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_SNIPER || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER ||
-          TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER_HS || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_M16_1STPERSON ||
-          TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_HELICANNON_1STPERSON || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_CAMERA))
+        !(nCamMode == CCam::MODE_SNIPER || nCamMode == CCam::MODE_ROCKETLAUNCHER || nCamMode == CCam::MODE_ROCKETLAUNCHER_HS || nCamMode == CCam::MODE_M16_1STPERSON ||
+          nCamMode == CCam::MODE_HELICANNON_1STPERSON || nCamMode == CCam::MODE_CAMERA))
     {
         pPlayerPed->ClearWeaponTarget();
         if (pPlayerPed->GetPedIntelligence()->GetTaskActive() && pPlayerPed->GetPedIntelligence()->GetTaskActive()->GetTaskType() != CTaskTypes::TASK_COMPLEX_JUMP)
@@ -887,7 +885,7 @@ bool CTaskSimplePlayerOnFoot::ProcessPed(CPed* pPed)
 
         ProcessPlayerWeapon(pPlayerPed);
     }
-    m_nLastFrameProcessed = CTimer::m_FrameCounter;
+    m_nLastFrameProcessed = pPlayerPed->GetTickFrame();
     return false;
 }
 
@@ -1096,8 +1094,9 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed* pPlayerPed)
         case SWIM_UNDERWATER:
             if (CCamera::m_bUseMouse3rdPerson)
             {
-                CVector vecCamFront = TheCamera.Cams[TheCamera.ActiveCam].Front;
-                if (TheCamera.GetLookDirection() != LOOKING_FORWARD)
+                const SPlayerAim aim = pPlayerPed->GetAim();
+                CVector vecCamFront = aim.vecFront;
+                if (aim.nLookDirection != LOOKING_FORWARD)
                 {
                     vecCamFront *= -1.0f;
                     vecCamFront.z = 0.0f;
@@ -1166,8 +1165,9 @@ void CTaskSimpleSwim::ProcessControlInput(CPlayerPed* pPlayerPed)
         {
             if (CCamera::m_bUseMouse3rdPerson)
             {
-                pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-TheCamera.Cams[TheCamera.ActiveCam].Front.x, TheCamera.Cams[TheCamera.ActiveCam].Front.y);
-                if (TheCamera.GetLookDirection() != LOOKING_FORWARD)
+                const SPlayerAim aim = pPlayerPed->GetAim();
+                pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-aim.vecFront.x, aim.vecFront.y);
+                if (aim.nLookDirection != LOOKING_FORWARD)
                 {
                     pPlayerPed->m_fDesiredHeading += PI;
                     if (pPlayerPed->m_fDesiredHeading > PI)
@@ -1313,13 +1313,13 @@ void CTaskSimpleSwim::ProcessControlAI(CPed* pPed)
 
     if (m_pTargetPed && m_pTargetPed->GetIsStanding() && !m_pTargetPed->m_nPhysicalFlags.bIsInWater)
     {
-        if (((CTimer::m_FrameCounter + pPed->RandomSeed + SWIM_CLIMB_TEST_FRAME_OFFSET) & SWIM_CLIMB_TEST_FRAME_MASK) == 0 &&
+        if (((pPed->GetTickFrame() + pPed->RandomSeed + SWIM_CLIMB_TEST_FRAME_OFFSET) & SWIM_CLIMB_TEST_FRAME_MASK) == 0 &&
             CTaskSimpleClimb::TestForClimb(pPed, m_vecEdge, m_fEdgeHeading, m_nEdgeSurfaceType, true))
             m_nSwimState = SWIM_JUMP;
     }
     else if (pPed->m_nPedFlags.bCanClimbOntoBoat && !m_pTargetPed->m_nPhysicalFlags.bIsInWater && (m_vecTargetPos - pPed->GetPosition()).Magnitude2D() < SWIM_CLIMB_ONTO_BOAT_DIST)
     {
-        if (((CTimer::m_FrameCounter + pPed->RandomSeed + SWIM_CLIMB_TEST_FRAME_OFFSET) & SWIM_CLIMB_TEST_FRAME_MASK) == 0 &&
+        if (((pPed->GetTickFrame() + pPed->RandomSeed + SWIM_CLIMB_TEST_FRAME_OFFSET) & SWIM_CLIMB_TEST_FRAME_MASK) == 0 &&
             CTaskSimpleClimb::TestForClimb(pPed, m_vecEdge, m_fEdgeHeading, m_nEdgeSurfaceType, true))
             m_nSwimState = SWIM_JUMP;
     }
@@ -1599,7 +1599,6 @@ void CTaskSimpleSwim::ProcessSwimmingResistance(CPed* pPed)
             break;
     }
 
-    // water resistance
     float fResistance = CMaths::Pow(SWIM_WATER_RESISTANCE_BASE, CTimer::GetTimeStep());
     pPed->m_vecMoveSpeed = fResistance * pPed->m_vecMoveSpeed + (1.0f - fResistance) * vecNewSpeed;
     CVector vecNewPos = pPed->GetPosition() + pPed->m_vecMoveSpeed * CTimer::GetTimeStep();
@@ -1741,8 +1740,8 @@ void CTaskSimpleSwim::ProcessEffects(CPed* pPed)
         if (m_nSwimState == SWIM_BREAST || m_nSwimState == SWIM_CRAWL)
         {
             CVector forward = pPed->GetMatrix().GetForward();
-            float angle = CGeneral::GetAngleBetweenPoints(forward.x, forward.y, 0.0f, 0.0f);
-            angle = CGeneral::LimitAngle(angle) + 180.0f;
+            float angle = CMaths::GetAngleBetweenPoints(forward.x, forward.y, 0.0f, 0.0f);
+            angle = CMaths::LimitAngle(angle) + 180.0f;
             FxPrtMult_c fxMults(1.0f, 1.0f, 1.0f, SWIM_WAKE_ALPHA, SWIM_WAKE_SIZE, 0.0f, SWIM_WAKE_LIFE);
             CVector vel(0.0f, 0.0f, 0.0f);
             if (bEffectsTick)

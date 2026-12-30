@@ -1,6 +1,7 @@
-// the CD image streaming layer: a reader thread fed through semaphores
-// on sdl, reads are always the thread's synchronous ones; the original opened the images overlapped and
-// unbuffered and fell back to this when a test read failed
+// the CD image streaming layer: the channels' reads, done by a few reader threads. Of a compressed image nearly all the
+// time goes to the unpacking, so its frames are shared out between them
+// on sdl, reads are always the threads' synchronous ones; the original had one thread fed through semaphores, opened the
+// images overlapped and unbuffered and fell back to it when a test read failed
 #include "CdStream.h"
 
 #include "Archive/ArchiveFiles.h"
@@ -11,59 +12,139 @@
 
 #include <SDL3/SDL.h>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 
+#include <algorithm>
 #include <string.h>
 #include <string>
 
-// size, loading and error are read without the semaphores, atomic for arm's memory order
-typedef struct
-{
-    unsigned int posn;
-    std::atomic<unsigned int> size;
-    void* pBuffer;
-    char dmaToEE;
-    SDL_AtomicInt sync; // a char in the original, see CdStream::Sync
-    std::atomic<char> loading;
-    std::atomic<int> error;
-    SDL_Semaphore* semaphore;
-    SDL_IOStream* hImgFile;
-} CdStreamReadInfo;
+// more win little: the thread that waits for a read helps, and the largest frame takes its time anyway
+#define MAX_READERS 3
+// a reader takes a compressed image's frames until they come to that much: some 0.1 ms of unpacking, less isn't worth
+// waking another for
+#define MIN_PIECE_SIZE 0x10000
+#define READER_STACK_SIZE 0x10000
 
-// A ring buffer of channel ids waiting for the stream thread; one slot more than the channels, so first == last
-// always means empty
-typedef struct
+struct CdStreamImage
 {
-    int* pMem;
-    int first;
-    int last;
-    int size;
-} Queue;
+    SDL_IOStream* pStream;
+    ZstdStream* pZstd;            // pStream's, if it's a compressed image
+    std::mutex lock;              // for pStream's position, a compressed image has its own
+};
+
+struct CdStreamReadInfo
+{
+    unsigned int size;            // in sectors, 0 without a read
+    uint8* pBuffer;
+    int image;
+    uint64 posn, end;            // in the image, in bytes
+    uint64 next;                 // where the part starts that no reader has taken
+    int numPieces;               // being read now
+    unsigned int order;
+    std::atomic<int> status;            // CDSTREAM_STATUS_READING or _QUEUED, 0 once size is
+    int error;
+};
 
 static int gNumChannels;
-static SDL_IOStream* gImgHandleArray[MAX_CDIMAGES];
-static SDL_Thread* cdThread;
-static SDL_Semaphore* cdSemaphore;
-static CdStreamReadInfo* gpReadInfo;
-static Queue gChannelRequestQ;
-static bool streamingInitialized; // the reader thread runs the reads
+static CdStreamImage gImages[MAX_CDIMAGES];
+static SDL_Thread* gReaders[MAX_READERS];
+static bool streamingInitialized;
 static int lastPosnRead = 0;
+
+static std::mutex gLock;
+static std::condition_variable gWork;
+static std::condition_variable gDone;
+static CdStreamReadInfo* gpReadInfo;
+static unsigned int gNumReads;
+static bool gStop;
+
+static bool ReadImage(CdStreamImage& image, uint64 posn, void* pBuffer, size_t size)
+{
+    if (!image.pStream)
+        return false;
+    if (image.pZstd)
+        return ZstdReadAt(image.pZstd, posn, pBuffer, size);
+    std::lock_guard<std::mutex> lock(image.lock);
+    return SDL_SeekIO(image.pStream, (Sint64)posn, SDL_IO_SEEK_SET) >= 0 && SDL_ReadIO(image.pStream, pBuffer, size) == size;
+}
+
+// takes the read's next piece and reads it, with the lock let go meanwhile. Who ends the last piece ends the read
+static void ReadPiece(CdStreamReadInfo& info, std::unique_lock<std::mutex>& lock)
+{
+    CdStreamImage& image = gImages[info.image];
+    uint64 posn = info.next;
+    uint64 end = image.pZstd ? std::min(ZstdGetFrameEnd(image.pZstd, posn + MIN_PIECE_SIZE - 1), info.end) : info.end;
+    // past the image's end the rest fails as one
+    if (end <= posn)
+        end = info.end;
+    info.next = end;
+    info.numPieces++;
+    info.status = CDSTREAM_STATUS_READING;
+    bool bMore = info.next < info.end;
+
+    lock.unlock();
+    if (bMore)
+        gWork.notify_one();
+    bool bRead = ReadImage(image, posn, info.pBuffer + (posn - info.posn), (size_t)(end - posn));
+    lock.lock();
+
+    if (!bRead)
+    {
+        info.error = CDSTREAM_STATUS_READ_ERROR;
+        info.next = info.end;
+    }
+    info.numPieces--;
+    if (info.numPieces == 0 && info.next == info.end)
+    {
+        info.size = 0;
+        info.status = 0;
+        gDone.notify_all();
+    }
+}
+
+static CdStreamReadInfo* FindRead()
+{
+    CdStreamReadInfo* pOldest = NULL;
+    for (int i = 0; i < gNumChannels; i++)
+    {
+        CdStreamReadInfo& info = gpReadInfo[i];
+        if (info.size && info.next < info.end && (!pOldest || (int)(info.order - pOldest->order) < 0))
+            pOldest = &info;
+    }
+    return pOldest;
+}
+
+static int SDLCALL ReaderThread(void* data)
+{
+    std::unique_lock<std::mutex> lock(gLock);
+    while (!gStop)
+    {
+        CdStreamReadInfo* pReadInfo = FindRead();
+        if (pReadInfo)
+            ReadPiece(*pReadInfo, lock);
+        else
+            gWork.wait(lock);
+    }
+    return 0;
+}
 
 void CdStream::Shutdown()
 {
-    if (streamingInitialized)
+    // the original left the thread blocked on its semaphore, this stops them and waits for them
     {
-        // the original left the thread blocked on its semaphore, this tells it to stop and waits for it
-        streamingInitialized = false;
-        SDL_SignalSemaphore(cdSemaphore);
-        SDL_WaitThread(cdThread, NULL);
-        cdThread = NULL;
-
-        SDL_free(gChannelRequestQ.pMem);
-        SDL_DestroySemaphore(cdSemaphore);
-
-        for (int32 i = 0; i < gNumChannels; i++)
-            SDL_DestroySemaphore(gpReadInfo[i].semaphore);
+        std::lock_guard<std::mutex> lock(gLock);
+        gStop = true;
     }
+    gWork.notify_all();
+    for (SDL_Thread*& pReader : gReaders)
+    {
+        if (pReader)
+            SDL_WaitThread(pReader, NULL);
+        pReader = NULL;
+    }
+    streamingInitialized = false;
 
     SDL_free(gpReadInfo);
     gpReadInfo = NULL;
@@ -71,26 +152,19 @@ void CdStream::Shutdown()
 
 int CdStream::GetStatus(int cid)
 {
-    CdStreamReadInfo* pReadInfo = &gpReadInfo[cid];
-    int error;
+    if (!streamingInitialized)
+        return 0;
 
-    if (streamingInitialized)
-    {
-        if (pReadInfo->loading)
-            return CDSTREAM_STATUS_READING;
+    // without the lock while the read goes on: asked over and over it would keep the readers from it
+    CdStreamReadInfo& info = gpReadInfo[cid];
+    int status = info.status;
+    if (status)
+        return status;
 
-        if (pReadInfo->size)
-            return CDSTREAM_STATUS_QUEUED;
-
-        if (pReadInfo->error)
-        {
-            error = pReadInfo->error;
-            pReadInfo->error = 0;
-            return error;
-        }
-    }
-
-    return 0;
+    std::lock_guard<std::mutex> lock(gLock);
+    int error = info.error;
+    info.error = 0;
+    return error;
 }
 
 int CdStream::GetLastPosn()
@@ -100,85 +174,31 @@ int CdStream::GetLastPosn()
 
 int CdStream::Sync(int cid)
 {
-    CdStreamReadInfo* pReadInfo = &gpReadInfo[cid];
+    if (!streamingInitialized)
+        return 0;
 
-    if (streamingInitialized)
+    std::unique_lock<std::mutex> lock(gLock);
+    CdStreamReadInfo& info = gpReadInfo[cid];
+    // who waits reads too, it's there already and a reader takes time to wake
+    while (info.size)
     {
-        if (pReadInfo->size)
-        {
-            // original bug: it tested size and then set sync, so a read ending between the two never signalled and
-            // this waited for good. here the flag is set first and whichever side takes it back answers for the signal
-            SDL_AtomicInt* pSync = &pReadInfo->sync;
-            SDL_SetAtomicInt(pSync, 1);
-            if (pReadInfo->size || !SDL_CompareAndSwapAtomicInt(pSync, 1, 0))
-                SDL_WaitSemaphore(pReadInfo->semaphore);
-        }
-
-        pReadInfo->loading = false;
-        return pReadInfo->error;
+        if (info.next < info.end)
+            ReadPiece(info, lock);
+        else
+            gDone.wait(lock);
     }
-
-    return 0;
+    return info.error;
 }
 
-static void AddToQueue(Queue* pQ, int value)
+bool CdStream::SyncFor(int cid, uint64 nUntilNs)
 {
-    pQ->pMem[pQ->last] = value;
-    pQ->last = (pQ->last + 1) % pQ->size;
-}
+    if (!streamingInitialized)
+        return true;
 
-static int GetFirstInQueue(Queue* pQ)
-{
-    int value;
-
-    if (pQ->first == pQ->last)
-        return -1;
-
-    value = pQ->pMem[pQ->first];
-    return value;
-}
-
-static void RemoveFirstInQueue(Queue* pQ)
-{
-    if (pQ->first == pQ->last)
-        return;
-
-    pQ->first = (pQ->first + 1) % pQ->size;
-}
-
-static bool ReadSectors(SDL_IOStream* hFile, void* pBuffer, unsigned int posn, unsigned int size)
-{
-    size_t bytes = (size_t)size * CDSTREAM_SECTOR_SIZE;
-    if (!hFile || SDL_SeekIO(hFile, (Sint64)posn * CDSTREAM_SECTOR_SIZE, SDL_IO_SEEK_SET) < 0)
-        return false;
-    return SDL_ReadIO(hFile, pBuffer, bytes) == bytes;
-}
-
-static int SDLCALL ReaderThread(void* data)
-{
-    CdStreamReadInfo* pReadInfo;
-    int32 i;
-
-    while (true)
-    {
-        SDL_WaitSemaphore(cdSemaphore);
-        if (!streamingInitialized)
-            return 0;
-
-        i = GetFirstInQueue(&gChannelRequestQ);
-        pReadInfo = &gpReadInfo[i];
-        gpReadInfo[i].loading = true;
-
-        if (pReadInfo->error == 0)
-            pReadInfo->error = ReadSectors(pReadInfo->hImgFile, pReadInfo->pBuffer, pReadInfo->posn, pReadInfo->size) ? 0 : CDSTREAM_STATUS_READ_ERROR;
-
-        RemoveFirstInQueue(&gChannelRequestQ);
-
-        pReadInfo->size = 0;
-        if (SDL_CompareAndSwapAtomicInt(&pReadInfo->sync, 1, 0))
-            SDL_SignalSemaphore(pReadInfo->semaphore);
-        pReadInfo->loading = false;
-    }
+    // it doesn't read itself, a large frame would take longer than it has
+    std::unique_lock<std::mutex> lock(gLock);
+    const uint64 nNow = SDL_GetTicksNS();
+    return gDone.wait_for(lock, std::chrono::nanoseconds(nUntilNs > nNow ? nUntilNs - nNow : 0), [cid] { return gpReadInfo[cid].size == 0; });
 }
 
 // fix: the original's count of open images was never raised, so nothing was closed
@@ -187,11 +207,12 @@ void CdStream::RemoveImages()
     for (int i = 0; i < gNumChannels; i++)
         Sync(i);
 
-    for (int i = 0; i < MAX_CDIMAGES; i++)
+    for (CdStreamImage& image : gImages)
     {
-        if (gImgHandleArray[i])
-            SDL_CloseIO(gImgHandleArray[i]);
-        gImgHandleArray[i] = NULL;
+        if (image.pStream)
+            SDL_CloseIO(image.pStream);
+        image.pStream = NULL;
+        image.pZstd = NULL;
     }
 }
 
@@ -224,105 +245,87 @@ int CdStream::OpenStream(SDL_IOStream* pStream)
 {
     for (int i = 0; i < MAX_CDIMAGES; i++)
     {
-        if (gImgHandleArray[i] == NULL)
+        if (gImages[i].pStream == NULL)
         {
-            gImgHandleArray[i] = pStream;
+            gImages[i].pStream = pStream;
+            gImages[i].pZstd = ZstdFromIO(pStream);
             // the handle is the image's index in the top 8 bits of a stream position
             return i << CDSTREAM_IMAGE_SHIFT;
         }
     }
 
-    // fix: -1 with all MAX_CDIMAGES slots in use, the original wrote past the end of gImgHandleArray
+    // fix: -1 with all MAX_CDIMAGES slots in use, the original wrote past the end of its handles
     return -1;
 }
 
 int64 CdStream::GetImageSize(int handle)
 {
     int i = handle >> CDSTREAM_IMAGE_SHIFT;
-    if (i < 0 || i >= MAX_CDIMAGES || !gImgHandleArray[i])
+    if (i < 0 || i >= MAX_CDIMAGES || !gImages[i].pStream)
         return 0;
-    Sint64 size = SDL_GetIOSize(gImgHandleArray[i]);
+    Sint64 size = SDL_GetIOSize(gImages[i].pStream);
     return size > 0 ? size : 0;
 }
 
-static bool InitThread()
+static bool InitReaders()
 {
-    for (int i = 0; i < gNumChannels; i++)
+    gStop = false;
+    // the main thread has a core of its own
+    int numReaders = std::clamp(GetNumPhysicalCores() - 1, 1, MAX_READERS);
+    for (int i = 0; i < numReaders; i++)
     {
-        gpReadInfo[i].semaphore = SDL_CreateSemaphore(0);
-        if (gpReadInfo[i].semaphore == NULL)
+        SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void*)ReaderThread);
+        SDL_SetStringProperty(props, SDL_PROP_THREAD_CREATE_NAME_STRING, ("CdStream " + std::to_string(i + 1)).c_str());
+        SDL_SetNumberProperty(props, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, READER_STACK_SIZE);
+        gReaders[i] = SDL_CreateThreadWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!gReaders[i])
         {
-            CLog::Print("! cd stream: channel semaphore couldn't be created: %s", SDL_GetError());
-            return false;
+            CLog::Print("! cd stream: thread %d couldn't be created: %s", i + 1, SDL_GetError());
+            return i > 0;
         }
-    }
-
-    gChannelRequestQ.pMem = (int*)SDL_calloc(gNumChannels + 1, sizeof(int));
-    gChannelRequestQ.first = 0;
-    gChannelRequestQ.last = 0;
-    gChannelRequestQ.size = gNumChannels + 1;
-
-    cdSemaphore = SDL_CreateSemaphore(0);
-    if (cdSemaphore == NULL)
-    {
-        CLog::Print("! cd stream: thread semaphore couldn't be created: %s", SDL_GetError());
-        return false;
-    }
-
-    SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void*)ReaderThread);
-    SDL_SetStringProperty(props, SDL_PROP_THREAD_CREATE_NAME_STRING, "CdStream");
-    SDL_SetNumberProperty(props, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 0x10000);
-    cdThread = SDL_CreateThreadWithProperties(props);
-    SDL_DestroyProperties(props);
-    if (cdThread == NULL)
-    {
-        CLog::Print("! cd stream: thread couldn't be created: %s", SDL_GetError());
-        return false;
     }
     return true;
 }
 
 int CdStream::Read(int cid, void* pBuffer, unsigned int posn, unsigned int size)
 {
-    CdStreamReadInfo* pReadInfo = &gpReadInfo[cid];
-
     lastPosnRead = posn + size;
 
-    SDL_IOStream* hFile = gImgHandleArray[posn >> CDSTREAM_IMAGE_SHIFT];
-    posn &= CDSTREAM_SECTOR_MASK;
+    int image = posn >> CDSTREAM_IMAGE_SHIFT;
+    uint64 start = (uint64)(posn & CDSTREAM_SECTOR_MASK) * CDSTREAM_SECTOR_SIZE;
+    uint64 bytes = (uint64)size * CDSTREAM_SECTOR_SIZE;
 
-    pReadInfo->hImgFile = hFile;
+    if (!streamingInitialized)
+        return ReadImage(gImages[image], start, pBuffer, (size_t)bytes);
 
-    if (streamingInitialized)
     {
-        if (pReadInfo->size || pReadInfo->loading)
+        std::lock_guard<std::mutex> lock(gLock);
+        CdStreamReadInfo& info = gpReadInfo[cid];
+        if (info.size)
             return 0;
 
-        pReadInfo->error = 0;
-        pReadInfo->posn = posn;
-        pReadInfo->size = size;
-        pReadInfo->pBuffer = pBuffer;
-        SDL_SetAtomicInt(&pReadInfo->sync, 0);
-
-        AddToQueue(&gChannelRequestQ, cid);
-        SDL_SignalSemaphore(cdSemaphore);
-
-        return 1;
+        info.size = size;
+        info.pBuffer = (uint8*)pBuffer;
+        info.image = image;
+        info.posn = info.next = start;
+        info.end = start + bytes;
+        info.order = gNumReads++;
+        info.error = 0;
+        // nothing asked for is read already
+        info.status = size ? CDSTREAM_STATUS_QUEUED : 0;
     }
-
-    return ReadSectors(hFile, pBuffer, posn, size);
+    gWork.notify_one();
+    return 1;
 }
 
 void CdStream::Init(int numChannels)
 {
-    for (int i = 0; i < MAX_CDIMAGES; i++)
-        gImgHandleArray[i] = NULL;
-
     gNumChannels = numChannels;
     gpReadInfo = (CdStreamReadInfo*)SDL_calloc(numChannels, sizeof(CdStreamReadInfo));
 
     // the original's test read of models\gta3.img, which picked overlapped or plain reads, is gone
-    // fix: without the thread the reads are synchronous, the original went on as if it ran
-    streamingInitialized = InitThread();
+    // fix: without the threads the reads are synchronous, the original went on as if it ran
+    streamingInitialized = InitReaders();
 }

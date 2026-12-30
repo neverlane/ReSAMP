@@ -14,20 +14,12 @@
 class CTinyEncrypt
 {
 private:
-    static uint32 ms_dwRounds;
-    static uint32 ms_dwInitDelta;
-    static uint32 ms_dwInitSum;
-    static bool ms_bInitDone;
-
     uint32 m_pdwKey[TEA_KEY_SIZE / sizeof(uint32)];
 
     void DecryptBlock(uint32& dwV0, uint32& dwV1);
 
 public:
-    CTinyEncrypt(void);
-    ~CTinyEncrypt(void);
+    void SetKey(const uint8* pbKey, uint8 bytXORKey);
 
-    void SetKey(uint8* pbKey, uint8 bytXORKey);
-
-    void DecryptData(uint32 dwLength, uint8* pbData);
+    void DecryptData(uint32 dwLength, uint8* pbData);            // whole 8 byte blocks only. the key goes on changing from call to call
 };

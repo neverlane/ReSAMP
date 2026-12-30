@@ -9,9 +9,7 @@ layout(location = ATTRIB_POS)	in vec3 in_pos;
 layout(location = 0) out vec4 v_color;
 layout(location = 1) out vec2 v_tex0;
 layout(location = 2) out float v_fog;
-layout(location = 3) out vec3 v_clip;	// gl's clip space x, y and w
-layout(location = 4) out vec3 v_view;	// relative to the camera
-layout(location = 5) out float v_softDepth;
+layout(location = 3) flat out float v_softScale;	// one over how deep it fades in, 0 for not at all
 
 void
 main(void)
@@ -22,9 +20,7 @@ main(void)
 	v_color = in_color;
 	v_tex0 = in_tex0;
 	v_fog = DoFog(gl_Position.w);
-	v_clip = gl_Position.xyw;
-	v_view = View.xyz;
-	// the vertices' normal x: how deep it fades in, 0 for not at all
-	v_softDepth = in_normal.x;
+	// the vertices' normal x is how deep it fades in
+	v_softScale = in_normal.x > 0.0 ? 1.0/in_normal.x : 0.0;
 	gl_Position = ToVulkanClip(gl_Position);
 }

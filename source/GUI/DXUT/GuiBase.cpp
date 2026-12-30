@@ -121,7 +121,7 @@ bool GuiWorldToScreen(const rw::V3d& world, float* sx, float* sy, float* depth)
 
 HWND GuiGetWindow()
 {
-    return (HWND)PSGLOBAL(m_field0);
+    return (HWND)PSGLOBAL(window);
 }
 
 // the gui lays out in RsGlobal's screen size, samp in client pixels: the same unless they ever differ
@@ -190,7 +190,6 @@ void GuiSetCursorMode(int mode, bool immediately)
 {
     if (mode == 2)
     {
-        // reapplied every call like samp's
         gbPadKeyboardDisabled = true;
         gbPadMouseDisabled = true;
         GuiClearPadMouse(true);
@@ -269,7 +268,6 @@ void GuiForceInputEnabling()
     GuiProcessInputEnabling();
 }
 
-// left button and wheel messages since the last frame
 static bool s_mouseDown, s_mouseUp, s_mouseDouble, s_mouseLeft;
 static int s_mouseWheel;
 
@@ -471,7 +469,6 @@ rw::Raster* GuiCreateRaster(const GuiImage& image, bool mipmaps)
         }
         if (i + 1 == levels)
             break;
-        // D3DX_FILTER_BOX for the next level
         int nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
         std::vector<uint32> next(nw * nh);
         for (int y = 0; y < nh; y++)
@@ -528,7 +525,6 @@ void GuiSetCursorShape(int shape)
 // what imgui_impl_win32 did with SetCursor, the claimed frame's shape as the system cursor
 static void GuiUpdateSystemCursor(bool bClaimed)
 {
-    // the imgui menu runs the cursor itself
     if (CImGuiMenu::IsOpen())
     {
         s_systemCursorShown = false;

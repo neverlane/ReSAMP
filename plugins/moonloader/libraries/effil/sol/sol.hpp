@@ -106,6 +106,7 @@ namespace sol {
 
 #include <tuple>
 #include <cstddef>
+#include <cstdint>
 
 namespace sol {
 	namespace detail {
@@ -581,6 +582,7 @@ namespace sol {
 #include <memory>
 #include <functional>
 #include <iterator>
+#include <cstdint>
 
 namespace sol {
 	template<std::size_t I>

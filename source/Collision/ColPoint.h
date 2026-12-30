@@ -7,7 +7,6 @@
 // than MAX_COLLISION_POINTS - 1
 #define MAX_COLLISION_POINTS 32
 
-// up to the last one used
 enum
 {
     COLPOINT_PIECETYPE_DEFAULT,
@@ -52,8 +51,7 @@ public:
 class CColPoint
 {
 public:
-    // public: CPed::ProcessEntityCollision reads it directly
-    CVector m_vecPosition;
+    CVector m_vecPosition;            // public: CPed::ProcessEntityCollision reads it directly
 
 private:
     float pad;

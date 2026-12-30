@@ -12,7 +12,6 @@
 #include "../ModelInfo/PedModelInfo.h"
 #include "../Peds/Ped.h"
 #include "../Peds/Player.h"
-#include "../Renderer/World/Effects/Fx.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
@@ -21,6 +20,7 @@
 #include "../World/Glass.h"
 #include "../World/Objects/Object.h"
 #include "../World/Objects/ObjectData.h"
+#include "../World/Scene/Effects/Fx.h"
 #include "../World/World.h"
 #include "PedShots.h"
 #include "Weapon.h"
@@ -45,7 +45,8 @@ bool CBulletInfo::AddBullet(CEntity* pEntBulletOwner, eWeaponType BulletType, CV
 {
     int32 i = 0;
 
-    while (gaBulletInfo[i].m_bBulletActive && i < MAX_BULLETS)
+    // the limit first: read before it, the compiler takes the index as in range and leaves the limit out
+    while (i < MAX_BULLETS && gaBulletInfo[i].m_bBulletActive)
     {
         i++;
     }

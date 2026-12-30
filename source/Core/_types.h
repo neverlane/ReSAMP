@@ -1,4 +1,3 @@
-// The game's basic types.
 #pragma once
 
 #include <stdint.h>

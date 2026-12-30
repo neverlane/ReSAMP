@@ -2,6 +2,7 @@
 
 #include "Maths.h"
 #include "Quaternion.h"
+#include "SIMD.h"
 
 #include <string.h>
 
@@ -149,7 +150,7 @@ void CMatrix::SetScale(float sx, float sy, float sz)
     tz = 0.0f;
 }
 
-void CMatrix::SetTranslate(float tx, float ty, float tz)
+void CMatrix::SetTranslate(float x, float y, float z)
 {
     xx = 1.0f;
     yx = 0.0f;
@@ -160,16 +161,16 @@ void CMatrix::SetTranslate(float tx, float ty, float tz)
     xz = 0.0f;
     yz = 0.0f;
     zz = 1.0f;
-    this->tx = tx;
-    this->ty = ty;
-    this->tz = tz;
+    tx = x;
+    ty = y;
+    tz = z;
 }
 
-void CMatrix::SetTranslateOnly(float tx, float ty, float tz)
+void CMatrix::SetTranslateOnly(float x, float y, float z)
 {
-    this->tx = tx;
-    this->ty = ty;
-    this->tz = tz;
+    tx = x;
+    ty = y;
+    tz = z;
 }
 
 void CMatrix::SetRotateXOnly(float a)
@@ -342,7 +343,6 @@ void CMatrix::RotateZ(float a)
 
 void CMatrix::Rotate(float ax, float ay, float az)
 {
-    // the rotation in mat, the product in tmp, then stored
     float cax = CMaths::Cos(ax);
     float sax = CMaths::Sin(ax);
     float cay = CMaths::Cos(ay);
@@ -471,72 +471,72 @@ rw::Matrix* CMatrix::CopyToRwMatrix(rw::Matrix* pMatrix) const
     return pMatrix;
 }
 
+SIMD_BEGIN
+
 CMatrix& Invert(const CMatrix& m, CMatrix& output)
 {
-    output.tx = 0.0f;
-    output.ty = 0.0f;
-    output.tz = 0.0f;
-    output.xx = m.xx;
-    output.yx = m.xy;
-    output.zx = m.xz;
-    output.xy = m.yx;
-    output.yy = m.yy;
-    output.zy = m.yz;
-    output.xz = m.zx;
-    output.yz = m.zy;
-    output.zz = m.zz;
-    output.tx += output.xx * m.tx;
-    output.ty += output.yx * m.tx;
-    output.tz += output.zx * m.tx;
-    output.tx += output.xy * m.ty;
-    output.ty += output.yy * m.ty;
-    output.tz += output.zy * m.ty;
-    output.tx += output.xz * m.tz;
-    output.ty += output.yz * m.tz;
-    output.tz += output.zz * m.tz;
-    output.tx *= -1.0f;
-    output.ty *= -1.0f;
-    output.tz *= -1.0f;
+    Vec4 right = Vec4::LoadColumn(&m.xx);
+    Vec4 forward = Vec4::LoadColumn(&m.xy);
+    Vec4 up = Vec4::LoadColumn(&m.xz);
+    Vec4::Transpose3(right, forward, up);
+    const Vec4 pos = Vec4::Splat(0.0f) + right * Vec4::Splat(m.tx) + forward * Vec4::Splat(m.ty) + up * Vec4::Splat(m.tz);
+    // the pads too, pad1 is the rw matrix's flags
+    right.Store4(&output.xx);
+    forward.Store4(&output.xy);
+    up.Store4(&output.xz);
+    (pos * Vec4::Splat(-1.0f)).Store4(&output.tx);
     return output;
 }
 
 CMatrix operator*(const CMatrix& m1, const CMatrix& m2)
 {
     CMatrix mat;
+    const Vec4 right = Vec4::LoadColumn(&m1.xx);
+    const Vec4 forward = Vec4::LoadColumn(&m1.xy);
+    const Vec4 up = Vec4::LoadColumn(&m1.xz);
     // silentpatch: pad1 is the rw matrix's flags, left as whatever was on the stack a product passed on as one (the
-    // hydra's jets) could read as identity
-    mat.pad1 = 0;
-    mat.xx = m1.xx * m2.xx + m1.xy * m2.yx + m1.xz * m2.zx;
-    mat.yx = m1.yx * m2.xx + m1.yy * m2.yx + m1.yz * m2.zx;
-    mat.zx = m1.zx * m2.xx + m1.zy * m2.yx + m1.zz * m2.zx;
-    mat.xy = m1.xx * m2.xy + m1.xy * m2.yy + m1.xz * m2.zy;
-    mat.yy = m1.yx * m2.xy + m1.yy * m2.yy + m1.yz * m2.zy;
-    mat.zy = m1.zx * m2.xy + m1.zy * m2.yy + m1.zz * m2.zy;
-    mat.xz = m1.xx * m2.xz + m1.xy * m2.yz + m1.xz * m2.zz;
-    mat.yz = m1.yx * m2.xz + m1.yy * m2.yz + m1.yz * m2.zz;
-    mat.zz = m1.zx * m2.xz + m1.zy * m2.yz + m1.zz * m2.zz;
-    mat.tx = m1.xx * m2.tx + m1.xy * m2.ty + m1.xz * m2.tz + m1.tx;
-    mat.ty = m1.yx * m2.tx + m1.yy * m2.ty + m1.yz * m2.tz + m1.ty;
-    mat.tz = m1.zx * m2.tx + m1.zy * m2.ty + m1.zz * m2.tz + m1.tz;
+    // hydra's jets) could read as identity. The pads are stored as 0
+    (right * Vec4::Splat(m2.xx) + forward * Vec4::Splat(m2.yx) + up * Vec4::Splat(m2.zx)).Store4(&mat.xx);
+    (right * Vec4::Splat(m2.xy) + forward * Vec4::Splat(m2.yy) + up * Vec4::Splat(m2.zy)).Store4(&mat.xy);
+    (right * Vec4::Splat(m2.xz) + forward * Vec4::Splat(m2.yz) + up * Vec4::Splat(m2.zz)).Store4(&mat.xz);
+    (right * Vec4::Splat(m2.tx) + forward * Vec4::Splat(m2.ty) + up * Vec4::Splat(m2.tz) + Vec4::LoadColumn(&m1.tx)).Store4(&mat.tx);
     return mat;
 }
 
 CMatrix operator+(const CMatrix& m1, const CMatrix& m2)
 {
     CMatrix mat;
-    mat.xx = m1.xx + m2.xx;
-    mat.yx = m1.yx + m2.yx;
-    mat.zx = m1.zx + m2.zx;
-    mat.xy = m1.xy + m2.xy;
-    mat.yy = m1.yy + m2.yy;
-    mat.zy = m1.zy + m2.zy;
-    mat.xz = m1.xz + m2.xz;
-    mat.yz = m1.yz + m2.yz;
-    mat.zz = m1.zz + m2.zz;
-    mat.tx = m1.tx + m2.tx;
-    mat.ty = m1.ty + m2.ty;
-    mat.tz = m1.tz + m2.tz;
+    for (int32 i = 0; i < 16; i += 4)
+        (Vec4::LoadColumn(&m1.xx + i) + Vec4::LoadColumn(&m2.xx + i)).Store4(&mat.xx + i);
     return mat;
+}
+
+void TransformPoints(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource)
+{
+    const Vec4 right = Vec4::LoadColumn(&m.xx);
+    const Vec4 forward = Vec4::LoadColumn(&m.xy);
+    const Vec4 up = Vec4::LoadColumn(&m.xz);
+    const Vec4 pos = Vec4::LoadColumn(&m.tx);
+    while (num--)
+    {
+        (right * Vec4::Splat(pSource->x) + forward * Vec4::Splat(pSource->y) + up * Vec4::Splat(pSource->z) + pos).Store3(&pResult->x);
+        pSource++;
+        pResult++;
+    }
+}
+
+SIMD_END
+
+void TransformVectors(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource)
+{
+    while (num--)
+    {
+        const rw::V3d v = *pSource++;
+        pResult->x = m.xx * v.x + m.xy * v.y + m.xz * v.z;
+        pResult->y = m.yx * v.x + m.yy * v.y + m.yz * v.z;
+        pResult->z = m.zx * v.x + m.zy * v.y + m.zz * v.z;
+        pResult++;
+    }
 }
 
 void CMatrix::Update()
@@ -569,27 +569,27 @@ void CMatrix::SetRotate(const CQuaternion& q)
     float y2 = y + y;
     float z2 = z + z;
 
-    float xx = x * x2;
-    float xy = x * y2;
-    float xz = x * z2;
+    float fXX = x * x2;
+    float fXY = x * y2;
+    float fXZ = x * z2;
 
-    float yy = y * y2;
-    float yz = y * z2;
-    float zz = z * z2;
+    float fYY = y * y2;
+    float fYZ = y * z2;
+    float fZZ = z * z2;
 
-    float wx = w * x2;
-    float wy = w * y2;
-    float wz = w * z2;
+    float fWX = w * x2;
+    float fWY = w * y2;
+    float fWZ = w * z2;
 
-    GetRight().x = 1.0f - (yy + zz);
-    GetRight().y = xy + wz;
-    GetRight().z = xz - wy;
+    GetRight().x = 1.0f - (fYY + fZZ);
+    GetRight().y = fXY + fWZ;
+    GetRight().z = fXZ - fWY;
 
-    GetForward().x = xy - wz;
-    GetForward().y = 1.0f - (xx + zz);
-    GetForward().z = yz + wx;
+    GetForward().x = fXY - fWZ;
+    GetForward().y = 1.0f - (fXX + fZZ);
+    GetForward().z = fYZ + fWX;
 
-    GetUp().x = xz + wy;
-    GetUp().y = yz - wx;
-    GetUp().z = 1.0f - (xx + yy);
+    GetUp().x = fXZ + fWY;
+    GetUp().y = fYZ - fWX;
+    GetUp().z = 1.0f - (fXX + fYY);
 }

@@ -16,32 +16,29 @@ class CTask;
 class CVector;
 class CVehicle;
 
-// a car hitting a ped: the damage normal's z under which a hit from above hurts, and ms_fMinVertDamageImpulse's value
-#define HIT_PED_VERT_DAMAGE_NORMAL_Z 0.8f // compared negated
+#define HIT_PED_VERT_DAMAGE_NORMAL_Z 0.8f            // compared negated
 #define HIT_PED_MIN_VERT_DAMAGE_IMPULSE 3.0f
 
-// CTaskSimpleKillPedWithCar::ProcessPed's push directions (left and right as the hit sides), the car's fractions and
-// heights that pick them, the pad jolt's frequencies, the bonnet's speeds and the push back on the car (scaled by its
-// mass over a reference mass)
+// the push directions, left and right as the hit sides
 #define KILL_PED_WITH_CAR_PUSH_LEFT 1
 #define KILL_PED_WITH_CAR_PUSH_RIGHT 3
-#define KILL_PED_WITH_CAR_PUSH_UP 4    // knocked up into the air, hit in the midsection
-#define KILL_PED_WITH_CAR_PUSH_UNDER 5 // run over, hit in the head
+#define KILL_PED_WITH_CAR_PUSH_UP 4               // knocked up into the air, hit in the midsection
+#define KILL_PED_WITH_CAR_PUSH_UNDER 5            // run over, hit in the head
 #define KILL_PED_WITH_CAR_SIDE_WIDTH_FRACTION 0.99f
 #define KILL_PED_WITH_CAR_RUN_OVER_LENGTH_FRACTION 0.85f
 #define KILL_PED_WITH_CAR_RUN_OVER_SPEED_FRACTION 0.9f
 #define KILL_PED_WITH_CAR_KNOCK_UP_MIN_HEIGHT 0.1f
-#define KILL_PED_WITH_CAR_NOSE_DOWN_Z 0.2f // compared negated
+#define KILL_PED_WITH_CAR_NOSE_DOWN_Z 0.2f            // compared negated
 #define KILL_PED_WITH_CAR_NOSE_UP_Z 0.1f
 #define KILL_PED_JOLT_MAX_FREQUENCY 250.0f
 #define KILL_PED_JOLT_MIN_FREQUENCY 80.0f
-#define KILL_PED_JOLT_LENGTH_FREQUENCY 40000 // the jolt's length times its frequency
+#define KILL_PED_JOLT_LENGTH_FREQUENCY 40000            // the jolt's length times its frequency
 #define BONNET_SIDE_SPEED 0.1f
 #define BONNET_UP_SPEED 0.5f
 #define BONNET_TURN_FORCE 10.0f
 #define PED_WITH_CAR_FORCE_MASS 1400.0f
-#define KILL_PED_WITH_CAR_PUSH_BACK_FORCE 100.0f // applied negated
-#define HURT_PED_WITH_CAR_PUSH_BACK_FORCE 60.0f  // applied negated
+#define KILL_PED_WITH_CAR_PUSH_BACK_FORCE 100.0f            // applied negated
+#define HURT_PED_WITH_CAR_PUSH_BACK_FORCE 60.0f             // applied negated
 #define HURT_PED_WITH_CAR_SPEED_FRACTION 0.75f
 
 class CTaskSimpleHitHead : public CTaskSimple
@@ -70,7 +67,6 @@ private:
 
 class CTaskSimpleEvasiveStep : public CTaskSimple
 {
-    // CTaskComplexEvasiveStep creates it through its private constructor
     friend class CTaskComplexEvasiveStep;
 
     CEntity* m_pTargetEntity;
@@ -165,7 +161,6 @@ private:
 
 class CTaskSimpleKillPedWithCar : public CTaskSimple
 {
-    // CTaskComplexHitPedWithCar creates it through its private constructor
     friend class CTaskComplexHitPedWithCar;
 
 public:
@@ -199,7 +194,6 @@ private:
 
 class CTaskSimpleHurtPedWithCar : public CTaskSimple
 {
-    // CTaskComplexHitPedWithCar creates it through its private constructor
     friend class CTaskComplexHitPedWithCar;
 
 public:

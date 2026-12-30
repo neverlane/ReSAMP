@@ -6,7 +6,6 @@
 // forward declared, so the audio headers stay out of the precompiled header; Weather.cpp includes the header
 class CAEWeatherAudioEntity;
 
-// the weather types (indices into timecyc.dat's columns)
 enum eWeatherType
 {
     WEATHER_EXTRASUNNY_LA,
@@ -35,7 +34,6 @@ enum eWeatherType
     WEATHER_LAST,
 };
 
-// CWeather::WeatherRegion
 enum eWeatherRegion
 {
     WEATHERREGION_DEFAULT,
@@ -45,30 +43,19 @@ enum eWeatherRegion
     WEATHERREGION_DESERT,
 };
 
-// CWeather::Update: the weather region is looked up every WEATHER_REGION_FRAME_MASK + 1 frames; above World.h's
-// WORLD_INTERIOR_MIN_Z the weather list doesn't move on, and above WEATHER_NO_RAIN_HEIGHT no rain falls; rain and
-// sand storms change by WEATHER_RAIN_CHANGE_RATE per time step
-#define WEATHER_REGION_FRAME_MASK 15
+#define WEATHER_REGION_FRAME_MASK 15            // the region is looked up every WEATHER_REGION_FRAME_MASK + 1 frames
 #define WEATHER_NO_RAIN_HEIGHT 900.0f
 #define WEATHER_RAIN_CHANGE_RATE 0.005f
-// a lightning flash switches on or off at most every LIGHTNING_FLASH_CHANGE_TIME ms, and its thunder is heard
-// LIGHTNING_SOUND_DELAY_PER_FRAME ms later for every frame the burst falls short of 20
+// ms
 #define LIGHTNING_FLASH_CHANGE_TIME 50
 #define LIGHTNING_SOUND_DELAY_PER_FRAME 150
-// the wind's variations (Update's WindVariation and DyingDown tables)
 #define NUM_WIND_VARIATIONS 16
-// wind above this blows a sand storm's particles (AddRain)
 #define WEATHER_SANDSTORM_MIN_WIND 1.01f
-// AddRain: how many calls the streams after rain keep going
-#define WEATHER_STREAM_AFTER_RAIN_TIME 800
-// RenderRainStreaks: a streak further than RAIN_STREAK_MAX_DIST from the camera starts again RAIN_STREAK_AHEAD_DIST
-// ahead of it, up to RAIN_STREAK_SCATTER off each way
-#define RAIN_STREAK_MAX_DIST 8.0f
+#define WEATHER_STREAM_AFTER_RAIN_TIME 800            // calls of AddRain
+#define RAIN_STREAK_MAX_DIST 8.0f                     // a streak further from the camera than this starts again ahead of it
 #define RAIN_STREAK_AHEAD_DIST 6.0f
 #define RAIN_STREAK_SCATTER 2.5f
-// UpdateInTunnelness: a tunnel's light at its ends is seen from this far, and InTunnelness changes this much per time
-// step
-#define TUNNEL_LIGHT_DIST 100.0f
+#define TUNNEL_LIGHT_DIST 100.0f            // a tunnel's light at its ends is seen from this far
 #define TUNNEL_CHANGE_RATE 0.01f
 
 class CWeather

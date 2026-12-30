@@ -20,7 +20,6 @@
 #include "../../ModelInfo/PedModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
 #include "../../Renderer/RwStuff/Handy.h"
-#include "../../Renderer/World/Effects/Fx.h"
 #include "../../Vehicles/Bike.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../Weapons/PedShots.h"
@@ -30,6 +29,7 @@
 #include "../../World/Glass.h"
 #include "../../World/Objects/Object.h"
 #include "../../World/Objects/ObjectData.h"
+#include "../../World/Scene/Effects/Fx.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/World.h"
 #include "../../World/ZoneCull.h"
@@ -74,19 +74,17 @@ CColSphere CTaskSimpleFight::m_sStrikeSpheres[1];
 
 static uint32 AE_DOUBLE_HIT_DELAYS_MS[3] = {300, 400, 500};
 
-int CHAIN_COUNT_LIMIT = 2;
+static const int CHAIN_COUNT_LIMIT = 2;
 
-float FIGHT_CONTROL_TIME_TO_IDLE = 60000.0f;
-float FIGHT_CONTROL_BLOCK_CHANCE = 2.0f;
-int FIGHT_CONTROL_BLOCK_MINTIME = 500;
-int FIGHT_CONTROL_BLOCK_MAXTIME = 2000;
+static const float FIGHT_CONTROL_TIME_TO_IDLE = 60000.0f;
+static const float FIGHT_CONTROL_BLOCK_CHANCE = 2.0f;
+static const int FIGHT_CONTROL_BLOCK_MINTIME = 500;
+static const int FIGHT_CONTROL_BLOCK_MAXTIME = 2000;
 
 float FIGHTING_MAX_HEADING_DIFF = PI / 12.0f;
 
-float CTaskSimpleUseGun::WEAPON_RE_AIM_RATE = 0.96f;
-
-float USE_GUN_REQ_PISTOL_WHIP_RANGE = 1.0f;
-float USE_GUN_REQ_PISTOL_WHIP_ANGLE_TAN = 0.5773f;
+static const float USE_GUN_REQ_PISTOL_WHIP_RANGE = 1.0f;
+static const float USE_GUN_REQ_PISTOL_WHIP_ANGLE_TAN = 0.5773f;
 
 static const float PISTOL_AIM_LEFT_LIMIT = DEGTORAD(115.0f);
 static const float PISTOL_AIM_RIGHT_LIMIT = -DEGTORAD(130.0f);
@@ -94,12 +92,8 @@ static const float PISTOL_AIM_DEAD_TARGET = DEGTORAD(40.0f);
 
 static const float FIRE_GUN_TWEAK_SHOTPOS_Z = 0.15f;
 
-float ARM_IK_AIM_RATE = 0.5f;
-int32 ARM_IK_AIM_BLEND_TIME = 250;
-
-float CTaskSimpleGangDriveBy::ANIM_LOOP_START = 0.2667f;
-float CTaskSimpleGangDriveBy::ANIM_LOOP_END = 0.4333f;
-float CTaskSimpleGangDriveBy::ANIM_LOOP_FIRE = 0.3f;
+static const float ARM_IK_AIM_RATE = 0.5f;
+static const int32 ARM_IK_AIM_BLEND_TIME = 250;
 
 static const uint32 GANG_DRIVEBY_LOS_CHECK_TIME = 2000;
 
@@ -554,7 +548,7 @@ bool CTaskSimpleFight::ProcessPed(CPed* pPed)
     }
     else if (CCamera::m_bUseMouse3rdPerson && ((CPlayerPed*)pPed)->GetPadFromPlayer()->GetTarget())
     {
-        CVector vecCamFwd = TheCamera.Cams[0].Front;
+        CVector vecCamFwd = pPed->GetAim().vecFront;
         pPed->m_fDesiredHeading = CMaths::ATan2(-vecCamFwd.x, vecCamFwd.y);
     }
 
@@ -722,7 +716,9 @@ void CTaskSimpleFight::StartAnim(CPed* pPed, int nNewMove)
                 CAnimManager::BlendAnimation((rw::Clump*)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_WALK, 8.0f);
             else if (nStoredCommand == MCOMMAND_END_QUICK)
                 CAnimManager::BlendAnimation((rw::Clump*)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE, 4.0f);
-            else if (nStoredCommand == MCOMMAND_END_DUCK && pPed->m_nPedFlags.bIsDucking && pPed->GetPedIntelligence()->GetTaskDuck(true))
+            // not one that's being aborted: with its anim back it would never end
+            else if (nStoredCommand == MCOMMAND_END_DUCK && pPed->m_nPedFlags.bIsDucking && pPed->GetPedIntelligence()->GetTaskDuck(true) &&
+                     !pPed->GetPedIntelligence()->GetTaskDuck(true)->GetIsAborting())
                 CAnimManager::BlendAnimation((rw::Clump*)pPed->m_pRwObject, ANIM_STD_PED, ANIM_STD_WEAPON_CROUCH, 4.0f);
             else
                 CAnimManager::BlendAnimation((rw::Clump*)pPed->m_pRwObject, pPed->m_motionAnimGroup, ANIM_STD_IDLE, 2.0f);
@@ -1030,7 +1026,7 @@ uint8 CTaskSimpleFight::FightStrike(CPed* pPed, CVector& vec)
 
     CMatrix matTestPoint;
 
-    if (pPed == FindPlayerPed() && pPed->GetWeapon()->GetWeaponType() != WEAPONTYPE_UNARMED)
+    if (pPed->IsPlayer() && pPed->GetWeapon()->GetWeaponType() != WEAPONTYPE_UNARMED)
         CGlass::BreakGlassPhysically(vec, currentCombo.aRadius[m_nCurrentMove]);
 
     CEntity** ppClosePeds = pPed->GetPedIntelligence()->GetNearbyPeds();
@@ -1807,8 +1803,9 @@ bool CTaskSimpleUseGun::ProcessPed(CPed* pPed)
                 else
                     vecTempTarget = m_pTargetEntity->GetPosition();
             }
-            else if (TheCamera.Cams[0].Mode == CCam::MODE_AIMWEAPON)
-                TheCamera.Find3rdPersonCamTargetVector(ATTACK_CAM_TARGET_RANGE, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecTempStart, vecTempTarget);
+            else if (pPed->GetAim().nMode == CCam::MODE_AIMWEAPON)
+                CCamera::Find3rdPersonCamTargetVector(pPed->GetAim(), ATTACK_CAM_TARGET_RANGE, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecTempStart,
+                                                      vecTempTarget);
             else
                 vecTempTarget = m_vecCoords;
 
@@ -2413,11 +2410,12 @@ void CTaskSimpleUseGun::AimGun(CPed* pPed)
     }
     else if (pPed->m_ik.IsFlagSet(PEDIK_USE_ARM))
     {
+        const SPlayerAim aim = pPed->GetAim();
         if (pPed->GetPlayerData() && pPed->GetPlayerData()->m_bFreeAiming && m_vecCoords.x == 0.0f && m_vecCoords.y == 0.0f &&
-            (TheCamera.Cams[0].Mode == CCam::MODE_AIMWEAPON || TheCamera.Cams[0].Mode == CCam::MODE_AIMWEAPON_ATTACHED))
+            (aim.nMode == CCam::MODE_AIMWEAPON || aim.nMode == CCam::MODE_AIMWEAPON_ATTACHED))
         {
             CVector vecStart, vecTarget;
-            TheCamera.Find3rdPersonCamTargetVector(ATTACK_CAM_TARGET_RANGE, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecStart, vecTarget);
+            CCamera::Find3rdPersonCamTargetVector(aim, ATTACK_CAM_TARGET_RANGE, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecStart, vecTarget);
             if (m_pAnim->GetBlendAmount() > USE_GUN_IK_ANIM_BLENDED_IN)
             {
                 g_ikChainMan.LookAt("TaskUseGun", pPed, NULL, USE_GUN_LOOK_TIME, -1, (rw::V3d*)&vecTarget, true, LOOK_AT_DEFAULT_SPEED, 250, LOOK_AT_DEFAULT_PRIORITY, false);
@@ -2853,7 +2851,6 @@ bool CTaskSimpleBeHit::ProcessPed(CPed* pPed)
     }
     if (m_pAnim == NULL)
     {
-        // sa-mp: no gang ped's remark first, sa-mp has no gang peds
         pPed->Say(CONTEXT_GLOBAL_PAIN_LOW, 0, 1.0f, false, false, false);
         StartAnim(pPed);
     }
@@ -3096,12 +3093,13 @@ bool CTaskSimpleGangDriveBy::ProcessPed(CPed* pPed)
 
 void CTaskSimpleGangDriveBy::PlayerTarget(CPed* pPed)
 {
-    if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_AIMWEAPON_FROMCAR)
+    const SPlayerAim aim = pPed->GetAim();
+    if (aim.nMode == CCam::MODE_AIMWEAPON_FROMCAR)
     {
         m_bInRangeToShoot = true;
         m_bInWeaponRange = true;
         int8 nChosenFireDirection = -1;
-        CVector vecFront = TheCamera.Cams[TheCamera.ActiveCam].Front;
+        CVector vecFront = aim.vecFront;
         float fCameraAngle = CMaths::ATan2(-vecFront.x, vecFront.y);
         float fAngle = fCameraAngle - pPed->m_pMyVehicle->GetHeading();
         if (fAngle > PI)
@@ -3217,10 +3215,11 @@ void CTaskSimpleGangDriveBy::FireGun(CPed* pPed)
     CVector vecShot, vecOffset;
     vecOffset = vec - pPed->m_pMyVehicle->GetPosition();
     float fRange = ATTACK_CAM_TARGET_RANGE;
-    if (TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_AIMWEAPON_FROMCAR)
+    const SPlayerAim aim = pPed->GetAim();
+    if (aim.nMode != CCam::MODE_AIMWEAPON_FROMCAR)
         return;
     CVector vecStart;
-    TheCamera.Find3rdPersonCamTargetVector(fRange, vec, vecStart, vecShot);
+    CCamera::Find3rdPersonCamTargetVector(aim, fRange, vec, vecStart, vecShot);
     vecShot -= vec;
     pPed->GetPlayerData()->m_fAttackButtonCounter = 0.0f;
     vecShot.Normalise();
@@ -3287,22 +3286,23 @@ void CTaskSimpleGangDriveBy::AimGun(CPed* pPed)
     pPed->m_ik.ClearFlag(PEDIK_USE_ARM);
     CVector vecAimAt(0.0f, 0.0f, 0.0f);
     float fRange = ATTACK_CAM_TARGET_RANGE;
-    if (TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_AIMWEAPON_FROMCAR)
+    const SPlayerAim aim = pPed->GetAim();
+    if (aim.nMode != CCam::MODE_AIMWEAPON_FROMCAR)
         return;
     CVector vecStart;
-    TheCamera.Find3rdPersonCamTargetVector(fRange, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecStart, vecAimAt);
+    CCamera::Find3rdPersonCamTargetVector(aim, fRange, pPed->GetPosition() + CVector(0.0f, 0.0f, ATTACK_GUN_HEIGHT), vecStart, vecAimAt);
     CVector vecAimFrom(0.0f, 0.0f, 0.0f);
     pPed->GetBonePosition(vecAimFrom, BONETAG_R_UPPERARM, false);
     vecAimFrom.x = pPed->GetPosition().x;
     vecAimFrom.y = pPed->GetPosition().y;
-    float desiredYaw = CGeneral::GetRadianAngleBetweenPoints(vecAimAt.x, vecAimAt.y, vecAimFrom.x, vecAimFrom.y);
+    float desiredYaw = CMaths::GetRadianAngleBetweenPoints(vecAimAt.x, vecAimAt.y, vecAimFrom.x, vecAimFrom.y);
     float desiredPitch = 0.0f;
     if (pPed->m_pMyVehicle && pPed->m_pMyVehicle->GetBaseVehicleType() == VEHICLE_TYPE_BIKE)
     {
         float xD = vecAimFrom.x - vecAimAt.x;
         float yD = vecAimFrom.y - vecAimAt.y;
         float xyMag = CMaths::Sqrt(xD * xD + yD * yD);
-        desiredPitch = CGeneral::GetRadianAngleBetweenPoints(vecAimAt.z, xyMag, vecAimFrom.z, 0.0f);
+        desiredPitch = CMaths::GetRadianAngleBetweenPoints(vecAimAt.z, xyMag, vecAimFrom.z, 0.0f);
         float fSideAngle = desiredYaw - pPed->m_pMyVehicle->GetHeading();
         fSideAngle = CMaths::Sin(fSideAngle);
         desiredPitch += fSideAngle * ((CBike*)pPed->m_pMyVehicle)->RideAnimData.m_fLeanAngle;
@@ -3420,7 +3420,7 @@ void CTaskSimpleStealthKill::ManageAnim(CPed* pPed)
     if (pAnimBlock == NULL || !pAnimBlock->m_loaded)
     {
         m_nWaitForAnimCounter += CTimer::GetTimeElapsedInMilliseconds();
-        if (m_nWaitForAnimCounter > STEALTH_KILL_ANIM_WAIT_TIME) // give up after 10 s without the anim block
+        if (m_nWaitForAnimCounter > STEALTH_KILL_ANIM_WAIT_TIME)            // give up after 10 s without the anim block
             m_bIsFinished = true;
         return;
     }
@@ -3453,8 +3453,6 @@ void CTaskSimpleStealthKill::FinishAnimStealthKillCB(CAnimBlendAssociation* pAni
         pTask->m_bIsFinished = true;
     pTask->m_pAnim = NULL;
 }
-
-uint32 CTaskSimpleGunControl::DEFAULT_GUN_ATTACK_PERIOD = 2000;
 
 CTaskSimpleGunControl::CTaskSimpleGunControl(CEntity* pTargetEntity, const CVector* pTargetPos, const CVector* pMoveTarget, int8 nFiringTask, int16 nBurstLength,
                                              int32 nMaxDuration) : CTaskSimple(), m_pTargetEntity(NULL), m_vecTargetPos(0.0f, 0.0f, 0.0f), m_vecMoveTarget(0.0f, 0.0f, 0.0f)
@@ -3533,7 +3531,7 @@ bool CTaskSimpleGunControl::ProcessPed(CPed* pPed)
         {
             m_nNextAttackTime = 0;
             m_bFirstTime = false;
-            CTaskSimpleUseGun* pTaskUseGun = (CTaskSimpleUseGun*)pPed->GetPedIntelligence()->GetTaskSecondaryAttack();
+            pTaskUseGun = (CTaskSimpleUseGun*)pPed->GetPedIntelligence()->GetTaskSecondaryAttack();
             pTaskUseGun->Reset(pPed, m_pTargetEntity, m_vecTargetPos, GCOMMAND_AIM, m_nBurstLength);
         }
     }

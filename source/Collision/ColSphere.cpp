@@ -1,6 +1,5 @@
 #include "ColSphere.h"
 
-#include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 
 void CSphere::Set(float fRadius, const CVector& vecCentre)
@@ -45,7 +44,7 @@ bool CColSphere::IntersectRay(const CVector& v, const CVector& w, CVector& v1, C
     float tMinus;
     float tPlus;
 
-    if (!CGeneral::SolveQuadratic(a, b, c, tMinus, tPlus))
+    if (!CMaths::SolveQuadratic(a, b, c, tMinus, tPlus))
         return false;
 
     v1 = v + w * tMinus;

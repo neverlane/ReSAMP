@@ -32,7 +32,7 @@ public:
     {
         if (!m_showBox)
             return;
-        const uint32_t colour = 0x80FF8000; // 0xAARRGGBB
+        const uint32_t colour = 0x80FF8000;            // 0xAARRGGBB
         const ReSAMPVertex vertices[] = {
             {20.0f, 20.0f, 0.0f, 0.0f, colour},
             {220.0f, 20.0f, 1.0f, 0.0f, colour},

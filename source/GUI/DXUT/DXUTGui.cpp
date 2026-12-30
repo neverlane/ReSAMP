@@ -43,7 +43,7 @@ static double DXUTGetTime()
 
 HWND DXUTGetHWND()
 {
-    return RsGlobal.ps ? (HWND)PSGLOBAL(m_field0) : nullptr;
+    return RsGlobal.ps ? (HWND)PSGLOBAL(window) : nullptr;
 }
 
 // the cursor is drawn by the gui, nothing to capture
@@ -59,7 +59,6 @@ DXUTColor::operator uint32() const
     return (da << 24) | (dr << 16) | (dg << 8) | db;
 }
 
-// one quad through rw im2d, raster null for untextured
 static void DXUTDrawQuad(rw::Raster* raster, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint32 topLeft, uint32 topRight, uint32 bottomRight,
                          uint32 bottomLeft)
 {
@@ -80,8 +79,6 @@ static void DXUTDrawQuad(rw::Raster* raster, float x0, float y0, float x1, float
     }
     rw::im2d::RenderPrimitive(rw::PRIMTYPETRIFAN, verts, 4);
 }
-
-// CDXUTDialog
 
 CDXUTDialog::CDXUTDialog()
 {
@@ -230,7 +227,6 @@ HRESULT CDXUTDialog::OnRender(float fElapsedTime)
         for (int i = 0; i < m_Controls.GetSize(); i++)
         {
             CDXUTControl* pControl = m_Controls.GetAt(i);
-            // focused control is drawn last
             if (pControl == s_pControlFocus)
                 continue;
             pControl->Render(fElapsedTime);
@@ -273,7 +269,6 @@ bool CDXUTDialog::MsgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
     if (m_bMinimized)
         return false;
 
-    // the focused control gets the first shot
     if (s_pControlFocus && s_pControlFocus->m_pDialog == this && s_pControlFocus->GetEnabled())
     {
         if (s_pControlFocus->MsgProc(uMsg, wParam, lParam))
@@ -398,7 +393,6 @@ bool CDXUTDialog::MsgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
             }
             else
             {
-                // clicking empty space drops this dialog's focus
                 if (uMsg == WM_LBUTTONDOWN && s_pControlFocus && s_pControlFocus->m_pDialog == this)
                 {
                     s_pControlFocus->OnFocusOut();
@@ -529,7 +523,6 @@ CDXUTControl* CDXUTDialog::GetNextControl(CDXUTControl* pControl)
 {
     int index = pControl->m_Index + 1;
     CDXUTDialog* pDialog = pControl->m_pDialog;
-    // wrap into the next dialog in the chain
     while (index >= (int)pDialog->m_Controls.GetSize())
     {
         pDialog = pDialog->m_pNextDialog;
@@ -593,7 +586,6 @@ HRESULT CDXUTDialog::DrawSprite(CDXUTElement* pElement, RECT* prcDest)
     if (!pTextureNode->pTexture || !RectWidth(rcTexture) || !RectHeight(rcTexture))
         return S_OK;
 
-    // the sprite is scaled from the texture rect onto the destination rect
     float fScaleX = (float)RectWidth(rcScreen) / RectWidth(rcTexture);
     float fScaleY = (float)RectHeight(rcScreen) / RectHeight(rcTexture);
     float x0 = (float)rcScreen.left, y0 = (float)rcScreen.top;
@@ -612,7 +604,6 @@ HRESULT CDXUTDialog::CalcTextRect(LPCWSTR strText, CDXUTElement* pElement, RECT*
     if (pFontNode == nullptr)
         return E_FAIL;
     uint32 dwTextFormat = pElement->dwTextFormat | DT_CALCRECT;
-    // only computing the rect, no sprite
     if (pFontNode->pFont)
         pFontNode->pFont->DrawTextW(false, strText, nCount, prcDest, dwTextFormat, pElement->FontColor.Current);
     return S_OK;
@@ -937,8 +928,6 @@ void CDXUTDialog::InitDefaultElements()
     SetDefaultElement(DXUT_CONTROL_LISTBOX, 1, &element);
 }
 
-// CDXUTDialogResourceManager
-
 CDXUTDialogResourceManager::CDXUTDialogResourceManager() : m_bDevice(false) {}
 
 CDXUTDialogResourceManager::~CDXUTDialogResourceManager()
@@ -1058,8 +1047,6 @@ HRESULT CDXUTDialogResourceManager::CreateTexture(UINT iTexture)
     return S_OK;
 }
 
-// DXUTBlendColor / CDXUTElement
-
 void DXUTBlendColor::Init(D3DCOLOR defaultColor, D3DCOLOR disabledColor, D3DCOLOR hiddenColor)
 {
     for (int i = 0; i < MAX_CONTROL_STATES; i++)
@@ -1079,9 +1066,9 @@ void DXUTBlendColor::Blend(UINT iState, float fElapsedTime, float fRate)
     Current.a += s * (destColor.a - Current.a);
 }
 
-void CDXUTElement::SetTexture(UINT iTexture, RECT* prcTexture, D3DCOLOR defaultTextureColor)
+void CDXUTElement::SetTexture(UINT iNewTexture, RECT* prcTexture, D3DCOLOR defaultTextureColor)
 {
-    this->iTexture = iTexture;
+    iTexture = iNewTexture;
     if (prcTexture)
         rcTexture = *prcTexture;
     else
@@ -1089,10 +1076,10 @@ void CDXUTElement::SetTexture(UINT iTexture, RECT* prcTexture, D3DCOLOR defaultT
     TextureColor.Init(defaultTextureColor);
 }
 
-void CDXUTElement::SetFont(UINT iFont, D3DCOLOR defaultFontColor, uint32 dwTextFormat)
+void CDXUTElement::SetFont(UINT iNewFont, D3DCOLOR defaultFontColor, uint32 dwNewTextFormat)
 {
-    this->iFont = iFont;
-    this->dwTextFormat = dwTextFormat;
+    iFont = iNewFont;
+    dwTextFormat = dwNewTextFormat;
     FontColor.Init(defaultFontColor);
 }
 
@@ -1101,8 +1088,6 @@ void CDXUTElement::Refresh()
     TextureColor.Current = TextureColor.States[DXUT_STATE_HIDDEN];
     FontColor.Current = FontColor.States[DXUT_STATE_HIDDEN];
 }
-
-// CDXUTControl
 
 CDXUTControl::CDXUTControl(CDXUTDialog* pDialog)
 {
@@ -1172,8 +1157,6 @@ void CDXUTControl::UpdateRects()
     SetRect(&m_rcBoundingBox, m_x, m_y, m_x + m_width, m_y + m_height);
 }
 
-// CDXUTScrollBar
-
 CDXUTScrollBar::CDXUTScrollBar(CDXUTDialog* pDialog)
 {
     m_Type = DXUT_CONTROL_SCROLLBAR;
@@ -1200,7 +1183,6 @@ void CDXUTScrollBar::UpdateRects()
 {
     CDXUTControl::UpdateRects();
 
-    // the arrows are square, the track fills the rest
     SetRect(&m_rcUpButton, m_rcBoundingBox.left, m_rcBoundingBox.top, m_rcBoundingBox.right, m_rcBoundingBox.top + RectWidth(m_rcBoundingBox));
     SetRect(&m_rcDownButton, m_rcBoundingBox.left, m_rcBoundingBox.bottom - RectWidth(m_rcBoundingBox), m_rcBoundingBox.right, m_rcBoundingBox.bottom);
     SetRect(&m_rcTrack, m_rcUpButton.left, m_rcUpButton.bottom, m_rcDownButton.right, m_rcDownButton.top);
@@ -1222,7 +1204,6 @@ void CDXUTScrollBar::UpdateThumbRect()
     }
     else
     {
-        // no content to scroll
         m_rcThumb.bottom = m_rcThumb.top;
         m_bShowThumb = false;
     }
@@ -1288,7 +1269,6 @@ bool CDXUTScrollBar::HandleMouse(UINT uMsg, POINT pt, WPARAM wParam, LPARAM lPar
                 g_dxutScrollDragging = true;
                 return true;
             }
-            // a click on the track pages
             if (m_rcThumb.left <= pt.x && m_rcThumb.right > pt.x)
             {
                 DXUTSetCapture();
@@ -1437,8 +1417,6 @@ void CDXUTScrollBar::Cap()
     else if (m_nPosition + m_nPageSize > m_nEnd)
         m_nPosition = m_nEnd - m_nPageSize;
 }
-
-// CUniBuffer
 
 CUniBuffer::CUniBuffer(int nInitialSize)
 {
@@ -1654,7 +1632,6 @@ HRESULT CUniBuffer::XtoCP(int nX, int* pCP, int* pnTrail)
     return S_OK;
 }
 
-// uniscribe's fWhiteSpace
 static bool DXUTIsBreakSpace(WCHAR c)
 {
     return c == L' ' || c == L'\t' || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x205f || c == 0x3000;
@@ -1700,8 +1677,6 @@ void CUniBuffer::GetNextItemPos(int nCP, int* pPrior)
     *pPrior = length;
 }
 
-// CDXUTEditBox
-
 CDXUTEditBox::CDXUTEditBox(CDXUTDialog* pDialog)
 {
     m_Type = DXUT_CONTROL_EDITBOX;
@@ -1742,7 +1717,6 @@ void CDXUTEditBox::PlaceCaret(int nCP)
     else
         m_Buffer.CPtoX(nCP, true, &nX2);
 
-    // scroll so the caret stays inside the text rect
     if (nX < nX1st)
     {
         m_nFirstVisible = nCP;
@@ -1861,7 +1835,6 @@ bool CDXUTEditBox::HandleKeyboard(UINT uMsg, WPARAM wParam, LPARAM lParam)
             switch (wParam)
             {
                 case VK_TAB:
-                    // the dialog cycles focus
                     break;
 
                 case VK_HOME:
@@ -1944,7 +1917,6 @@ bool CDXUTEditBox::HandleKeyboard(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
                 case VK_UP:
                 case VK_DOWN:
-                    // trapped so focus does not cycle
                     bHandled = true;
                     break;
 
@@ -2062,8 +2034,8 @@ bool CDXUTEditBox::MsgProc(UINT message, WPARAM wparam, LPARAM lparam)
             ResetCaretBlink();
             break;
 
-        case 3:  // ctrl-c
-        case 24: // ctrl-x
+        case 3:             // ctrl-c
+        case 24:            // ctrl-x
             CopyToClipboard();
             if (value == 24)
             {
@@ -2072,12 +2044,12 @@ bool CDXUTEditBox::MsgProc(UINT message, WPARAM wparam, LPARAM lparam)
             }
             break;
 
-        case 22: // ctrl-v
+        case 22:            // ctrl-v
             PasteFromClipboard();
             m_pDialog->SendEvent(EVENT_EDITBOX_CHANGE, true, this);
             break;
 
-        case 1: // ctrl-a
+        case 1:            // ctrl-a
             if (m_nSelStart == m_nCaret)
             {
                 m_nSelStart = 0;
@@ -2087,7 +2059,6 @@ bool CDXUTEditBox::MsgProc(UINT message, WPARAM wparam, LPARAM lparam)
 
         default:
         {
-            // other control characters
             if (value >= 2 && value <= 29)
                 break;
             if (m_nCaret != m_nSelStart)
@@ -2192,8 +2163,6 @@ void CDXUTEditBox::Render(float fElapsedTime)
         m_pDialog->DrawRect(&caret, m_CaretColor);
     }
 }
-
-// CDXUTStatic / CDXUTButton
 
 CDXUTStatic::CDXUTStatic(CDXUTDialog* parent) : CDXUTControl(nullptr)
 {
@@ -2365,8 +2334,6 @@ HRESULT CDXUTDialog::AddButton(int id, const char* text, int x, int y, int width
     return S_OK;
 }
 
-// CDXUTCheckBox
-
 CDXUTCheckBox::CDXUTCheckBox(CDXUTDialog* parent) : CDXUTButton(parent)
 {
     m_Type = DXUT_CONTROL_CHECKBOX;
@@ -2475,8 +2442,6 @@ void CDXUTCheckBox::SetCheckedInternal(bool checked, bool fromInput)
     m_bChecked = checked;
     m_pDialog->SendEvent(EVENT_CHECKBOX_CHANGED, fromInput, this);
 }
-
-// CDXUTSlider
 
 CDXUTSlider::CDXUTSlider(CDXUTDialog* parent) : CDXUTControl(nullptr)
 {
@@ -2654,8 +2619,6 @@ void CDXUTSlider::Render(float elapsed)
     OffsetRect(&button, offsetX, offsetY);
     m_pDialog->DrawSprite(element, &button);
 }
-
-// CDXUTListBox
 
 CDXUTListBox::CDXUTListBox(CDXUTDialog* parent) : CDXUTControl(nullptr), m_ScrollBar(parent)
 {
@@ -3113,15 +3076,12 @@ int CDXUTListBox::GetSelectedIndex(int previous)
     return m_nSelected;
 }
 
-// samp input helpers
-
 char g_inputUtf8Text[4097];
 
 // deviation: utf-8 in place of CP_ACP, the gui keeps utf-8 and converts at the network
 const char* InputWideToUtf8(const wchar_t* text)
 {
     memset(g_inputUtf8Text, 0, sizeof(g_inputUtf8Text));
-    // all or nothing, as the codepage conversion it replaces
     char converted[sizeof(g_inputUtf8Text)];
     int length = 0;
     for (const wchar_t* end = text + wcslen(text); text < end;)

@@ -1,4 +1,3 @@
-// the script commands, up to COMMAND_IS_JAPANESE_VERSION (2637)
 #pragma once
 
 enum
@@ -2643,7 +2642,6 @@ enum
     COMMAND_IS_JAPANESE_VERSION,
 };
 
-// a script command's argument types (the byte before each argument in the script)
 enum
 {
     ARGLIST_END,
@@ -2671,11 +2669,8 @@ enum
 // a command word: the top bit negates the condition's result
 #define COMMAND_NOT_FLAG 0x8000
 #define COMMAND_ID_MASK 0x7fff
-// each ProcessCommandsNTo(N + 99) handles this many commands
-#define NUM_COMMANDS_PER_PROCESS_FUNCTION 100
+#define NUM_COMMANDS_PER_PROCESS_FUNCTION 100            // each ProcessCommandsNTo(N + 99) handles this many commands
 
-// an array argument's third word: its top bit says the index variable is a global
-#define ARRAY_INDEX_IS_GLOBAL 0x8000
+#define ARRAY_INDEX_IS_GLOBAL 0x8000            // an array argument's third word: its top bit says the index variable is a global
 
-// the last command, after COMMAND_IS_JAPANESE_VERSION
-#define COMMAND_DO_DEBUG_STUFF 2638
+#define COMMAND_DO_DEBUG_STUFF 2638            // the last command, after COMMAND_IS_JAPANESE_VERSION

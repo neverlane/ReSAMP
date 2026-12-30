@@ -2,7 +2,6 @@
 
 #include "CustomPipelinesCommon.h"
 
-// the pipeline's ID (GetPipelineID)
 #define CUSTOM_BUILDING_PIPE_ID 0x53F2009C
 
 class CCustomBuildingPipeline
@@ -25,8 +24,6 @@ public:
     static float GetFxEnvShininess(rw::Material* pMaterial);
 
 private:
-#ifndef RW_METAL
-    static void CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header);
-#endif
+    static void CustomPipeRenderCB(const rwpipe::DrawItem* pItem, rwpipe::InstanceDataHeader* header);
     static rwpipe::ObjPipeline* CreateCustomObjPipe();
 };

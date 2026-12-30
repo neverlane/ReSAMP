@@ -1,21 +1,19 @@
 #include "TrafficLights.h"
 
-#include "PathFind.h"
-// for MIN_HORIZONTAL_ACCEL
-#include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
 #include "../ModelInfo/ModelIds.h"
 #include "../ModelInfo/ModelInfo.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Vehicle.h"
 #include "2dEffect.h"
 #include "Camera/Camera.h"
 #include "Entity/Entity.h"
+#include "PathFind.h"
+#include "Scene/Coronas.h"
+#include "Scene/Effects/SpecialFX.h"
+#include "Scene/PointLights.h"
+#include "Scene/RtShadows.h"
+#include "Scene/Shadows.h"
 #include "Weather/TimeCycle.h"
 #include "Weather/Weather.h"
 
@@ -246,7 +244,7 @@ int32 CTrafficLights::FindTrafficLightTypeFromOrientation(float Orientation)
 
 float CTrafficLights::FindOrientationForTrafficLightType(CEntity* pEntity)
 {
-    return ((180.0f / PI) * (CGeneral::GetATanOfXY(pEntity->GetMatrix().GetForward().x, pEntity->GetMatrix().GetForward().y)));
+    return ((180.0f / PI) * (CMaths::GetATanOfXY(pEntity->GetMatrix().GetForward().x, pEntity->GetMatrix().GetForward().y)));
 }
 
 int32 CTrafficLights::FindTrafficLightType(CEntity* pEntity)

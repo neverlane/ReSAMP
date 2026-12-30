@@ -9,7 +9,6 @@
 #include "../../ModelInfo/VehicleModelInfo.h"
 #include "../../Peds/PlayerPed.h"
 #include "../../Peds/PlayerSlots.h"
-#include "../../Renderer/CustomCarPlateMgr.h"
 #include "../../Vehicles/Automobile.h"
 #include "../../Vehicles/Bike.h"
 #include "../../Vehicles/Heli.h"
@@ -17,10 +16,12 @@
 #include "../../Vehicles/Train.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../World/Pools.h"
+#include "../../World/Scene/CustomCarPlateMgr.h"
 #include "../../World/World.h"
 #include "../LocalPlayer.h"
 #include "../NetGame.h"
 #include "../RemotePlayer.h"
+#include "../Transport/NetSend.h"
 #include "PlayerPool.h"
 
 #include <tracy/Tracy.hpp>
@@ -48,7 +49,7 @@ static float DistToLocalPed(CVehicle* pVehicle)
     CPlayerPed* pPed = GetLocalPed();
     if (!pPed)
         return 99999.0f;
-    return (pVehicle->GetPosition() - pPed->GetPosition()).Magnitude();
+    return (pVehicle->GetPosition() - pNetGame->GetPlayerPool()->GetLocalPlayer()->GetViewPosition()).Magnitude();
 }
 
 void CNetVehiclePool::SetTires(uint16 VehicleID, uint8 byteTires)
@@ -58,7 +59,7 @@ void CNetVehiclePool::SetTires(uint16 VehicleID, uint8 byteTires)
         nv->pVehicle->ApplyTireStatus(byteTires);
 }
 
-bool CNetVehiclePool::Create(NEW_VEHICLE* pNew)
+bool CNetVehiclePool::Create(const NEW_VEHICLE* pNew)
 {
     uint16 id = pNew->VehicleId;
     int iModel = pNew->iVehicleType;
@@ -118,10 +119,11 @@ bool CNetVehiclePool::Create(NEW_VEHICLE* pNew)
         pVehicle->m_colour2 = (uint8)pNew->cColor2;
     nv->byteColor1 = pVehicle->m_colour1;
     nv->byteColor2 = pVehicle->m_colour2;
+    nv->bColorChanged = pNew->aColor1 != -1 || pNew->aColor2 != -1 || pNew->cColor1 != -1 || pNew->cColor2 != -1;
     return true;
 }
 
-bool CNetVehiclePool::New(NEW_VEHICLE* pNewVehicle)
+bool CNetVehiclePool::New(const NEW_VEHICLE* pNewVehicle)
 {
     uint16 id = pNewVehicle->VehicleId;
     if (id >= MAX_VEHICLES)
@@ -141,7 +143,7 @@ bool CNetVehiclePool::New(NEW_VEHICLE* pNewVehicle)
     if (!IsTrainPartModel(iModel))
     {
         bool bLoaded = false;
-        for (int i = 0; i < 16 && !bLoaded; i++) // one try can stop before it, the request list is long
+        for (int i = 0; i < 16 && !bLoaded; i++)            // one try can stop before it, the request list is long
             bLoaded = LoadModel(iModel);
         if (!bLoaded)
             return false;
@@ -206,9 +208,7 @@ void CNetVehiclePool::SendDestroyNotification(uint16 VehicleID)
     CLocalPlayer* pLocal = pNetGame ? pNetGame->GetPlayerPool()->GetLocalPlayer() : nullptr;
     if (!pLocal || pLocal->m_wLastVehicleID != VehicleID)
         return;
-    RakNet::BitStream bs;
-    bs.Write(VehicleID);
-    pNetGame->GetRakClient()->RPC(&RPC_VehicleDestroyed, &bs, HIGH_PRIORITY, RELIABLE_SEQUENCED, 0, false);
+    CNetSend::VehicleDestroyed(VehicleID);
     pLocal->m_wLastVehicleID = 0xFFFF;
 }
 
@@ -234,14 +234,8 @@ void CNetVehiclePool::LinkToInterior(uint16 VehicleID, int iInterior)
 void CNetVehiclePool::SetNumberPlate(uint16 VehicleID, const char* szPlate)
 {
     NetVehicle* nv = GetSlot(VehicleID);
-    if (!nv)
-        return;
-    strncpy(nv->szNumberPlate, szPlate, sizeof(nv->szNumberPlate) - 1);
-    nv->szNumberPlate[sizeof(nv->szNumberPlate) - 1] = 0;
-    CVehicle* pVehicle = nv->pVehicle;
-    if (!pVehicle)
-        return;
-    pVehicle->SetNumberPlateText(nv->szNumberPlate);
+    if (nv && nv->pVehicle)
+        nv->pVehicle->SetNumberPlateText(szPlate);
 }
 
 void CNetVehiclePool::SetParamsEx(uint16 VehicleID, const uint8 params[16])
@@ -350,7 +344,6 @@ void CNetVehiclePool::Process()
         pVehicle->m_nPhysicalFlags.bIgnoresExplosions = bInvulnerable;
         pVehicle->m_nPhysicalFlags.bNotDamagedByCollisions = bInvulnerable;
         pVehicle->m_nPhysicalFlags.bNotDamagedByMelee = bInvulnerable;
-        // 053f SET_CAN_BURST_CAR_TYRES
         pVehicle->m_nVehicleFlags.bTyresDontBurst = bInvulnerable;
 
         if (pVehicle->m_nHealth <= 0.0f)
@@ -377,7 +370,6 @@ void CNetVehiclePool::Process()
             iUnoccupiedSent++;
         }
 
-        // engine and lights
         bool bEngine, bLights;
         if (bManual)
         {
@@ -402,19 +394,17 @@ void CNetVehiclePool::Process()
         }
         nv->bLightsOn = bLights;
 
-        // colours
+        // the server's colours stay, a pay'n'spray doesn't change them
         if (nv->bColorChanged && !nv->bInModShop && (pVehicle->m_colour1 != nv->byteColor1 || pVehicle->m_colour2 != nv->byteColor2))
         {
             pVehicle->m_colour1 = nv->byteColor1;
             pVehicle->m_colour2 = nv->byteColor2;
-            nv->bColorChanged = false;
         }
 
         ProcessMarkers((uint16)i);
     }
 }
 
-// as sa-mp's siren override: a vehicle added with a siren gets one whatever its model
 bool CNetVehiclePool::VehicleHasSiren(const CVehicle* pVehicle)
 {
     if (!pNetGame || !pNetGame->GetVehiclePool())
@@ -435,7 +425,6 @@ void CNetVehiclePool::DetachTowed(CVehicle* pTowed)
     s_bDetachingTowed = false;
 }
 
-// sa-mp: a towed car keeps its link while the tow truck is a server vehicle with a remote driver
 bool CNetVehiclePool::BlockBreakTowLink(CVehicle* pTowed)
 {
     if (!pNetGame || !pNetGame->GetVehiclePool() || s_bDetachingTowed || !(pTowed->m_nHealth > 0.0f))
@@ -448,7 +437,6 @@ bool CNetVehiclePool::BlockBreakTowLink(CVehicle* pTowed)
     return pTractor && pTractor->pDriver != (CPed*)GetLocalPed();
 }
 
-// as sa-mp's collision filters: with /DisableVehicleCollisions two vehicles that both have a driver pass through each other
 bool CNetVehiclePool::BlockVehicleCollision(CEntity* pThis, CEntity* pOther)
 {
     if (!pNetGame || !pNetGame->m_bDisableVehicleCollisions || !pThis || !pOther)
@@ -460,7 +448,6 @@ bool CNetVehiclePool::BlockVehicleCollision(CEntity* pThis, CEntity* pOther)
     return ((CVehicle*)pThis)->pDriver && ((CVehicle*)pOther)->pDriver;
 }
 
-// as sa-mp's vehicle damage filter: only the vehicle the local player drives, only from a teammate
 bool CNetVehiclePool::BlockVehicleDamage(CVehicle* pVehicle, CEntity* pInflictor)
 {
     if (!pNetGame || !pInflictor || !pNetGame->GetSettings()->bVehicleFriendlyFire)

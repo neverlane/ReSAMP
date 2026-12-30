@@ -1,4 +1,3 @@
-// raknet: bit streams, sends and the hooks on what goes and comes
 #include "SampFuncs.h"
 
 #include <unordered_map>
@@ -207,7 +206,6 @@ static const tNetName s_aPacketNames[] = {
     {206, "BULLET_SYNC"},
 };
 
-// a hook per kind of message, eReSAMPNet's
 #define NUM_HOOKS 4
 
 struct tHooks
@@ -218,7 +216,6 @@ struct tHooks
 
 static std::unordered_map<CScript*, tHooks> s_Hooks;
 
-// what the hook running now is about
 struct tHookFrame
 {
     ReSAMPNetMessage* pMessage;
@@ -525,7 +522,7 @@ static int8 CmdSendPacketBitStream(CScript* pScript)
 // 0BE0=1,raknet_hook_ret %1d%
 static int8 CmdHookReturn(CScript* pScript)
 {
-    EndCallback(pScript, ReadInt(pScript) ? CALLBACK_HOOK_TRUE : CALLBACK_HOOK_FALSE);
+    EndCallback(pScript, (int8)(ReadInt(pScript) ? CALLBACK_HOOK_TRUE : CALLBACK_HOOK_FALSE));
     return 0;
 }
 
@@ -533,7 +530,6 @@ static int8 CmdHookReturn(CScript* pScript)
 static int8 CmdSetHook(CScript* pScript)
 {
     int32 label = ReadInt(pScript);
-    // zeroed when it's new
     tHooks& hooks = s_Hooks[pScript];
     int32 type = RESAMP_NET_SEND_RPC + g_scripts->GetCommand() - 0x0BE1;
     hooks.aLabels[type] = label;
@@ -601,7 +597,6 @@ static int8 CmdSetHookParam(CScript* pScript)
         switch (param)
         {
             case HOOK_PARAM_BITSTREAM:
-                // another bitstream goes instead
                 bResult = IsBitStream((uint32)value);
                 if (bResult)
                     frame.pMessage->bitStream = (uint32)value;
@@ -647,7 +642,6 @@ static int8 CmdEmulateIncomingPacket(CScript* pScript)
     bool bResult = IsBitStream(handle);
     if (bResult)
     {
-        // the id, then the bitstream's bytes
         uint32 packet = g_samp->CreateBitStream();
         g_samp->WriteBitStream(packet, &id, sizeof(id));
         g_samp->WriteBitStream(packet, g_samp->GetBitStreamData(handle), (g_samp->GetBitStreamSize(handle) + 7) / 8);

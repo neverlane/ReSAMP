@@ -1,3 +1,4 @@
+#include "../Core/FileMgr.h"
 #include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Maths/Matrix.h"
@@ -21,10 +22,6 @@
 #include "../Peds/Tasks/TaskCollisionResponse.h"
 #include "../Peds/Tasks/TaskGoTo.h"
 #include "../Peds/Tasks/TaskTypes.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/RtShadows.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/DamageMgr.h"
 #include "../Vehicles/Heli.h"
@@ -39,6 +36,10 @@
 #include "../World/PathFind.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/RtShadows.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "Commands.h"
@@ -52,6 +53,14 @@ int32 CTheScripts::AddScriptEffectSystem(FxSystem_c* pNewFXSystem)
     while ((Index < NUM_SCRIPT_EFFECT_SYSTEMS) && (ScriptEffectSystemArray[Index].bUsed))
     {
         Index++;
+    }
+
+    if (Index >= NUM_SCRIPT_EFFECT_SYSTEMS)
+    {
+        CFileMgr::LogError("scripts have more than %d effects, the new one isn't made", NUM_SCRIPT_EFFECT_SYSTEMS);
+        // nobody could stop it any more
+        pNewFXSystem->Kill();
+        return -1;
     }
 
     ScriptEffectSystemArray[Index].bUsed = TRUE;
@@ -81,6 +90,12 @@ int32 CTheScripts::AddScriptSearchLight(float NewSourceX, float NewSourceY, floa
     while ((Index < NUM_SCRIPT_SEARCHLIGHTS) && (ScriptSearchLightArray[Index].bUsed))
     {
         Index++;
+    }
+
+    if (Index >= NUM_SCRIPT_SEARCHLIGHTS)
+    {
+        CFileMgr::LogError("scripts have more than %d search lights, the new one isn't made", NUM_SCRIPT_SEARCHLIGHTS);
+        return -1;
     }
 
     ScriptSearchLightArray[Index].bUsed = TRUE;
@@ -476,41 +491,25 @@ void CTheScripts::ProcessAllSearchLights()
     }
 }
 
-void CTheScripts::RenderAllSearchLights()
+// their cones, for CHeli::BeforeRender
+void CTheScripts::StoreAllSearchLights()
 {
-    uint8 loop;
-    CEntity* pLightSource;
-    CVector vecSearchLightSource;
-
-    for (loop = 0; loop < NUM_SCRIPT_SEARCHLIGHTS; loop++)
+    for (int32 loop = 0; loop < NUM_SCRIPT_SEARCHLIGHTS; loop++)
     {
-        if (ScriptSearchLightArray[loop].bUsed)
-        {
-            pLightSource = ScriptSearchLightArray[loop].pSearchLightSourceEntity;
-            if (pLightSource == NULL)
-            {
-                pLightSource = ScriptSearchLightArray[loop].pSearchLightBulb;
-            }
+        script_searchlight_struct& light = ScriptSearchLightArray[loop];
+        if (!light.bUsed)
+            continue;
 
-            if (pLightSource == NULL)
-            {
-                CHeli::SearchLightCone(SCRIPT_SEARCHLIGHT_ID_OFFSET + loop, ScriptSearchLightArray[loop].SearchLightSource, ScriptSearchLightArray[loop].SearchLightPointAt,
-                                       ScriptSearchLightArray[loop].Radius, 1.0f, ScriptSearchLightArray[loop].bClipIfColliding, ScriptSearchLightArray[loop].bRenderGroundLight,
-                                       &ScriptSearchLightArray[loop].vecEllipseCentre, &ScriptSearchLightArray[loop].vecEllipseForward,
-                                       &ScriptSearchLightArray[loop].vecEllipseSide, true, ScriptSearchLightArray[loop].SourceRadius, 0.0f, 0.0f, 1.0f);
-            }
-            else
-            {
-                vecSearchLightSource = ScriptSearchLightArray[loop].SearchLightSource;
-                vecSearchLightSource = Multiply3x3(pLightSource->GetMatrix(), vecSearchLightSource);
-                vecSearchLightSource += pLightSource->GetPosition();
+        CEntity* pLightSource = light.pSearchLightSourceEntity;
+        if (pLightSource == NULL)
+            pLightSource = light.pSearchLightBulb;
 
-                CHeli::SearchLightCone(SCRIPT_SEARCHLIGHT_ID_OFFSET + loop, vecSearchLightSource, ScriptSearchLightArray[loop].SearchLightPointAt,
-                                       ScriptSearchLightArray[loop].Radius, 1.0f, ScriptSearchLightArray[loop].bClipIfColliding, ScriptSearchLightArray[loop].bRenderGroundLight,
-                                       &ScriptSearchLightArray[loop].vecEllipseCentre, &ScriptSearchLightArray[loop].vecEllipseForward,
-                                       &ScriptSearchLightArray[loop].vecEllipseSide, true, ScriptSearchLightArray[loop].SourceRadius, 0.0f, 0.0f, 1.0f);
-            }
-        }
+        CVector vecSearchLightSource = light.SearchLightSource;
+        if (pLightSource)
+            vecSearchLightSource = Multiply3x3(pLightSource->GetMatrix(), vecSearchLightSource) + pLightSource->GetPosition();
+
+        CHeli::StoreSearchLightCone(SCRIPT_SEARCHLIGHT_ID_OFFSET + loop, vecSearchLightSource, light.SearchLightPointAt, light.Radius, 1.0f, light.bRenderGroundLight,
+                                    &light.vecEllipseCentre, &light.vecEllipseForward, &light.vecEllipseSide, light.SourceRadius);
     }
 }
 
@@ -523,6 +522,12 @@ int32 CTheScripts::AddScriptCheckpoint(float NewX, float NewY, float NewZ, float
     while ((Index < NUM_SCRIPT_CHECKPOINTS) && (ScriptCheckpointArray[Index].bUsed))
     {
         Index++;
+    }
+
+    if (Index >= NUM_SCRIPT_CHECKPOINTS)
+    {
+        CFileMgr::LogError("scripts have more than %d checkpoints, the new one isn't made", NUM_SCRIPT_CHECKPOINTS);
+        return -1;
     }
 
     ScriptCheckpointArray[Index].bUsed = TRUE;
@@ -548,6 +553,7 @@ int32 CTheScripts::AddScriptCheckpoint(float NewX, float NewY, float NewZ, float
         case CHECKPOINT_TORUSTHROUGH:
         case CHECKPOINT_TORUS_UPDOWN:
         case CHECKPOINT_TORUS_DOWN:
+        default:
             red = COLMISSIONTORUS.red;
             green = COLMISSIONTORUS.green;
             blue = COLMISSIONTORUS.blue;
@@ -644,10 +650,10 @@ int8 CRunningScript::ProcessCommands1600To1699(int32 CurrCommand)
             const int iPedID = ScriptParams[0];
             pPed = CPools::GetPedPool().GetAt(iPedID);
             int iProgress = -1;
-            const CTask* pTask = pPed->GetPedIntelligence()->GetTaskPrimary();
-            if (CPedScriptedTaskRecord::GetStatus(pPed, COMMAND_PERFORM_SEQUENCE_TASK) != CPedScriptedTaskRecordData::EVENT_STAGE && pTask &&
-                pTask->GetTaskType() == CTaskTypes::TASK_COMPLEX_USE_SEQUENCE)
-                iProgress = ((const CTaskComplexUseSequence*)pTask)->GetProgress1();
+            const CTask* pPrimaryTask = pPed->GetPedIntelligence()->GetTaskPrimary();
+            if (CPedScriptedTaskRecord::GetStatus(pPed, COMMAND_PERFORM_SEQUENCE_TASK) != CPedScriptedTaskRecordData::EVENT_STAGE && pPrimaryTask &&
+                pPrimaryTask->GetTaskType() == CTaskTypes::TASK_COMPLEX_USE_SEQUENCE)
+                iProgress = ((const CTaskComplexUseSequence*)pPrimaryTask)->GetProgress1();
             ScriptParams[0] = iProgress;
             StoreParameters(1);
             return 0;
@@ -1401,7 +1407,7 @@ int8 CRunningScript::ProcessCommands1600To1699(int32 CurrCommand)
 
             CustomPlateString[8] = 0;
 
-            pModelInfo = CModelInfo::GetModelInfo(ScriptParams[0]);
+            pModelInfo = (uint32)ScriptParams[0] < NUM_STOCK_MODEL_INFOS ? CModelInfo::GetModelInfo(ScriptParams[0]) : NULL;
 
             if (pModelInfo)
             {
@@ -1800,7 +1806,6 @@ int8 CRunningScript::ProcessCommands1600To1699(int32 CurrCommand)
             *(float*)&ScriptParams[0] = pVehicle->GetMass();
             StoreParameters(1);
             return 0;
-            // [CASES 1651-1699 END]
     }
     return -1;
 }
@@ -2000,7 +2005,6 @@ int8 CRunningScript::ProcessCommands1700To1799(int32 CurrCommand)
 
             pPlayer = &CWorld::Players[ScriptParams[0]];
 
-            // PC reads the player's ped in each branch
             if (ScriptParams[1])
             {
                 pPlayer->pPed->SetDisablePlayerSprint(true);

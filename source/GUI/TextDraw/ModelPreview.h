@@ -11,7 +11,6 @@ public:
     rw::Light* light;
     rw::Texture* texture;
     rw::Raster *colorRaster, *depthRaster;
-    uint32 unknown18;
 
     CModelPreview();
 

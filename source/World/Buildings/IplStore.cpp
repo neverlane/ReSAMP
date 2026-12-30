@@ -1,9 +1,9 @@
 #include "IplStore.h"
 
+#include "../../Core/FileMgr.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Vector2D.h"
 #include "../../Core/Templates/QuadTree.h"
-#include "../../Core/Timer.h"
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../Peds/Ped.h"
 #include "../../Peds/Player.h"
@@ -11,7 +11,6 @@
 #include "../../Scripts/Script.h"
 #include "../../Vehicles/Heli.h"
 #include "../../Vehicles/Vehicle.h"
-#include "../Camera/Camera.h"
 #include "../Entity/Entity.h"
 #include "../Game.h"
 #include "../Objects/Dummy.h"
@@ -24,12 +23,9 @@
 #include "Building.h"
 #include "RemovedBuildings.h"
 
-#include <new>
-// the original defined dinput.h's GUIDs here; the input is sdl's, so they're gone
-#include "../../FrontEnd/Frontend.h"
-
 #include <tracy/Tracy.hpp>
 
+#include <new>
 #include <string.h>
 
 // a binary IPL's header has 32-bit offsets where CIPLFileBinaryHeader has pointers, so it's read field by field
@@ -63,9 +59,8 @@ CQuadTreeNode* CIplStore::ms_pQuadTree;
 
 static CVector gIplPosn;
 static bool gCheckIplPosn;
-static CEntity** ppEntityIndexArray[40];
-static int32 numEntityIndexArrays;
-static CEntity** ppEntityArrayToUpdate;
+static std::vector<std::vector<CEntity*>> entityIndexArrays;
+static std::vector<CEntity*>* pEntitiesToUpdate;
 static int32 entityAreaCode;
 
 void CIplStore::Initialise()
@@ -80,8 +75,8 @@ void CIplStore::Initialise()
 
     ms_pQuadTree = new CQuadTreeNode(worldBB, 3);
 
-    numEntityIndexArrays = 0;
-    ppEntityArrayToUpdate = NULL;
+    entityIndexArrays.clear();
+    pEntitiesToUpdate = NULL;
 }
 
 void CIplStore::Shutdown()
@@ -97,10 +92,7 @@ void CIplStore::Shutdown()
     delete ms_pPool;
     ms_pPool = NULL;
 
-    for (int32 i = 0; i < numEntityIndexArrays; i++)
-        delete[] ppEntityIndexArray[i];
-
-    numEntityIndexArrays = 0;
+    entityIndexArrays.clear();
 
     delete ms_pQuadTree;
     ms_pQuadTree = NULL;
@@ -109,6 +101,11 @@ void CIplStore::Shutdown()
 int32 CIplStore::AddIplSlot(const char* pName)
 {
     IplDef* pIplDef = ms_pPool->New();
+    if (pIplDef == NULL)
+    {
+        CFileMgr::LogError("map part %s isn't added: there's room for %d of them", pName, MAX_IPLDEFS);
+        return -1;
+    }
 
     pIplDef->loaded = false;
     pIplDef->required = false;
@@ -151,6 +148,13 @@ int32 CIplStore::FindIplSlot(const char* pName)
     return -1;
 }
 
+// the distant building an instance of a streamed ipl names by its place in the map's own ipl, NULL if that has less
+static CEntity* GetLodEntity(int32 staticIplIndex, int32 lodIndex)
+{
+    const std::vector<CEntity*>& entities = entityIndexArrays[staticIplIndex];
+    return lodIndex >= 0 && lodIndex < (int32)entities.size() ? entities[lodIndex] : NULL;
+}
+
 bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
 {
     IplDef* pIplDef = ms_pPool->GetSlot(index);
@@ -182,11 +186,7 @@ bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
 
     char* pLine;
     IPLLoadingStatus status = LOADING_NOTHING;
-    CEntity** pEntityArray = NULL;
     CEntity* pEntity;
-
-    if (pIplDef->staticIplIndex != -1)
-        pEntityArray = GetIplEntityIndexArray(pIplDef->staticIplIndex);
 
     if (strncmp((char*)pData, "bnry", 4) == 0)
     {
@@ -205,9 +205,9 @@ bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
                     continue;
                 pEntity->SetIplIndex(index);
 
-                if (pEntity->GetLodIndex() != -1 && pEntityArray != NULL)
+                if (pEntity->GetLodIndex() != -1 && pIplDef->staticIplIndex != -1)
                 {
-                    CEntity* pLod = pEntityArray[pEntity->GetLodIndex()];
+                    CEntity* pLod = GetLodEntity(pIplDef->staticIplIndex, pEntity->GetLodIndex());
                     if (pLod)
                     {
                         pEntity->SetLod(pLod);
@@ -256,9 +256,9 @@ bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
                                 break;
                             pEntity->SetIplIndex(index);
 
-                            if (pEntity->GetLodIndex() != -1 && pEntityArray != NULL)
+                            if (pEntity->GetLodIndex() != -1 && pIplDef->staticIplIndex != -1)
                             {
-                                CEntity* pLod = pEntityArray[pEntity->GetLodIndex()];
+                                CEntity* pLod = GetLodEntity(pIplDef->staticIplIndex, pEntity->GetLodIndex());
                                 if (pLod)
                                 {
                                     pEntity->SetLod(pLod);
@@ -272,7 +272,6 @@ bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
                                 pEntity->SetLod(NULL);
                             }
 
-                            // RemoveBuildingForPlayer keeps a covered entity out of the world
                             if (CanAddIplEntity(pEntity))
                                 pEntity->Add();
                             IncludeEntity(index, pEntity);
@@ -288,7 +287,6 @@ bool CIplStore::LoadIpl(int32 index, uint8* pData, int32 size)
     return true;
 }
 
-// rect is unused
 bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
 {
     IplDef* pIplDef = ms_pPool->GetSlot(index);
@@ -302,12 +300,8 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
     };
 
     char* pLine;
-    CEntity** pEntityArray = NULL;
     IPLLoadingStatus status = LOADING_NOTHING;
     CBaseModelInfo* pModelInfo;
-
-    if (pIplDef->staticIplIndex != -1)
-        pEntityArray = GetIplEntityIndexArray(pIplDef->staticIplIndex);
 
     if (strncmp((char*)pData, "bnry", 4) == 0)
     {
@@ -326,9 +320,9 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                     continue;
                 pEntity->SetIplIndex(index);
 
-                if (pEntity->GetLodIndex() != -1 && pEntityArray != NULL)
+                if (pEntity->GetLodIndex() != -1 && pIplDef->staticIplIndex != -1)
                 {
-                    CEntity* pLod = pEntityArray[pEntity->GetLodIndex()];
+                    CEntity* pLod = GetLodEntity(pIplDef->staticIplIndex, pEntity->GetLodIndex());
                     if (pLod)
                     {
                         pEntity->SetLod(pLod);
@@ -337,11 +331,8 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                     else
                         pEntity->SetLod(NULL);
 
-                    if (pLod && ppEntityArrayToUpdate)
-                    {
-                        *ppEntityArrayToUpdate = pEntity;
-                        ppEntityArrayToUpdate++;
-                    }
+                    if (pLod && pEntitiesToUpdate)
+                        pEntitiesToUpdate->push_back(pEntity);
                 }
                 else
                 {
@@ -352,7 +343,6 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                 if (pModelInfo->GetLodDistanceUnscaled() > 150.0f)
                     pIplDef->largeIpl = true;
 
-                // RemoveBuildingForPlayer keeps a covered entity out of the world
                 if (CanAddIplEntity(pEntity))
                     pEntity->Add();
                 IncludeEntity(index, pEntity);
@@ -389,9 +379,9 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                                 break;
                             pEntity->SetIplIndex(index);
 
-                            if (pEntity->GetLodIndex() != -1 && pEntityArray != NULL)
+                            if (pEntity->GetLodIndex() != -1 && pIplDef->staticIplIndex != -1)
                             {
-                                CEntity* pLod = pEntityArray[pEntity->GetLodIndex()];
+                                CEntity* pLod = GetLodEntity(pIplDef->staticIplIndex, pEntity->GetLodIndex());
                                 if (pLod)
                                 {
                                     pEntity->SetLod(pLod);
@@ -400,11 +390,8 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                                 else
                                     pEntity->SetLod(NULL);
 
-                                if (pLod && ppEntityArrayToUpdate)
-                                {
-                                    *ppEntityArrayToUpdate = pEntity;
-                                    ppEntityArrayToUpdate++;
-                                }
+                                if (pLod && pEntitiesToUpdate)
+                                    pEntitiesToUpdate->push_back(pEntity);
                             }
                             else
                             {
@@ -415,7 +402,6 @@ bool CIplStore::LoadIplBoundingBox(int32 index, uint8* pData, int32 size)
                             if (pModelInfo->GetLodDistanceUnscaled() > 150.0f)
                                 pIplDef->largeIpl = true;
 
-                            // RemoveBuildingForPlayer keeps a covered entity out of the world
                             if (CanAddIplEntity(pEntity))
                                 pEntity->Add();
                             IncludeEntity(index, pEntity);
@@ -490,19 +476,19 @@ void CIplStore::IncludeEntity(int32 index, CEntity* pEntity)
 
     if (pEntity->GetIsTypeBuilding())
     {
-        int32 index = CPools::GetBuildingPool().GetJustIndex((CBuilding*)pEntity);
-        if (index < pIplDef->firstBuilding)
-            pIplDef->firstBuilding = index;
-        if (index > pIplDef->lastBuilding)
-            pIplDef->lastBuilding = index;
+        int32 poolIndex = CPools::GetBuildingPool().GetJustIndex((CBuilding*)pEntity);
+        if (poolIndex < pIplDef->firstBuilding)
+            pIplDef->firstBuilding = poolIndex;
+        if (poolIndex > pIplDef->lastBuilding)
+            pIplDef->lastBuilding = poolIndex;
     }
     else if (pEntity->GetIsTypeDummy())
     {
-        int32 index = CPools::GetDummyPool().GetJustIndex((CDummy*)pEntity);
-        if (index < pIplDef->firstDummy)
-            pIplDef->firstDummy = index;
-        if (index > pIplDef->lastDummy)
-            pIplDef->lastDummy = index;
+        int32 poolIndex = CPools::GetDummyPool().GetJustIndex((CDummy*)pEntity);
+        if (poolIndex < pIplDef->firstDummy)
+            pIplDef->firstDummy = poolIndex;
+        if (poolIndex > pIplDef->lastDummy)
+            pIplDef->lastDummy = poolIndex;
     }
 }
 
@@ -518,7 +504,7 @@ void CIplStore::EnableDynamicStreaming(int32 index, bool bEnable)
     pIplDef->ignore = !bEnable;
 }
 
-int32 CIplStore::SetupRelatedIpls(const char* pFilename, int32 index, CEntity** ppLoadedBuildingsArray)
+int32 CIplStore::SetupRelatedIpls(const char* pFilename, int32 index, std::vector<CEntity*>& LoadedBuildings)
 {
     bool bInterior = false;
     const char* pName = strrchr(pFilename, '\\');
@@ -545,9 +531,10 @@ int32 CIplStore::SetupRelatedIpls(const char* pFilename, int32 index, CEntity** 
 
     StrCopy(&name[i], sizeof(name) - i, "_stream");
 
-    ppEntityArrayToUpdate = ppLoadedBuildingsArray;
+    const size_t numOwn = LoadedBuildings.size();
+    pEntitiesToUpdate = &LoadedBuildings;
 
-    for (int32 i = 0; i < ms_pPool->GetSize(); i++)
+    for (i = 0; i < ms_pPool->GetSize(); i++)
     {
         IplDef* pIplDef = ms_pPool->GetSlot(i);
         if (pIplDef)
@@ -564,10 +551,9 @@ int32 CIplStore::SetupRelatedIpls(const char* pFilename, int32 index, CEntity** 
 
     CStreaming::LoadAllRequestedModels(false);
 
-    int32 num = (int32)(ppEntityArrayToUpdate - ppLoadedBuildingsArray);
-    ppEntityArrayToUpdate = NULL;
+    pEntitiesToUpdate = NULL;
 
-    return num;
+    return (int32)(LoadedBuildings.size() - numOwn);
 }
 
 void CIplStore::RemoveRelatedIpls(int32 index)
@@ -645,6 +631,8 @@ void CIplStore::LoadIpls(CVector posn, bool bLoadScene)
         CVehicle* pVehicle = FindPlayerVehicle();
         if (pVehicle)
         {
+            // so what's here isn't taken away when that's far, it isn't limited to the west and south
+            SetIplsRequired(posn, -1);
             CVector vel = pVehicle->GetMoveSpeed();
             posn.x += CMaths::Min(40.0f, vel.x * 80.0f);
             posn.y += CMaths::Min(40.0f, vel.y * 80.0f);
@@ -713,47 +701,6 @@ void CIplStore::LoadIpls(CVector posn, bool bLoadScene)
         gCheckIplPosn = false;
 }
 
-void CIplStore::EnsureIplsAreInMemory(const CVector& posn)
-{
-    ZoneScopedN("CIplStore::EnsureIplsAreInMemory");
-    if (CStreaming::IsStreamingDisabled())
-        return;
-
-    int32 areaCode;
-    CEntity* pPlayer = FindPlayerPed();
-    if (pPlayer)
-        areaCode = FindPlayerPed()->GetAreaCode();
-    else
-        areaCode = CGame::currArea;
-
-    if (areaCode != CGame::currArea)
-        return;
-
-    SetIplsRequired(posn, -1);
-
-    for (int32 i = 1; i < MAX_IPLDEFS; i++)
-    {
-        IplDef* pIplDef = ms_pPool->GetSlot(i);
-
-        if (pIplDef == NULL || pIplDef->ignore)
-            continue;
-
-        if (pIplDef->required)
-        {
-            if (pIplDef->bb.DoesIntersect(CVector2D(posn), -190.0f) && !CStreaming::HasModelLoaded(i + RESOURCE_ID_IPL))
-            {
-                CStreaming::RequestIpl(i, STRFLAG_FORCE_LOAD | STRFLAG_PRIORITY_LOAD);
-                if (TheCamera.GetScreenFadeStatus() == CLEAR_SCREEN)
-                    FrontEndMenuManager.MessageScreen("LOADCOL", false, false);
-                CTimer::Suspend();
-                CStreaming::LoadAllRequestedModels(true);
-                CTimer::Resume();
-            }
-            pIplDef->required = false;
-        }
-    }
-}
-
 bool CIplStore::HaveIplsLoaded(const CVector& posn, int32 areaCode)
 {
     SetIplsRequired(posn, areaCode);
@@ -818,14 +765,13 @@ void CIplStore::RequestIplAndIgnore(int32 index)
 
 int32 CIplStore::GetNewIplEntityIndexArray(int32 size)
 {
-    ppEntityIndexArray[numEntityIndexArrays] = new CEntity*[size];
-    numEntityIndexArrays++;
-    return numEntityIndexArrays - 1;
+    entityIndexArrays.emplace_back(size);
+    return (int32)entityIndexArrays.size() - 1;
 }
 
 CEntity** CIplStore::GetIplEntityIndexArray(int32 ipl)
 {
-    return ppEntityIndexArray[ipl];
+    return entityIndexArrays[ipl].data();
 }
 
 void CIplStore::RemoveIplAndIgnore(int32 index)

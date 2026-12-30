@@ -4,9 +4,7 @@
 
 #include <string.h>
 
-// the registry's key of the script's lightuserdata
 static const char THIS_SCRIPT_KEY[] = ".moonloader.this_script";
-// the registry's table of addEventHandler's lists, by event name
 static const char EVENT_HANDLERS_KEY[] = ".moonloader.event_handlers";
 
 static int32_t GetPlayerPedHandle()
@@ -14,13 +12,11 @@ static int32_t GetPlayerPedHandle()
     return g_resamp->GetEntities()->GetPlayerPed();
 }
 
-// the clock passed the wake time, the wrap-around's taken into account
 static bool IsTimeReached(uint32_t clock, uint32_t wakeTime)
 {
     return (int32_t)(clock - wakeTime) >= 0;
 }
 
-// an error's message with the stack's traceback, the error on top of L
 static int TracebackHandler(lua_State* L)
 {
     const char* message = lua_tostring(L, 1);
@@ -162,7 +158,6 @@ bool CLuaScript::Load()
     if (!IsAlive())
         return true;
 
-    // main runs from the next frame on
     lua_getglobal(L, "main");
     if (lua_isfunction(L, -1))
     {
@@ -224,7 +219,6 @@ CLuaThread::eStatus CLuaScript::Resume(CLuaThread& thread)
     int status = lua_resume(co, numArgs);
     m_running.pop_back();
 
-    // terminated by its own code meanwhile
     if (thread.m_bKilled)
     {
         ReleaseThread(thread);
@@ -314,7 +308,6 @@ void CLuaScript::RunThread(const std::shared_ptr<CLuaThread>& thread, lua_State*
         return;
     }
 
-    // the coroutine's made on the main state, the args move over from L
     lua_State* co = lua_newthread(m_L);
     thread->m_coroutineRef = luaL_ref(m_L, LUA_REGISTRYINDEX);
     thread->m_pCoroutine = co;
@@ -331,7 +324,6 @@ void CLuaScript::RunThread(const std::shared_ptr<CLuaThread>& thread, lua_State*
     if (!bListed)
         m_threads.push_back(thread);
 
-    // it starts right away, up to its first wait
     Resume(*thread);
 }
 
@@ -339,7 +331,6 @@ void CLuaScript::TerminateThread(CLuaThread& thread)
 {
     if (&thread == m_main.get())
         return;
-    // a running coroutine's kept referenced till it yields back
     if (IsThreadRunningNow(thread))
     {
         thread.m_bKilled = true;

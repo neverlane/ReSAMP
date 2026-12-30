@@ -8,13 +8,12 @@ class CEntryExit;
 class CVector;
 class Interior_c;
 
-// a group's interiors
 #define MAX_GROUP_INTERIORS 8
 
-// InteriorGroup_c::m_groupType (-1: none of these), which picks the peds and the animation block.
-#define INTGROUP_HOUSE 0  // has a lounge: "int_house"
-#define INTGROUP_SHOP 1   // a shop or off-licence: "int_shop"
-#define INTGROUP_OFFICE 2 // "int_office"
+// -1 is none of these; picks the peds and the animation block
+#define INTGROUP_HOUSE 0             // has a lounge: "int_house"
+#define INTGROUP_SHOP 1              // a shop or off-licence: "int_shop"
+#define INTGROUP_OFFICE 2            // "int_office"
 
 class InteriorGroup_c : public ListItem_c
 {
@@ -27,7 +26,6 @@ class InteriorGroup_c : public ListItem_c
     bool m_isVisible;
     bool m_lastIsVisible;
     bool m_animsReferenced;
-    // InteriorManager_c sets up the groups
     friend class InteriorManager_c;
 
 public:

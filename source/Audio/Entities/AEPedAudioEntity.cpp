@@ -3,6 +3,7 @@
 #include "../../Animation/AnimBlendAssociation.h"
 #include "../../Animation/RpAnimBlend.h"
 #include "../../Collision/SurfaceTable.h"
+#include "../../Core/Threading/JobManager.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
 #include "../../Peds/Ped.h"
@@ -24,7 +25,6 @@
 
 #include <tracy/Tracy.hpp>
 
-// the jetpack's tuning values: the thrust's frequencies run from 1.0 at its minimum to 0.93 at its maximum
 static const float AE_JETPACK_MASTER_VOLUME = 0.0f;
 static float AE_JETPACK_GAS_MIN_VOLUME = AE_VOLUME_SILENT;
 static const float AE_JETPACK_GAS_MAX_VOLUME = -17.0f;
@@ -49,7 +49,6 @@ static const float AE_GAS_INC = 6.0f;
 static const float AE_THRUST_DEC = 5.0f;
 static const float AE_THRUST_INC = 15.0f;
 
-// Service's other tuning values
 static const float AE_SHIRT_FLAP_SKYDIVE_FREQ = 0.5f;
 static const float AE_SHIRT_FLAP_SKYDIVE_VOLUME = 4.0f;
 static const float AE_SHIRT_FLAP_PARA_DECEL_VOLUME = -6.0f;
@@ -65,7 +64,6 @@ static const float AE_SHIRT_FLAP_PARACHUTE_MAX_FREQ = 1.6f;
 static float AE_SHIRT_FLAP_PARACHUTE_FREQ_RANGE = AE_SHIRT_FLAP_PARACHUTE_MAX_FREQ - AE_SHIRT_FLAP_PARACHUTE_MIN_FREQ;
 static const float AE_SHIRT_FLAP_INC = 5.0f;
 static const float AE_SHIRT_FLAP_DEC = 2.0f;
-// unread
 static const float AE_SHIRT_FLAP2_BIKE_MIN_FREQ = 0.8f;
 static const float AE_SHIRT_FLAP2_BIKE_MAX_FREQ = 1.2f;
 static const float AE_SHIRT_FLAP2_PARACHUTE_MIN_FREQ = 1.0f;
@@ -245,7 +243,7 @@ void CAEPedAudioEntity::HandleFootstepEvent(tAudioEvent AudioEvent, float fVolum
     // The player's steps come from the surface's own bank in the player footstep slot (or the swimming bank, started
     // halfway in); while that bank loads, cancelling whatever the slot still plays, the generic concrete steps stand
     // in. Other peds always use the generic ones, 3 dB quieter.
-    if (FindPlayerPed() == (CPlayerPed*)m_pParentPed)
+    if (m_pParentPed->IsPlayer())
     {
         if (g_surfaceInfos.IsAudioWater(ForcedSurfaceType) || g_surfaceInfos.IsAudioWater(m_pParentPed->m_LastMaterialToHaveBeenStandingOn))
         {
@@ -906,7 +904,6 @@ void CAEPedAudioEntity::HandlePedHit(tAudioEvent AudioEvent, CPhysical* pTargetP
         ScratchSound.Initialise(SND_BANK_SLOT_WEAPON_GEN, AttackingSoundID, this, m_pParentPed->GetPosition(), fEventVolume + fAttackingVolumeOffset, 1.0f, 1.0f, 1.0f, 0,
                                 SOUND_LIFESPAN_TIED_TO_PHYSICAL_ENTITY, fFrequencyVariance, 0);
         ScratchSound.RegisterWithPhysicalEntity(m_pParentPed);
-        // A delayed sound starts silent (frequency 0); UpdateParameters starts it at the time in its client variable
         if (PlayDelayMs > 0)
         {
             ScratchSound.SetFrequencyVariance(0.0f);
@@ -923,7 +920,6 @@ void CAEPedAudioEntity::HandlePedHit(tAudioEvent AudioEvent, CPhysical* pTargetP
         ScratchSound.Initialise(AttackedBankSlotID, AttackedSoundID, this, m_pParentPed->GetPosition(), fEventVolume + fAttackedVolumeOffset, 1.0f, 1.0f, 1.0f, 0,
                                 SOUND_LIFESPAN_TIED_TO_PHYSICAL_ENTITY, 0.0588f, 0);
         ScratchSound.RegisterWithPhysicalEntity(m_pParentPed);
-        // A delayed sound starts silent (frequency 0); UpdateParameters starts it at the time in its client variable
         if (PlayDelayMs > 0)
         {
             ScratchSound.SetFrequencyVariance(0.0f);
@@ -1113,7 +1109,6 @@ void CAEPedAudioEntity::TurnOnJetPack()
     ScratchSound.SetEnvironment(SOUND_REQUEST_UPDATES);
     m_pJetPackRoarSound = AESoundManager.RequestNewSound(&ScratchSound);
 
-    // the update needs all three, try again next frame
     if (!m_pJetPackThrustSound || !m_pJetPackGasSound || !m_pJetPackRoarSound)
         TurnOffJetPack();
 }
@@ -1161,6 +1156,7 @@ void CAEPedAudioEntity::PlayShirtFlap(float fVolume, float fFrequency)
 void CAEPedAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolumeOffsetdB, float fRelativeFrequency, CPhysical* pTargetPhysical, uint8 TargetSurfaceType,
                                       tAudioEvent SecondaryAudioEvent, uint32 PlayDelayMs)
 {
+    ASSERT_NOT_IN_JOB();
     float fEventVolume;
     CAESound LocalSound;
     int16 SoundID;

@@ -2,8 +2,7 @@
 
 #include "../../Core/_types.h"
 
-// a volume (in dB) that is silence: AudioLog10's floor, and what the engine sets a sound or channel to for none
-#define AE_VOLUME_SILENT -100.0f
+#define AE_VOLUME_SILENT -100.0f            // a volume (in dB) that is silence: AudioLog10's floor, and what the engine sets a sound or channel to for none
 
 class CAEAudioUtility
 {

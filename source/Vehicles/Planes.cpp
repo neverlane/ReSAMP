@@ -19,20 +19,20 @@
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Weapons/Explosion.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Fire.h"
 #include "../World/Game.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/FxUtils.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/RtShadows.h"
+#include "../World/Scene/Shadows.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Weather/Weather.h"
 #include "../World/World.h"
@@ -40,26 +40,17 @@
 
 #include <new>
 
-float CPlane::ANDROM_COL_ANGLE_MULT = 0.00015f;
-int16 CPlane::HARRIER_NOZZLE_ROTATE_LIMIT = 5000;
-int16 CPlane::HARRIER_NOZZLE_SWITCH_LIMIT = 3000;
-float CPlane::PLANE_MIN_PROP_SPEED = 0.05f;
-float CPlane::PLANE_STD_PROP_SPEED = 0.18f;
-float CPlane::PLANE_MAX_PROP_SPEED = 0.34f;
-float CPlane::PLANE_ROC_PROP_SPEED = 0.01f;
-
-static const float PLANE_RETRACT_GEAR_RATE = 0.02f; // m_fLGearAngle's change per time step
+static const float PLANE_RETRACT_GEAR_RATE = 0.02f;            // m_fLGearAngle's change per time step
 static const float PLANE_MOUSE_CONTROL_MULT = 0.0015f;
 static const float PLANE_MOUSE_CONTROL_RETURN_LIMIT = 0.15f;
 static const float PLANE_MOUSE_CONTROL_RETURN_RATE = 0.99f;
-// the control surfaces' full deflections (degrees) and the flaps
+// the control surfaces' full deflections, in degrees
 static const float PLANE_RUDDER_ANGLE = 40.0f;
 static const float PLANE_ELEVATOR_ANGLE = 25.0f;
 static const float PLANE_AILERON_ANGLE = -30.0f;
 static const float PLANE_FLAPS_LENGTH_MULT = 0.5f;
 static const float PLANE_FLAPS_ANGLE_MULT = 0.3f;
 static const float PLANE_FLAPS_MOVE_FLAP_DIST = 0.03f;
-// how far each plane's undercarriage turns when retracted (radians)
 static const float MUSTANG_UNDERCARRIGE_ANGLE = 85.0f * PI / 180.0f;
 static const float HARRIER_UNDERCARRIGE_ANGLE = -90.0f * PI / 180.0f;
 static const float HARRIER_UNDERCARRIGE_ANGLE_F1 = -80.0f * PI / 180.0f;
@@ -185,7 +176,7 @@ void CPlane::ProcessControl()
 {
     if (GetStatus() == STATUS_PLAYER && (GetModelIndex() == MODEL_CROPDUST || GetModelIndex() == MODEL_STUNT))
     {
-        CPad* pPad = CPad::GetPad(0);
+        CPad* pPad = GetDriverPad();
 
         if (pPad->ShockButtonRJustDown())
             m_fxActive = !m_fxActive;
@@ -232,8 +223,12 @@ void CPlane::ProcessControl()
         CVector vel = -m_vecMoveSpeed * 5.0f;
 
         FxPrtMult_c fxMults(0.0f, 0.0f, 0.0f, 0.2f, 1.0f, 1.0f, 0.1f);
-        g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.0f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
-        g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.05f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
+        // on 30 Hz ticks, see FxWheelEmitTimeStep, as the smoke below
+        if (CTimer::GetTicks30())
+        {
+            g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.0f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
+            g_fx.m_fxSysSmokeHuge->AddParticle(pFirePos, &vel, 0.05f, &fxMults, FX_NO_ZROT, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
+        }
 
         if (m_fireTime <= 0 || m_nVehicleFlags.bIsDrowning)
         {
@@ -243,26 +238,26 @@ void CPlane::ProcessControl()
     }
 }
 
-float HARRIER_NOZZLE_ROTATERATE = 25.0f;
+static const float HARRIER_NOZZLE_ROTATERATE = 25.0f;
 // nothing reads it
 CVector vecRCBaronGunPos(0.0f, 0.45f, 0.0f);
 
-void CPlane::ProcessControlInputs(uint8 CtrlNum)
+void CPlane::ProcessControlInputs(CPad* pPad)
 {
     float fSpeed = DotProduct(m_vecMoveSpeed, GetMatrix().GetForward());
 
-    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseFlying)
+    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseFlying && !HasRemoteDriver())
     {
-        if (CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x != 0.0f || CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y != 0.0f ||
-            ((CMaths::Abs(m_fRollControl) > 0.0f || CMaths::Abs(m_fPitchControl) > 0.0f) && CVehicle::m_nLastControlInput == 2 &&
-             CPad::GetPad(CtrlNum)->GetSteeringLeftRight() == 0 && CPad::GetPad(CtrlNum)->GetSteeringUpDown() == 0))
+        if (pPad->GetAmountMouseMoved().x != 0.0f || pPad->GetAmountMouseMoved().y != 0.0f ||
+            ((CMaths::Abs(m_fRollControl) > 0.0f || CMaths::Abs(m_fPitchControl) > 0.0f) && CVehicle::m_nLastControlInput == 2 && pPad->GetSteeringLeftRight() == 0 &&
+             pPad->GetSteeringUpDown() == 0))
         {
             CVehicle::m_nLastControlInput = 2;
 
-            if (!CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
+            if (!pPad->NewState.m_bVehicleMouseLook)
             {
-                m_fRollControl += CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x * PLANE_MOUSE_CONTROL_MULT;
-                m_fPitchControl += CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y * PLANE_MOUSE_CONTROL_MULT;
+                m_fRollControl += pPad->GetAmountMouseMoved().x * PLANE_MOUSE_CONTROL_MULT;
+                m_fPitchControl += pPad->GetAmountMouseMoved().y * PLANE_MOUSE_CONTROL_MULT;
             }
 
             if (CMaths::Abs(m_fRollControl) < PLANE_MOUSE_CONTROL_RETURN_LIMIT)
@@ -271,18 +266,19 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
             if (CMaths::Abs(m_fPitchControl) < PLANE_MOUSE_CONTROL_RETURN_LIMIT)
                 m_fPitchControl *= CMaths::Pow(PLANE_MOUSE_CONTROL_RETURN_RATE, CTimer::GetTimeStep());
         }
-        else if (CPad::GetPad(CtrlNum)->GetSteeringLeftRight() != 0 || CPad::GetPad(CtrlNum)->GetSteeringUpDown() != 0 || CVehicle::m_nLastControlInput != 2)
+        else if (pPad->GetSteeringLeftRight() != 0 || pPad->GetSteeringUpDown() != 0 || CVehicle::m_nLastControlInput != 2)
         {
             CVehicle::m_nLastControlInput = 0;
-            m_fRollControl += CTimer::GetTimeStep() * (CPad::GetPad(CtrlNum)->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fRollControl) * 0.2f;
-            m_fPitchControl += CTimer::GetTimeStep() * (CPad::GetPad(CtrlNum)->GetSteeringUpDown() / PAD_STICK_RANGE - m_fPitchControl) * 0.2f;
+            m_fRollControl += CTimer::GetTimeStep() * (pPad->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fRollControl) * 0.2f;
+            m_fPitchControl += CTimer::GetTimeStep() * (pPad->GetSteeringUpDown() / PAD_STICK_RANGE - m_fPitchControl) * 0.2f;
         }
     }
     else
     {
-        CVehicle::m_nLastControlInput = 0;
-        m_fRollControl += CTimer::GetTimeStep() * (CPad::GetPad(CtrlNum)->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fRollControl) * 0.2f;
-        m_fPitchControl += CTimer::GetTimeStep() * (CPad::GetPad(CtrlNum)->GetSteeringUpDown() / PAD_STICK_RANGE - m_fPitchControl) * 0.2f;
+        if (!HasRemoteDriver())
+            CVehicle::m_nLastControlInput = 0;
+        m_fRollControl += CTimer::GetTimeStep() * (pPad->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fRollControl) * 0.2f;
+        m_fPitchControl += CTimer::GetTimeStep() * (pPad->GetSteeringUpDown() / PAD_STICK_RANGE - m_fPitchControl) * 0.2f;
     }
 
     m_fRollControl = MIN(MAX(m_fRollControl, -1.0f), 1.0f);
@@ -290,13 +286,13 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
 
     if (GetModelIndex() == MODEL_VORTEX)
     {
-        m_fYawControl += CTimer::GetTimeStep() * (CPad::GetPad(CtrlNum)->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fYawControl) * 0.2f;
+        m_fYawControl += CTimer::GetTimeStep() * (pPad->GetSteeringLeftRight() / PAD_STICK_RANGE - m_fYawControl) * 0.2f;
         m_fYawControl = MIN(MAX(m_fYawControl, -1.0f), 1.0f);
     }
     else
     {
-        float fYawControl = CPad::GetPad(CtrlNum)->GetLookRight();
-        if (CPad::GetPad(CtrlNum)->GetLookLeft())
+        float fYawControl = pPad->GetLookRight();
+        if (pPad->GetLookLeft())
             fYawControl = -1.0f;
         m_fYawControl += (fYawControl - m_fYawControl) * CTimer::GetTimeStep() * 0.2f;
         m_fYawControl = MIN(MAX(m_fYawControl, -1.0f), 1.0f);
@@ -304,15 +300,15 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
 
     SetSteerAngle(m_fYawControl * -DEGTORAD(pHandling->fSteeringLock) * MAX(0.1f, 1.0f - fSpeed));
 
-    if (GetModelIndex() == MODEL_VORTEX && CPad::GetPad(CtrlNum)->GetHandBrake())
+    if (GetModelIndex() == MODEL_VORTEX && pPad->GetHandBrake())
     {
         SetSteerAngle(GetSteerAngle() * 1.5f);
         m_fYawControl *= 1.5f;
     }
 
-    m_fThrottleControl = (CPad::GetPad(CtrlNum)->GetAccelerate() - CPad::GetPad(CtrlNum)->GetBrake()) / 255.0f;
+    m_fThrottleControl = (pPad->GetAccelerate() - pPad->GetBrake()) / 255.0f;
 
-    if (CPad::GetPad(CtrlNum)->ShockButtonRJustDown() && m_aWheelRatios[0] == 1.0f && m_aWheelRatios[1] == 1.0f && m_aWheelRatios[2] == 1.0f && m_aWheelRatios[3] == 1.0f &&
+    if (pPad->ShockButtonRJustDown() && m_aWheelRatios[0] == 1.0f && m_aWheelRatios[1] == 1.0f && m_aWheelRatios[2] == 1.0f && m_aWheelRatios[3] == 1.0f &&
         pFlyingHandling->fGearUpResMult < 1.0f && GetModelIndex() != MODEL_RCBARON)
     {
         if (m_fLGearAngle == 0.0f)
@@ -346,11 +342,10 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
             SetGearUp();
     }
 
-    if (GetModelIndex() == MODEL_HYDRA && CMaths::Abs(CPad::GetPad(CtrlNum)->GetCarGunUpDown()) > 10.0f)
+    if (GetModelIndex() == MODEL_HYDRA && CMaths::Abs(pPad->GetCarGunUpDown()) > 10.0f)
     {
         m_nOldSuspensionHydraulics = m_nSuspensionHydraulics;
-        m_nSuspensionHydraulics =
-            MAX(0, m_nSuspensionHydraulics + (int16)(CTimer::GetTimeStep() * CPad::GetPad(CtrlNum)->GetCarGunUpDown() * HARRIER_NOZZLE_ROTATERATE / PAD_STICK_RANGE));
+        m_nSuspensionHydraulics = MAX(0, m_nSuspensionHydraulics + TakeMovingStep(pPad->GetCarGunUpDown() * HARRIER_NOZZLE_ROTATERATE / PAD_STICK_RANGE));
 
         if (m_nSuspensionHydraulics > HARRIER_NOZZLE_ROTATE_LIMIT)
             m_nSuspensionHydraulics = HARRIER_NOZZLE_ROTATE_LIMIT;
@@ -360,14 +355,14 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
 
     SetGasPedal(0.0f);
 
-    if (fSpeed > 0.0f && CPad::GetPad(CtrlNum)->GetBrake())
+    if (fSpeed > 0.0f && pPad->GetBrake())
     {
         if (fSpeed > 0.35f)
-            SetBrakePedal(CPad::GetPad(CtrlNum)->GetBrake() * 0.5f / 255.0f);
+            SetBrakePedal(pPad->GetBrake() * 0.5f / 255.0f);
         else
-            SetBrakePedal(CPad::GetPad(CtrlNum)->GetBrake() / 255.0f);
+            SetBrakePedal(pPad->GetBrake() / 255.0f);
     }
-    else if (m_vecMoveSpeed.Magnitude() < 0.1f && CPad::GetPad(CtrlNum)->GetBrake() < 10 && CPad::GetPad(CtrlNum)->GetAccelerate() < 10)
+    else if (m_vecMoveSpeed.Magnitude() < 0.1f && pPad->GetBrake() < 10 && pPad->GetAccelerate() < 10)
     {
         SetBrakePedal(0.5f);
     }
@@ -376,7 +371,7 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
         SetBrakePedal(0.0f);
     }
 
-    if (CPad::GetPad(CtrlNum)->DisablePlayerControls)
+    if (pPad->DisablePlayerControls)
     {
         SetBrakePedal(1.0f);
         SetIsHandbrakeOn(true);
@@ -388,7 +383,36 @@ void CPlane::ProcessControlInputs(uint8 CtrlNum)
     }
 }
 
-float PLANE_DAMAGE_WAVE_COUNTER_VAR = 0.75f;
+static const float PLANE_DAMAGE_WAVE_COUNTER_VAR = 0.75f;
+
+// a damaged part takes a share off its control every frame and the stick's easing (0.2 a step) brings it back, so the
+// control settles where the two meet. per frame that was ever lower the shorter the frames: this is the share a part
+// takes for it to settle where it does at 30 fps. nFirst to nLast are the control's parts, each takes its share
+static float GetDamagedControlMult(CPlane* pPlane, int nFirst, int nLast)
+{
+    float fKept = 1.0f;
+    int nDamaged = 0;
+    for (int nComp = nFirst; nComp <= nLast; nComp++)
+    {
+        int nDamageLevel = pPlane->Damage.GetAeroplaneCompStatus(nComp);
+        if (pPlane->m_aCarNodes[nComp] && nDamageLevel > 0)
+        {
+            fKept *= 1.0f - 0.2f * nDamageLevel;
+            nDamaged++;
+        }
+    }
+    if (nDamaged == 0)
+        return 1.0f;
+
+    const float fEase30 = 0.2f * TIMER_STEP_AT_30FPS;
+    const float fEase = MIN(0.2f * CTimer::GetTimeStep(), 1.0f);
+    if (fEase < fEase30)
+    {
+        float fSettled = fKept * fEase30 / (1.0f - fKept * (1.0f - fEase30));
+        fKept = fSettled / (fEase + fSettled * (1.0f - fEase));
+    }
+    return CMaths::Pow(fKept, 1.0f / nDamaged);
+}
 
 void CPlane::ProcessFlyingCarStuff()
 {
@@ -397,7 +421,7 @@ void CPlane::ProcessFlyingCarStuff()
 
     CVector vecSmokePosn;
     m_nDamageControlWaveCounter +=
-        (uint32)(CTimer::GetTimeElapsedInMilliseconds() * CGeneral::GetRandomNumberInRange(1.0f - PLANE_DAMAGE_WAVE_COUNTER_VAR, 1.0 + PLANE_DAMAGE_WAVE_COUNTER_VAR));
+        (uint32)(CTimer::GetTimeElapsedInMilliseconds() * CGeneral::GetRandomNumberInRange(1.0f - PLANE_DAMAGE_WAVE_COUNTER_VAR, 1.0 + PLANE_DAMAGE_WAVE_COUNTER_VAR) + 0.5f);
     float fDamageControlSpeed = MIN(1.0f, m_vecMoveSpeed.Magnitude() * 3.0f);
 
     float fApplyYawControl = m_fYawControl;
@@ -448,7 +472,7 @@ void CPlane::ProcessFlyingCarStuff()
 
                         if (m_fThrottleControl > 0.0f)
                         {
-                            m_fThrottleControl += PLANE_THROTTLE_DAMAGE_MULT * nDamageLevel * nDamageLevel * CTimer::GetTimeStep() *
+                            m_fThrottleControl += PLANE_THROTTLE_DAMAGE_MULT * nDamageLevel * nDamageLevel * TIMER_STEP_AT_30FPS *
                                                   CGeneral::GetRandomNumberInRange(1.0f - PLANE_THROTTLE_DAMAGE_VAR, 1.0f + PLANE_THROTTLE_DAMAGE_VAR) *
                                                   (CMaths::Sin(m_nDamageControlWaveCounter * TWOPI / PLANE_THROTTLE_WAVE_PERIOD) - 1.0f);
                         }
@@ -462,7 +486,7 @@ void CPlane::ProcessFlyingCarStuff()
                         static const float PLANE_YAW_DAMAGE_BOUNCEVAR = 0.002f;
                         static const float PLANE_YAW_DAMAGE_BOUNCEMULT = 10.0f;
 
-                        m_fYawControl *= (1.0f - 0.2f * nDamageLevel);
+                        m_fYawControl *= GetDamagedControlMult(this, PLANE_RUDDER, PLANE_RUDDER);
                         m_fYawControl += nDamageLevel * nDamageLevel * fDamageControlSpeed * CGeneral::GetRandomNumberInRange(-PLANE_YAW_DAMAGE_VAR, PLANE_YAW_DAMAGE_VAR) *
                                          CTimer::GetTimeStep();
                         fApplyYawControl = m_fYawControl;
@@ -489,7 +513,7 @@ void CPlane::ProcessFlyingCarStuff()
                         static const float PLANE_PITCH_DAMAGE_BOUNCEVAR = 0.002f;
                         static const float PLANE_PITCH_DAMAGE_BOUNCEMULT = 10.0f;
 
-                        m_fPitchControl *= (1.0f - 0.2f * nDamageLevel);
+                        m_fPitchControl *= GetDamagedControlMult(this, PLANE_ELEVATOR_L, PLANE_ELEVATOR_R);
                         m_fPitchControl += nDamageLevel * nDamageLevel * fDamageControlSpeed * CGeneral::GetRandomNumberInRange(-PLANE_PITCH_DAMAGE_VAR, PLANE_PITCH_DAMAGE_VAR) *
                                            CTimer::GetTimeStep();
                         fApplyPitchControl = m_fPitchControl;
@@ -516,7 +540,7 @@ void CPlane::ProcessFlyingCarStuff()
                         static const float PLANE_ROLL_DAMAGE_BOUNCEVAR = 0.002f;
                         static const float PLANE_ROLL_DAMAGE_BOUNCEMULT = 10.0f;
 
-                        m_fRollControl *= (1.0f - 0.2f * nDamageLevel);
+                        m_fRollControl *= GetDamagedControlMult(this, PLANE_AILERON_L, PLANE_AILERON_R);
                         m_fRollControl += nDamageLevel * nDamageLevel * fDamageControlSpeed * CGeneral::GetRandomNumberInRange(-PLANE_ROLL_DAMAGE_VAR, PLANE_ROLL_DAMAGE_VAR) *
                                           CTimer::GetTimeStep();
                         fApplyRollControl = m_fRollControl;
@@ -539,7 +563,7 @@ void CPlane::ProcessFlyingCarStuff()
                 }
             }
 
-            if (fDamageRatio > 0.0f && !m_nVehicleFlags.bIsDrowning && (fDamageControlSpeed > 0.3f || (CGeneral::GetRandomNumber() & 7) == 0))
+            if (fDamageRatio > 0.0f && CTimer::GetTicks30() && !m_nVehicleFlags.bIsDrowning && (fDamageControlSpeed > 0.3f || (CGeneral::GetRandomNumber() & 7) == 0))
             {
                 CVector camToVeh = GetPosition() - TheCamera.GetPosition();
                 float distToVehSqr = camToVeh.MagnitudeSqr();
@@ -633,9 +657,9 @@ void CPlane::ProcessFlyingCarStuff()
     }
 }
 
-float PLANE_DAMAGE_THRESHHOLD = 500.0f;
-float PLANE_DAMAGE_SCALE_MASS = 10000.0f;
-float PLANE_DAMAGE_DESTROY_THRESHHOLD = 5000.0f;
+static const float PLANE_DAMAGE_THRESHHOLD = 500.0f;
+static const float PLANE_DAMAGE_SCALE_MASS = 10000.0f;
+static const float PLANE_DAMAGE_DESTROY_THRESHHOLD = 5000.0f;
 
 void CPlane::VehicleDamage(float fImpulse, uint16 nPieceType, CEntity* pDamageEntity, CVector* pVecDamagePos, CVector* pVecDamageNormal, eWeaponType weaponType)
 {
@@ -811,7 +835,6 @@ static const float RT_HARRIER_LIGHT_RANGE = 22.0f;
 static const float RT_HARRIER_LIGHT_COLOUR[3] = {2.8f, 1.8f, 0.87f};
 static const float RT_HARRIER_LIGHT_IDLE = 0.3f;
 
-// the prop speed the blurred prop takes over at
 static const float PLANE_PROP_BLUR_SPEED = 0.31f;
 
 void CPlane::PreRender()
@@ -1205,7 +1228,6 @@ void CPlane::PreRender()
     {
         if (m_aCarNodes[PLANE_MISC_A])
         {
-            CColModel& colModel = GetColModel();
             CCollisionData* pColData = colModel.GetCollisionData();
 
             CVector wheelPosn;
@@ -1299,7 +1321,7 @@ void CPlane::PreRender()
         CMotionBlurStreaks::RegisterStreak((uintptr_t)this + 1, 255, 255, 255, alpha, wingPos1, wingPos2);
     }
 
-    if (m_fxActive)
+    if (m_fxActive && CTimer::GetTicks30())
     {
         if (GetModelIndex() == MODEL_CROPDUST)
         {

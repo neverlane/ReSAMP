@@ -1,4 +1,3 @@
-// the stream track loader (AETrackLoader.cpp)
 #pragma once
 
 #include "../../Core/_types.h"

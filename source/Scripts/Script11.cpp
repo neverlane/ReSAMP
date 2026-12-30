@@ -21,9 +21,6 @@
 #include "../Peds/Tasks/TaskGoTo.h"
 #include "../Peds/Tasks/TaskPlayer.h"
 #include "../Peds/Tasks/TaskSecondary.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Heli.h"
@@ -39,6 +36,9 @@
 #include "../World/PathFind.h"
 #include "../World/Pools.h"
 #include "../World/Ropes.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/Shadows.h"
 #include "../World/Shopping.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Water/WaterLevel.h"
@@ -129,7 +129,8 @@ void CRunningScript::PlayAnimScriptCommand(int32 CurrCommand)
         }
         pPed->GetPedIntelligence()->AddTaskSecondaryPartialAnim(pTask);
         const int iVacantSlot = CPedScriptedTaskRecord::GetVacantSlot();
-        CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand, pTask);
+        if (iVacantSlot >= 0)
+            CPedScriptedTaskRecord::ms_scriptedTasks[iVacantSlot].Set(pPed, CurrCommand, pTask);
         return;
     }
 
@@ -345,7 +346,7 @@ int8 CRunningScript::ProcessCommands2100To2199(int32 CurrCommand)
     int32* pGlobalVar;
     CZone* pZone;
     float FloatDamage;
-    uint8 MaxPossibleParametersForThisCommand;
+    uint8 MaxPossibleParametersForThisCommand = 0;
     uint32 loop;
     int32 JumpAddress;
     int32 ModelIndex;
@@ -574,7 +575,7 @@ int8 CRunningScript::ProcessCommands2100To2199(int32 CurrCommand)
             if (pPed->m_nHealth <= 0.0f)
             {
                 pPed->m_nHealth = 0.0f;
-                CTask* pTask = new CTaskComplexDie(WEAPONTYPE_UNARMED, ANIM_STD_PED, ANIM_STD_KO_FRONT, 4.0f, 0.0f, false, false, 0, false);
+                pTask = new CTaskComplexDie(WEAPONTYPE_UNARMED, ANIM_STD_PED, ANIM_STD_KO_FRONT, 4.0f, 0.0f, false, false, 0, false);
                 CEventScriptCommand event(TASK_PRIORITY_PRIMARY, pTask, false);
                 pPed->GetPedIntelligence()->AddEvent(event, false);
             }
@@ -719,7 +720,7 @@ int8 CRunningScript::ProcessCommands2100To2199(int32 CurrCommand)
             pClosestObj = NULL;
             ClosestDist = (Radius * 2.0f);
             CWorld::FindObjectsInRange(CVector(NewX, NewY, NewZ), Radius, true, &NumOfEntities, SCRIPT_MAX_ENTITIES_FOUND, pEntityArray, false, false, false, true, false);
-            for (loop = 0; loop < NumOfEntities; loop++)
+            for (loop = 0; loop < (uint32)NumOfEntities; loop++)
             {
                 pObj = (CObject*)pEntityArray[loop];
                 if (pObj->GetIsTypeObject() && pObj->m_nObjectFlags.bIsStealable)
@@ -1043,7 +1044,7 @@ int8 CRunningScript::ProcessCommands2100To2199(int32 CurrCommand)
             float ClosestDist;
             CVector ObjPos, DiffVector;
             float Radius;
-            uint16 loop;
+            uint16 entity;
             float ObjDistance;
 
             CollectParameters(6);
@@ -1065,14 +1066,14 @@ int8 CRunningScript::ProcessCommands2100To2199(int32 CurrCommand)
             }
             CWorld::FindObjectsOfTypeInRange(ModelIndex, CVector(NewX, NewY, NewZ), Radius, true, &NumOfEntities, SCRIPT_MAX_ENTITIES_FOUND, pEntityArray, true, false, false, true,
                                              true);
-            for (loop = 0; loop < NumOfEntities; loop++)
+            for (entity = 0; entity < NumOfEntities; entity++)
             {
-                ObjPos = pEntityArray[loop]->GetPosition();
+                ObjPos = pEntityArray[entity]->GetPosition();
                 DiffVector = ObjPos - CVector(NewX, NewY, NewZ);
                 ObjDistance = DiffVector.Magnitude();
                 if (ObjDistance < ClosestDist)
                 {
-                    pClosestObj = pEntityArray[loop];
+                    pClosestObj = pEntityArray[entity];
                     ClosestDist = ObjDistance;
                 }
             }
@@ -1445,7 +1446,7 @@ int8 CRunningScript::ProcessCommands2000To2099(int32 CurrCommand)
             while ((i--) && !LatestCmpFlagResult)
             {
                 pObject = ObjPool.GetSlot(i);
-                if (pObject && pObject->m_nObjectFlags.bHasBeenShattered && pObject->GetModelIndex() == ModelIndex)
+                if (pObject && pObject->m_nObjectFlags.bHasBeenShattered && (int32)pObject->GetModelIndex() == ModelIndex)
                 {
                     vecDiff = TempCoors - pObject->GetPosition();
                     if (vecDiff.Magnitude() <= fRadius)
@@ -1595,7 +1596,8 @@ int8 CRunningScript::ProcessCommands2000To2099(int32 CurrCommand)
             strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel, SCRIPT_TEXT_LABEL_LENGTH);
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = temp_int;
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = fraction_int;
-            CTheScripts::NumberOfIntroTextLinesThisFrame++;
+            if (CTheScripts::NumberOfIntroTextLinesThisFrame < NUM_INTRO_TEXT_LINES)
+                CTheScripts::NumberOfIntroTextLinesThisFrame++;
             return 0;
         case COMMAND_DOES_GROUP_EXIST:
         {
@@ -1710,7 +1712,6 @@ int8 CRunningScript::ProcessCommands2000To2099(int32 CurrCommand)
                 bRunInSequence = true;
             }
             CVector v(x, y, z);
-            CTask* pTask;
 
             pTask = new CTaskComplexSequence;
             ((CTaskComplexSequence*)pTask)
@@ -1803,7 +1804,6 @@ int8 CRunningScript::ProcessCommands2000To2099(int32 CurrCommand)
             return 0;
         case COMMAND_GET_CAR_CHAR_IS_USING:
         {
-            CVehicle* pVehicle;
             CollectParameters(1);
             pPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
             if (pPed->m_nPedFlags.bInVehicle)

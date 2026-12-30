@@ -6,7 +6,7 @@
 #define NUM_ONSCREEN_COUNTERS 4
 #define ONSCREEN_TEXT_KEY_LENGTH 10
 #define ONSCREEN_STRING_LENGTH 42
-#define ONSCREEN_TIMER_BEEP_SECS 12 // a countdown beeps under this many seconds left
+#define ONSCREEN_TIMER_BEEP_SECS 12            // a countdown beeps under this many seconds left
 
 enum
 {
@@ -44,7 +44,6 @@ public:
     void Process();
 };
 
-// the script's onscreen clock and counters, showing global variables
 class COnscreenTimer
 {
 public:

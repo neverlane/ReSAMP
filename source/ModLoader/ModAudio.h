@@ -8,12 +8,10 @@
 
 class CModAudio : public CAEModFiles
 {
-    // the modloader folder is there, so the bank loader reads through here (the waves a refresh adds too)
-    bool m_bBankFiles = false;
+    bool m_bBankFiles = false;            // the modloader folder is there, so the bank loader reads through here (the waves a refresh adds too)
 
 public:
-    // finds the mods' audio files; CModLoader::Init calls it, before the audio starts
-    void Init();
+    void Init();            // finds the mods' audio files; CModLoader::Init calls it, before the audio starts
     // CModLoader's refresh: the mods' audio files again. The waves' banks are built and loaded again, the rest takes
     // a restart (the stream packs the next track)
     void Rescan();
@@ -25,12 +23,11 @@ public:
         return m_bBankFiles;
     }
     void SetSfxPaks(const tSfxPackFile* pPaks, int16 NumPaks) override;
-    void BuildBanks(tBankLookup* pLookup, int16 NumBanks, int16 NumBankSlots) override;
+    void BuildBanks(tBankLookup* pLookup, int16 NumBanks) override;
     void ShutdownBanks() override;
     void RebuildBanks(tBankLookup* pLookup, int16 NumBanks, std::vector<bool>& changed) override;
     void ReadBank(int16 BankID, uint32 Offset, void* pDest, uint32 NumBytes) override;
     int GetBankReadStatus() override;
-    char* GetBankSlotMemory(int16 BankSlotID, uint32 NumBytes, char* pSlot, uint32 SlotBytes) override;
 };
 
 extern CModAudio ModAudio;

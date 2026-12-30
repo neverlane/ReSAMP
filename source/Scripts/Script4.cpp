@@ -3,7 +3,7 @@
 #include "../App/Skeleton.h"
 #include "../Audio/AudioEngine.h"
 #include "../Collision/ColModel.h"
-#include "../Core/General.h"
+#include "../Core/FileMgr.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Maths/Matrix.h"
 #include "../Core/Timer.h"
@@ -27,7 +27,6 @@
 #include "../Peds/Wanted.h"
 #include "../Renderer/RwStuff/TxdStore.h"
 #include "../Renderer/Sprite2d.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Bmx.h"
@@ -49,6 +48,7 @@
 #include "../World/PathFind.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/SpecialFX.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "Commands.h"
@@ -249,7 +249,7 @@ int8 CRunningScript::ProcessCommands800To899(int32 CurrCommand)
                     {
                         if (!pVehicle->GetIsLawEnforcer())
                         {
-                            if ((pVehicle->GetModelIndex() == ScriptParams[4] || ScriptParams[4] < 0) && pVehicle->CanBeDeleted())
+                            if (((int32)pVehicle->GetModelIndex() == ScriptParams[4] || ScriptParams[4] < 0) && pVehicle->CanBeDeleted())
                             {
                                 if (pVehicle->IsWithinArea(*(float*)&ScriptParams[0], *(float*)&ScriptParams[1], *(float*)&ScriptParams[2], *(float*)&ScriptParams[3]))
                                 {
@@ -386,7 +386,8 @@ int8 CRunningScript::ProcessCommands800To899(int32 CurrCommand)
             strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel, SCRIPT_TEXT_LABEL_LENGTH);
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = -1;
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = -1;
-            CTheScripts::NumberOfIntroTextLinesThisFrame++;
+            if (CTheScripts::NumberOfIntroTextLinesThisFrame < NUM_INTRO_TEXT_LINES)
+                CTheScripts::NumberOfIntroTextLinesThisFrame++;
             return 0;
         case COMMAND_SET_TEXT_SCALE:
             CollectParameters(2);
@@ -984,6 +985,13 @@ int32 CTheScripts::AddScriptSphere(uint32 SphereId, CVector CentreCoords, float 
 
     while (Index < NUM_SCRIPT_SPHERES && ScriptSphereArray[Index].bUsed)
         Index++;
+
+    if (Index >= NUM_SCRIPT_SPHERES)
+    {
+        CFileMgr::LogError("scripts have more than %d spheres, the new one isn't made", NUM_SCRIPT_SPHERES);
+        return -1;
+    }
+
     ScriptSphereArray[Index].bUsed = TRUE;
     ScriptSphereArray[Index].UniqueId = SphereId + Index;
     ScriptSphereArray[Index].Centre = CentreCoords;
@@ -1117,7 +1125,8 @@ int8 CRunningScript::ProcessCommands900To999(int32 CurrCommand)
             CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].ScriptRectColour =
                 CRGBA(ScriptParams[5], ScriptParams[6], ScriptParams[7], ScriptParams[8]);
             CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].pTitle[0] = '\0';
-            CTheScripts::NumberOfIntroRectanglesThisFrame++;
+            if (CTheScripts::NumberOfIntroRectanglesThisFrame < NUM_INTRO_RECTANGLES)
+                CTheScripts::NumberOfIntroRectanglesThisFrame++;
             return 0;
         case COMMAND_DRAW_RECT:
             CollectParameters(8);
@@ -1135,7 +1144,8 @@ int8 CRunningScript::ProcessCommands900To999(int32 CurrCommand)
             CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].ScriptRectColour =
                 CRGBA(ScriptParams[4], ScriptParams[5], ScriptParams[6], ScriptParams[7]);
             CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].pTitle[0] = '\0';
-            CTheScripts::NumberOfIntroRectanglesThisFrame++;
+            if (CTheScripts::NumberOfIntroRectanglesThisFrame < NUM_INTRO_RECTANGLES)
+                CTheScripts::NumberOfIntroRectanglesThisFrame++;
             return 0;
         case COMMAND_LOAD_SPRITE:
             CollectParameters(1);
@@ -1256,7 +1266,7 @@ int8 CRunningScript::ProcessCommands900To999(int32 CurrCommand)
             pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
             TempCoors = pVehicle->GetPosition();
             Diff = TempCoors - CVector(*(float*)&ScriptParams[1], *(float*)&ScriptParams[2], 0.0f);
-            NewHeading = CGeneral::GetATanOfXY(Diff.x, Diff.y);
+            NewHeading = CMaths::GetATanOfXY(Diff.x, Diff.y);
             NewHeading += HALFPI;
             if (NewHeading > TWOPI)
                 NewHeading -= TWOPI;
@@ -1361,7 +1371,6 @@ int8 CRunningScript::ProcessCommands900To999(int32 CurrCommand)
                 CEntity* pClosestObj;
                 float ClosestDist;
                 CVector ObjPos, DiffVector;
-                float Radius;
                 uint16 loop;
                 float ObjDistance;
 
@@ -1624,13 +1633,13 @@ int8 CRunningScript::ProcessCommands900To999(int32 CurrCommand)
         case COMMAND_ACTIVATE_SAVE_MENU:
             if (FindPlayerPed() && !FindPlayerPed()->m_nPedFlags.bInVehicle)
             {
-                FrontEndMenuManager.m_field5f = true;
+                FrontEndMenuManager.m_bActivateSaveMenu = true;
                 FindPlayerPed()->SetMoveSpeed(0.0f, 0.0f, 0.0f);
                 FindPlayerPed()->SetTurnSpeed(0.0f, 0.0f, 0.0f);
             }
             return 0;
         case COMMAND_HAS_SAVE_GAME_FINISHED:
-            if (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_field5f)
+            if (FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bActivateSaveMenu)
                 LatestCmpFlagResult = FALSE;
             else
                 LatestCmpFlagResult = TRUE;

@@ -1,5 +1,6 @@
 #include "ZoneCull.h"
 
+#include "../Core/FileMgr.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Timer.h"
 #include "../Peds/Player.h"
@@ -127,6 +128,12 @@ CAttributeZone* CCullZones::FindZoneWithStairsAttributeForPlayer()
 
 void CCullZones::AddTunnelAttributeZone(const CVector& posn, float ArgVec1X, float ArgVec1Y, float ArgMinZ, float ArgVec2X, float ArgVec2Y, float ArgMaxZ, uint16 ArgFlags)
 {
+    if (NumTunnelAttributeZones >= NUM_TUNNEL_ATTRIBUTE_ZONES)
+    {
+        CFileMgr::LogError("the map has more than %d tunnel zones, the rest is left out", NUM_TUNNEL_ATTRIBUTE_ZONES);
+        return;
+    }
+
     aTunnelAttributeZones[NumTunnelAttributeZones].ZoneDef.CornerX = posn.x - ArgVec1X - ArgVec2X;
     aTunnelAttributeZones[NumTunnelAttributeZones].ZoneDef.CornerY = posn.y - ArgVec1Y - ArgVec2Y;
     aTunnelAttributeZones[NumTunnelAttributeZones].ZoneDef.Vec1X = 2.0f * ArgVec1X;
@@ -143,6 +150,12 @@ void CCullZones::AddTunnelAttributeZone(const CVector& posn, float ArgVec1X, flo
 void CCullZones::AddMirrorAttributeZone(const CVector& posn, float ArgVec1X, float ArgVec1Y, float ArgMinZ, float ArgVec2X, float ArgVec2Y, float ArgMaxZ, uint16 ArgFlags,
                                         float ArgMirrorV, float ArgMirrorNormalX, float ArgMirrorNormalY, float ArgMirrorNormalZ)
 {
+    if (NumMirrorAttributeZones >= NUM_MIRROR_ATTRIBUTE_ZONES)
+    {
+        CFileMgr::LogError("the map has more than %d mirror zones, the rest is left out", NUM_MIRROR_ATTRIBUTE_ZONES);
+        return;
+    }
+
     aMirrorAttributeZones[NumMirrorAttributeZones].ZoneDef.CornerX = posn.x - ArgVec1X - ArgVec2X;
     aMirrorAttributeZones[NumMirrorAttributeZones].ZoneDef.CornerY = posn.y - ArgVec1Y - ArgVec2Y;
     aMirrorAttributeZones[NumMirrorAttributeZones].ZoneDef.Vec1X = 2.0f * ArgVec1X;
@@ -236,6 +249,12 @@ void CCullZones::AddCullZone(const CVector& posn, float ArgVec1X, float ArgVec1Y
 
     if (ArgFlags)
     {
+        if (NumAttributeZones >= NUM_ATTRIBUTE_ZONES)
+        {
+            CFileMgr::LogError("the map has more than %d cull zones, the rest is left out", NUM_ATTRIBUTE_ZONES);
+            return;
+        }
+
         aAttributeZones[NumAttributeZones].ZoneDef.CornerX = posn.x - ArgVec1X - ArgVec2X;
         aAttributeZones[NumAttributeZones].ZoneDef.CornerY = posn.y - ArgVec1Y - ArgVec2Y;
         aAttributeZones[NumAttributeZones].ZoneDef.Vec1X = 2.0f * ArgVec1X;

@@ -12,7 +12,6 @@ class CMatrix;
 class CObjectInfo;
 class CPtrNodeDoubleLink;
 
-// ObjectCreatedBy values
 enum
 {
     UNUSED_OBJECT,
@@ -32,7 +31,6 @@ enum
     CAMERA_ALLOW_COLLISION_VEHICLE_ONLY,
 };
 
-// m_nCollisionDamageEffect values
 enum
 {
     D_EFFECT_NONE = 0,
@@ -43,7 +41,6 @@ enum
     D_EFFECT_BREAKABLE_REMOVE = 202,
 };
 
-// CObjectInfo::m_nCollisionSpecial values
 enum
 {
     OB_COL_DEFAULT,
@@ -58,33 +55,22 @@ enum
     OB_COL_POOLBALL,
 };
 
-// CObject::nNoTempObjects' caps: no temporary object is made at MAX_TEMP_OBJECTS, and a beach towel only while five
-// are spare
-#define MAX_TEMP_OBJECTS 150
-// the temporary objects (and water creatures) CObject::Create frees when the object pool is full
-#define NUM_TEMP_OBJECTS_TO_FREE 5
+#define MAX_TEMP_OBJECTS 150                  // no temporary object is made at MAX_TEMP_OBJECTS, a beach towel only while five are spare
+#define NUM_TEMP_OBJECTS_TO_FREE 5            // freed by CObject::Create when the object pool is full
 
-// CObject::m_fHealth's starting value
 #define OBJECT_HEALTH_FULL 1000.0f
-// CObject::m_fOriginalAngle, a door's closed heading: OBJECT_ANGLE_NOT_SET until SetIsStatic(false) first stores it;
 // anything above OBJECT_ANGLE_SET_ABOVE is a stored heading
 #define OBJECT_ANGLE_NOT_SET -1001.0f
 #define OBJECT_ANGLE_SET_ABOVE -1000.0f
-// PreRender's alpha step for a clump that fades out
 #define OBJECT_FADE_OUT_STEP 16
 // CanBeUsedToTakeCoverBehind: an upright object between these heights is cover
 
-// ObjectDamage: the impulse (times the object's m_fCollisionDamageMultiplier) that damages it, and the one that plays
-// an on-hit effect (OBJECT_FX_ON_HIT)
-#define OBJECT_DAMAGE_IMPULSE 150.0f
+#define OBJECT_DAMAGE_IMPULSE 150.0f            // times the object's m_fCollisionDamageMultiplier
 #define OBJECT_FX_HIT_IMPULSE 30.0f
-// CObjectInfo::m_fxOffset.x below this: the effect plays at the hit point, not at the offset
-#define OBJECT_FX_AT_HIT_POINT_BELOW -500.0f
-// ObjectFireDamage: how long a burning grass plant smokes after each hit, in ms
-#define OBJECT_BURN_TIME 3000
+#define OBJECT_FX_AT_HIT_POINT_BELOW -500.0f            // m_fxOffset.x below this: the effect plays at the hit point
+#define OBJECT_BURN_TIME 3000                           // how long a burning grass plant smokes after each hit, in ms
 
-// the train crossings (ProcessTrainCrossingBehaviour): a train within TRAINCROSSING_TRAIN_RANGE closes them. The barrier turns at
-// TRAINCROSSING_BARRIER_SPEED (radians a step) up to TRAINCROSSING_BARRIER_OPEN_ANGLE
+// the barrier's speed is in radians a step
 #define TRAINCROSSING_TRAIN_RANGE 120.0f
 #define TRAINCROSSING_BARRIER_SPEED 0.005f
 #define TRAINCROSSING_BARRIER_OPEN_ANGLE 1.3508849f
@@ -137,6 +123,7 @@ public:
         uint32 bCalculateLighting : 1;
         uint32 bEnableDisabledAttractors : 1;
         uint32 bDoPreRenderButDontRender : 1;
+        uint32 bOnlyCarried : 1;            // off the moving list, see IsOnlyCarried
     };
     CObject::CObjectFlags m_nObjectFlags;
     uint8 m_nCollisionDamageEffect;
@@ -150,6 +137,7 @@ public:
     uint8 m_colour2;
     uint8 m_colour3;
     uint8 m_colour4;
+    uint8 m_dirtLevel;            // of the car it flew off
     uint32 m_nEndOfLifeTime;
     float m_fHealth;
     float m_fOriginalAngle;
@@ -157,7 +145,7 @@ public:
     CObjectInfo* m_pObjectInfo;
     CFire* m_pFire;
     int16 StreamedScriptBrainToLoad;
-    int16 m_remapTxdIndex; // an index (SetRemapTexture)
+    int16 m_remapTxdIndex;            // an index (SetRemapTexture)
 private:
     rw::Texture* m_pRemapTexture;
     CDummyObject* m_pRelatedDummy;
@@ -174,15 +162,13 @@ public:
     bool CanBeDeleted();
 
     static uint16 nNoTempObjects;
-    // a mission object back to a temporary one
-    static void CleanUpThisObject(CObject* pObj);
+    static void CleanUpThisObject(CObject* pObj);            // a mission object back to a temporary one
     static float fDistToNearestTree;
 
     CObject();
     CObject(int32 nModelIndex, bool bCreate);
     CObject(CDummyObject* pDummy);
     static void* operator new(size_t nSize);
-    static void* operator new(size_t nSize, int32 index);
     virtual ~CObject();
     static CObject* Create(int32 nModelIndex, bool CreateRWObject);
     static CObject* Create(CDummyObject* pDummy);
@@ -201,8 +187,7 @@ public:
     static void TryToFreeUpTempObjects(int32 num);
     static void DeleteAllTempObjectsInArea(CVector Centre, float Radius);
     void SetRemapTexture(rw::Texture* pTexture, int32 txdIndex);
-    // mod loader: CModStreaming's refresh loaded the remap's dictionary again
-    void ReloadRemapTexture();
+    void ReloadRemapTexture();            // mod loader: CModStreaming's refresh loaded the remap's dictionary again
     void AddToControlCodeList();
     void RemoveFromControlCodeList();
     void SetObjectScale(float scale)
@@ -217,7 +202,6 @@ public:
         m_nCollisionDamageEffect = nEffect;
     }
     static void operator delete(void* pVoid);
-    static void operator delete(void* pVoid, int32 index);
     virtual bool SetupLighting();
     virtual void RemoveLighting(bool reset);
     virtual void CreateRwObject();
@@ -227,25 +211,22 @@ public:
     virtual void SpecialEntityPreCollisionStuff(CPhysical* pPhysical, bool bDoingShift, bool& bSkipTestEntirely, bool& bSkipCol, bool& bForceBuildingCol, bool& bForceSoftCol);
     virtual uint8 SpecialEntityCalcCollisionSteps(bool& bDoPreCheckAtFullSpeed, bool& bDoPreCheckAtHalfSpeed);
     virtual void SetIsStatic(bool bIsStatic);
+    bool IsOnlyCarried() const;
+    void SetNoCollisionWith(CPhysical* pPhysical);            // till they don't touch
     virtual void Teleport(CVector NewCoors, bool bClearOrientation);
 
-    // sa-mp's CObject wrappers (ObjectScript.cpp)
     static CObject* CreateScriptObject(int iModel, const CVector& vecPos, const CVector& vecRot, float fDrawDistance);
     static void DestroyScriptObject(CObject* pObject);
-    // as sa-mp's CEntity::ApplyMatrix
+    void ChangeModel(int iModel);            // where it is, with what's attached
     void ApplyScriptMatrix(const CMatrix& mat);
-    // as COMMAND_SET_OBJECT_COORDINATES / COMMAND_SET_OBJECT_ROTATION, rotation in degrees
-    void PlaceAt(const CVector& vecPos, const CVector& vecRot);
-    // as sa-mp's CObject::Stop
+    void PlaceAt(const CVector& vecPos, const CVector& vecRot);            // rotation in degrees
     void StopMoving();
     void SetNoCameraCollision(CObjectInfo* pInfo);
     void UpdateAttachRotation(const CVector& vecAttachRot);
     void AttachToEntityDeg(CEntity* pParent, const CVector& vecOffset, const CVector& vecRotDeg);
-    // sa-mp's CEntity::GetEulerInverted, degrees
-    void GetEulerInverted(float* x, float* y, float* z);
+    void GetEulerInverted(float* x, float* y, float* z);            // degrees
 };
 
-// the object pool's slot
 class CObjectPoolSlot : public CObject
 {};
 

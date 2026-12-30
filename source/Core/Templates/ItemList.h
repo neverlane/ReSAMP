@@ -11,7 +11,6 @@ public:
     ListItem_c();
     ~ListItem_c();
 
-    // List_c's inline accessors read m_next
     friend class List_c;
 };
 

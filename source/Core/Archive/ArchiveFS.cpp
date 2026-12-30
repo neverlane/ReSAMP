@@ -8,94 +8,56 @@
 #include "ArchiveFS.h"
 
 #include "../Platform/platform.h"
-#include "CryptoContext.h"
-#include "Hasher.h"
+#include "../SHA1.h"
 #include "KeyPair.h"
 #include "Obfuscator.h"
 #include "Signer.h"
 #include "TinyEncrypt.h"
+#include "keys/pkey.h"
+#include "keys/skey.h"
 
-#include <stdio.h>
+#include <algorithm>
 #include <string.h>
 
-uint32 CArchiveFS::ms_dwHashInit = OBFUSCATE_DATA(0x9E3779B9);
-
-CArchiveFS::CArchiveFS(void)
+static uint32 RoundToBlock(uint32 dwSize)
 {
-    m_dwNumEntries = SAA_MAX_ENTRIES;
-    m_bLoaded = false;
-    m_bEntriesLoaded = false;
-    // the stream and the mask start cleared
-    m_pStream = NULL;
-    m_dwObfsMask = 0;
+    return (dwSize + SAA_BLOCK_SIZE - 1) / SAA_BLOCK_SIZE * SAA_BLOCK_SIZE;
 }
 
-// the stream is closed, the original's destructor left it open
-CArchiveFS::~CArchiveFS(void)
+static void HashMix(uint32& a, uint32& b, uint32& c)
 {
-    Unload();
+    a = (a - b - c) ^ (c >> 13);
+    b = (b - c - a) ^ (a << 8);
+    c = (c - a - b) ^ (b >> 13);
+    a = (a - b - c) ^ (c >> 12);
+    b = (b - c - a) ^ (a << 16);
+    c = (c - a - b) ^ (b >> 5);
+    a = (a - b - c) ^ (c >> 3);
+    b = (b - c - a) ^ (a << 10);
+    c = (c - a - b) ^ (b >> 15);
 }
 
-uint32 CArchiveFS::HashString(const char* szString)
+// the jenkins hash
+static uint32 HashString(const char* szString)
 {
-    // This is an implementation of the Jenkins hash
-
-#define mix(a, b, c)                                                                                                                                                               \
-    {                                                                                                                                                                              \
-        a -= b;                                                                                                                                                                    \
-        a -= c;                                                                                                                                                                    \
-        a ^= (c >> 13);                                                                                                                                                            \
-        b -= c;                                                                                                                                                                    \
-        b -= a;                                                                                                                                                                    \
-        b ^= (a << 8);                                                                                                                                                             \
-        c -= a;                                                                                                                                                                    \
-        c -= b;                                                                                                                                                                    \
-        c ^= (b >> 13);                                                                                                                                                            \
-        a -= b;                                                                                                                                                                    \
-        a -= c;                                                                                                                                                                    \
-        a ^= (c >> 12);                                                                                                                                                            \
-        b -= c;                                                                                                                                                                    \
-        b -= a;                                                                                                                                                                    \
-        b ^= (a << 16);                                                                                                                                                            \
-        c -= a;                                                                                                                                                                    \
-        c -= b;                                                                                                                                                                    \
-        c ^= (b >> 5);                                                                                                                                                             \
-        a -= b;                                                                                                                                                                    \
-        a -= c;                                                                                                                                                                    \
-        a ^= (c >> 3);                                                                                                                                                             \
-        b -= c;                                                                                                                                                                    \
-        b -= a;                                                                                                                                                                    \
-        b ^= (a << 10);                                                                                                                                                            \
-        c -= a;                                                                                                                                                                    \
-        c -= b;                                                                                                                                                                    \
-        c ^= (b >> 15);                                                                                                                                                            \
-    }
-
     const uint8* k = (const uint8*)szString;
-    uint32 initval = 0x12345678;
-    uint32 length;
+    uint32 length = (uint32)strlen(szString);
+    uint32 len = length;
 
-    length = (uint32)strlen(szString);
+    uint32 a = 0x9E3779B9; /* the golden ratio; an arbitrary value */
+    uint32 b = a;
+    uint32 c = 0x12345678; /* the previous hash value */
 
-    uint32 a, b, c, len;
-
-    /* Set up the internal state */
-    len = length;
-    a = b = UNOBFUSCATE_DATA(ms_dwHashInit); /* the golden ratio; an arbitrary value */
-    c = initval;                             /* the previous hash value */
-
-    /*---------------------------------------- handle most of the key */
     while (len >= 12)
     {
         a += (k[0] + ((uint32)k[1] << 8) + ((uint32)k[2] << 16) + ((uint32)k[3] << 24));
         b += (k[4] + ((uint32)k[5] << 8) + ((uint32)k[6] << 16) + ((uint32)k[7] << 24));
         c += (k[8] + ((uint32)k[9] << 8) + ((uint32)k[10] << 16) + ((uint32)k[11] << 24));
-        mix(a, b, c);
+        HashMix(a, b, c);
         k += 12;
         len -= 12;
     }
 
-    /*------------------------------------- handle the last 11 bytes */
     c += length;
     switch (len) /* all the case statements fall through */
     {
@@ -134,299 +96,163 @@ uint32 CArchiveFS::HashString(const char* szString)
             a += k[0];
             /* case 0: nothing left to add */
     }
-    mix(a, b, c);
-    /*-------------------------------------------- report the result */
+    HashMix(a, b, c);
     return c;
-
-#undef mix
 }
 
-void CArchiveFS::LoadEntries()
+CArchiveFS::CArchiveFS()
 {
-    // Verify the Archive Signature, and decode the Entry block
-    CCryptoContext context;
-    CKeyPair keyPair(&context);
-    CHasher hasher(&context);
-    CSigner signer;
-    CTinyEncrypt tinyEnc;
-    uint32 i;
+    m_pFile = NULL;
+    m_dwObfsMask = 0;
+    memset(&m_Header, 0, sizeof(m_Header));
+    memset(m_aEntries, 0, sizeof(m_aEntries));
+    memset(m_apFileData, 0, sizeof(m_apFileData));
+}
 
-    // 1. Load the signature from the file
-    uint32 dwSignSize = 128;
-    uint8* pbSignature;
-    uint32 dwSignDataEnd;
-
-    pbSignature = new uint8[dwSignSize];
-    m_pStream->Seek(-(int32)dwSignSize, CAbstractStream::SeekEnd);
-    dwSignDataEnd = m_pStream->Tell();
-    m_pStream->Read(pbSignature, dwSignSize);
-
-    // 2. Hash the stuff (excluding the header and signature!)
-    uint8* pbReadData;
-    uint32 dwReadSize;
-    const uint32 dwReadBlockSize = 10 * 1024;
-
-    m_pStream->Seek(m_Header.SizeOf()); // start from the actual data section
-    pbReadData = new uint8[dwReadBlockSize];
-    for (i = m_Header.SizeOf(); i < dwSignDataEnd;)
-    {
-        dwReadSize = m_pStream->Read(pbReadData, dwReadBlockSize);
-        // stops at the file's end, the original looped forever on a short read
-        if (dwReadSize == 0)
-            break;
-        if (i + dwReadSize > dwSignDataEnd)
-            hasher.AddData(dwSignDataEnd - i, pbReadData);
-        else
-            hasher.AddData(dwReadSize, pbReadData);
-        i += dwReadSize;
-    }
-    delete[] pbReadData;
-
-    // 3. Load the key and verify the signature
-    bool bVerified;
-
-    keyPair.LoadFromMemory(RSA_PUB_KEY_SIZE, (uint8*)RSA_PUB_KEY, RSA_XOR_KEY);
-    signer.SetSignature(dwSignSize, pbSignature);
-    bVerified = signer.VerifySignature(&hasher, &keyPair);
-
-    delete[] pbSignature;
-
-    DebugOutput(bVerified ? "ArchiveFS: RSA ok\n" : "ArchiveFS: RSA INVALID\n");
-
-    // Set the obfuscation decoding mask based on the bVerified value
-    m_dwObfsMask = (uint32)(-(int32)bVerified); // if its 1 (true), then 0xffffffff, else 0.
-
-    // 4. Decode the TEA encrypted archive entry
-
-    m_pStream->Seek((dwSignDataEnd - m_dwNumEntries * sizeof(SAA_ENTRY)));
-    // a short read leaves zeroed entries, not the last archive's
-    memset(m_pEntries, 0, sizeof(m_pEntries));
-    m_pStream->Read(m_pEntries, sizeof(SAA_ENTRY), m_dwNumEntries);
-
-    tinyEnc.SetKey((uint8*)TEA_KEY, TEA_XOR_KEY);
-    tinyEnc.DecryptData(sizeof(SAA_ENTRY) * m_dwNumEntries, reinterpret_cast<uint8*>(m_pEntries));
-
-    // 5. Build a binary tree of the entries.. it makes searching for files faster (since we have a
-    //    huge index with fake entries)
-    for (i = 0; i < m_dwNumEntries; i++)
-    {
-        m_EntryBTreeRoot.AddEntry(&m_pEntries[i]);
-    }
-
-    m_bEntriesLoaded = true;
+CArchiveFS::~CArchiveFS()
+{
+    for (uint8* pbData : m_apFileData)
+        delete[] pbData;
+    if (m_pFile)
+        fclose(m_pFile);
 }
 
 bool CArchiveFS::Load(const char* szFileName)
 {
-    if (m_bLoaded)
-        Unload();
-
-    CFileStream* pFileStream = new CFileStream(szFileName, CFileStream::TypeBinary, CFileStream::ModeRead);
-    m_pStream = pFileStream;
-
-    m_bLoaded = true;
-
-    // a file that isn't there or is too short fails the load, the original read from a null file
-    if (!pFileStream->IsOpen() || !m_Header.Read(m_pStream))
-    {
-        Unload();
+    m_pFile = GameFOpen(szFileName, "rb");
+    if (!m_pFile || fread(&m_Header, sizeof(m_Header), 1, m_pFile) != 1)
         return false;
-    }
 
-    m_Header.XorV2Identifier();
-
-    if (!m_Header.VerifyIdentifier())
-    {
-        Unload();
+    m_Header.headerV2.dwCompleteID ^= m_Header.headerV2.dwXORKey;
+    if (m_Header.headerV2.dwSAMPID != SAA_FILE_ID || m_Header.headerV2.dwVersion != SAA_FILE_VERSION)
         return false;
-    }
 
-    // too short for the entries and the signature fails the load, the original read before the file
-    m_pStream->Seek(0, CAbstractStream::SeekEnd);
-    if (m_pStream->Tell() < m_Header.SizeOf() + m_dwNumEntries * sizeof(SAA_ENTRY) + 128)
-    {
-        Unload();
+    fseek(m_pFile, 0, SEEK_END);
+    uint32 dwFileSize = (uint32)ftell(m_pFile);
+    if (dwFileSize < sizeof(m_Header) + sizeof(m_aEntries) + SAA_SIGNATURE_SIZE)
         return false;
-    }
 
+    uint32 dwSignOffset = dwFileSize - SAA_SIGNATURE_SIZE;
+    bool bVerified = VerifySignature(dwSignOffset);
+    DebugOutput(bVerified ? "ArchiveFS: RSA ok\n" : "ArchiveFS: RSA INVALID\n");
+    m_dwObfsMask = bVerified ? 0xffffffff : 0;
+
+    fseek(m_pFile, dwSignOffset - sizeof(m_aEntries), SEEK_SET);
+    if (fread(m_aEntries, sizeof(m_aEntries), 1, m_pFile) != 1)
+        return false;
+
+    CTinyEncrypt tinyEnc;
+    tinyEnc.SetKey(TEA_KEY, TEA_XOR_KEY);
+    tinyEnc.DecryptData(sizeof(m_aEntries), reinterpret_cast<uint8*>(m_aEntries));
     return true;
 }
 
-void CArchiveFS::Unload()
+bool CArchiveFS::VerifySignature(uint32 dwSignOffset)
 {
-    if (!m_bLoaded)
-        return;
+    CSHA1 sha1;
+    sha1.Reset();
 
-    delete m_pStream;
-    m_pStream = NULL;
+    uint8 pbBuffer[10 * 1024];
+    fseek(m_pFile, sizeof(m_Header), SEEK_SET);
+    for (uint32 dwLeft = dwSignOffset - sizeof(m_Header); dwLeft != 0;)
+    {
+        uint32 dwRead = (uint32)fread(pbBuffer, 1, std::min<uint32>(dwLeft, sizeof(pbBuffer)), m_pFile);
+        if (dwRead == 0)
+            return false;
+        sha1.Update(pbBuffer, dwRead);
+        dwLeft -= dwRead;
+    }
+    sha1.Final();
 
-    // the tree and its files' data go too, a later load builds them again
-    m_EntryBTreeRoot.Clear();
+    uint8 pbHash[SIGNER_HASH_SIZE];
+    sha1.GetHash(pbHash);
 
-    m_bLoaded = false;
-    m_bEntriesLoaded = false;
+    uint8 pbSignature[SAA_SIGNATURE_SIZE];
+    if (fread(pbSignature, sizeof(pbSignature), 1, m_pFile) != 1)
+        return false;
+
+    CKeyPair keyPair;
+    keyPair.LoadFromMemory(RSA_PUB_KEY_SIZE, RSA_PUB_KEY, RSA_XOR_KEY);
+    return SignerVerify(pbSignature, sizeof(pbSignature), pbHash, keyPair);
 }
 
-uint32 CArchiveFS::GetNumFiles()
+SAA_ENTRY CArchiveFS::GetEntry(uint32 dwIndex) const
 {
-    if (!m_bLoaded)
-        return 0;
+    SAA_ENTRY entry = m_aEntries[dwIndex];
+    entry.dwDataBlock = UNOBFUSCATE_DATA(entry.dwDataBlock) ^ (entry.dwFileNameHash & m_dwObfsMask);
+    return entry;
+}
 
-    if (!m_bEntriesLoaded)
-        LoadEntries();
-
+uint32 CArchiveFS::GetNumFiles() const
+{
     // the index is always full, its fake entries link to themselves
     uint32 dwNumFiles = 0;
-    for (uint32 i = 0; i < m_dwNumEntries; i++)
+    for (uint32 i = 0; i < SAA_MAX_ENTRIES; i++)
     {
-        SAA_ENTRY entry = m_pEntries[i];
-        entry.dwDataBlock = UNOBFUSCATE_DATA(entry.dwDataBlock) ^ (entry.dwFileNameHash & m_dwObfsMask);
-        if (entry.dwPrevEntry != i)
+        if (GetEntry(i).dwPrevEntry != i)
             dwNumFiles++;
     }
     return dwNumFiles;
 }
 
-bool CArchiveFS::IsVerified()
+bool CArchiveFS::IsVerified() const
 {
-    if (!m_bLoaded)
-        return false;
-
-    if (!m_bEntriesLoaded)
-        LoadEntries();
-
     return m_dwObfsMask != 0;
 }
 
-AFS_FILE_INDEX CArchiveFS::GetFileIndex(uint32 dwFileHash)
+uint32 CArchiveFS::HashFileName(const char* szFileName)
 {
-    // nothing is found before a load, the original read through the null stream
-    if (!m_bLoaded)
-        return FS_INVALID_FILE;
-
-    if (!m_bEntriesLoaded)
-        LoadEntries();
-
-    AFS_ENTRYBT_NODE* node = m_EntryBTreeRoot.FindEntry(dwFileHash);
-
-    if (node == NULL)
-    {
-        return FS_INVALID_FILE;
-    }
-
-    SAA_ENTRY saaEntry = *(node->pEntry); // Always make a copy of saaEntry before decrypting it
-                                          // Otherwise, the data decryption will get messed up
-
-    saaEntry.dwDataBlock = UNOBFUSCATE_DATA(saaEntry.dwDataBlock) ^ (saaEntry.dwFileNameHash & this->m_dwObfsMask);
-    if (node->pEntry == &(m_pEntries[saaEntry.dwPrevEntry]))
-        return FS_INVALID_FILE;
-
-    // the node is the index
-    return reinterpret_cast<AFS_FILE_INDEX>(node);
-}
-
-AFS_FILE_INDEX CArchiveFS::GetFileIndex(const char* szFileName)
-{
-    // PRE: szFileName must be the filename only (no paths!)
-
-    if (!m_bLoaded)
-        return FS_INVALID_FILE;
-
-    if (!m_bEntriesLoaded)
-        LoadEntries();
-
-    // lowered here, ascii only as _strlwr_s in the c locale
     char szFileNameLC[GAME_MAX_PATH];
     snprintf(szFileNameLC, sizeof(szFileNameLC), "%s", szFileName);
     StrLower(szFileNameLC);
+    return HashString(szFileNameLC);
+}
 
-    uint32 dwHash = this->HashString(szFileNameLC);
-
-    AFS_FILE_INDEX dwIndex = GetFileIndex(dwHash);
-
-#ifdef _DEBUG
-    if (dwIndex != FS_INVALID_FILE)
+int32 CArchiveFS::GetFileIndex(uint32 dwFileHash) const
+{
+    for (uint32 i = 0; i < SAA_MAX_ENTRIES; i++)
     {
-        char szDebugMsg[1024];
-        snprintf(szDebugMsg, sizeof(szDebugMsg), "ArchiveFS: Requested file: %s...\n", szFileNameLC);
-        DebugOutput(szDebugMsg);
+        if (m_aEntries[i].dwFileNameHash == dwFileHash)
+            return GetEntry(i).dwPrevEntry != i ? (int32)i : FS_INVALID_FILE;
     }
-#endif
-
-    return dwIndex;
+    return FS_INVALID_FILE;
 }
 
-uint32 CArchiveFS::GetFileSize(AFS_FILE_INDEX dwFileIndex)
+uint32 CArchiveFS::GetFileSize(int32 nFileIndex) const
 {
-    AFS_ENTRYBT_NODE* node = reinterpret_cast<AFS_ENTRYBT_NODE*>(dwFileIndex);
-
-    SAA_ENTRY saaEntry = *(node->pEntry); // Make a copy!
-    saaEntry.dwDataBlock = UNOBFUSCATE_DATA(saaEntry.dwDataBlock) ^ (saaEntry.dwFileNameHash & this->m_dwObfsMask);
-    return saaEntry.dwFileSize;
+    return GetEntry(nFileIndex).dwFileSize;
 }
 
-uint8* CArchiveFS::GetFileData(AFS_FILE_INDEX dwFileIndex)
+const uint8* CArchiveFS::GetFileData(int32 nFileIndex)
 {
+    if (m_apFileData[nFileIndex])
+        return m_apFileData[nFileIndex];
+
+    SAA_ENTRY entry = GetEntry(nFileIndex);
+
+    // the file is after all the ones its chain of entries goes through. at most one step per entry, so
+    // a damaged archive's looping chain doesn't hang
+    uint32 dwOffset = sizeof(m_Header);
+    uint32 dwPrev = entry.dwPrevEntry;
+    for (uint32 dwSteps = 0; dwPrev != m_Header.headerV2.dwInvalidIndex && dwSteps < SAA_MAX_ENTRIES; dwSteps++)
+    {
+        SAA_ENTRY prevEntry = GetEntry(dwPrev);
+        dwOffset += RoundToBlock(prevEntry.dwFileSize);
+        dwPrev = prevEntry.dwPrevEntry;
+    }
+
+    // what's past the file's end is zero filled
+    uint32 dwSize = RoundToBlock(entry.dwFileSize);
+    uint8* pbData = new uint8[dwSize];
+    fseek(m_pFile, dwOffset, SEEK_SET);
+    uint32 dwRead = (uint32)fread(pbData, 1, dwSize, m_pFile);
+    memset(pbData + dwRead, 0, dwSize - dwRead);
+
+    // the key is a piece of the entries picked by the name's hash
     CTinyEncrypt tinyEnc;
+    tinyEnc.SetKey(reinterpret_cast<const uint8*>(m_aEntries) + entry.dwFileNameHash % (sizeof(m_aEntries) - TEA_KEY_SIZE), 0);
+    tinyEnc.DecryptData(dwSize, pbData);
 
-    AFS_ENTRYBT_NODE* node = reinterpret_cast<AFS_ENTRYBT_NODE*>(dwFileIndex);
-
-    SAA_ENTRY saaEntry = *(node->pEntry); // Make a copy!
-    saaEntry.dwDataBlock = UNOBFUSCATE_DATA(saaEntry.dwDataBlock) ^ (saaEntry.dwFileNameHash & this->m_dwObfsMask);
-
-    uint32 dwFileSize;
-
-    if (node->pbData != NULL)
-    {
-        return node->pbData;
-    }
-    else
-    {
-        // Alloc memory (in blocks!)
-        dwFileSize = saaEntry.dwFileSize;
-        if (dwFileSize % SAA_BLOCK_SIZE != 0)
-            dwFileSize += (SAA_BLOCK_SIZE - (dwFileSize % SAA_BLOCK_SIZE));
-
-        node->pbData = new uint8[dwFileSize];
-
-        // Determine offset to data
-        SAA_ENTRY prevEntry;
-        uint32 dwDataOffset = m_Header.SizeOf();
-
-        if (saaEntry.dwPrevEntry != m_Header.headerV2.dwInvalidIndex)
-        {
-            prevEntry = saaEntry;
-            // at most one step per entry, a chain that loops (a damaged archive) doesn't hang
-            uint32 dwSteps = 0;
-            do
-            {
-                prevEntry = m_pEntries[prevEntry.dwPrevEntry];
-                prevEntry.dwDataBlock = UNOBFUSCATE_DATA(prevEntry.dwDataBlock) ^ (prevEntry.dwFileNameHash & this->m_dwObfsMask);
-
-                dwFileSize = prevEntry.dwFileSize;
-                if (dwFileSize % SAA_BLOCK_SIZE != 0)
-                    dwFileSize += (SAA_BLOCK_SIZE - (dwFileSize % SAA_BLOCK_SIZE));
-                dwDataOffset += dwFileSize;
-            }
-            while (prevEntry.dwPrevEntry != m_Header.headerV2.dwInvalidIndex && ++dwSteps < m_dwNumEntries);
-        }
-
-        m_pStream->Seek(dwDataOffset);
-
-        // Load the data in blocks and decrypt it
-        uint8* pbTEAKey = reinterpret_cast<uint8*>(this->m_pEntries) + (saaEntry.dwFileNameHash % (sizeof(SAA_ENTRY) * m_dwNumEntries - TEA_KEY_SIZE));
-
-        tinyEnc.SetKey(pbTEAKey, 0);
-
-        for (uint32 i = 0; i < saaEntry.dwFileSize; i += SAA_BLOCK_SIZE)
-        {
-            // a block cut short by the file's end is zero filled, not left uninitialised
-            uint32 dwRead = m_pStream->Read(node->pbData + i, SAA_BLOCK_SIZE);
-            if (dwRead < SAA_BLOCK_SIZE)
-                memset(node->pbData + i + dwRead, 0, SAA_BLOCK_SIZE - dwRead);
-            tinyEnc.DecryptData(SAA_BLOCK_SIZE, node->pbData + i);
-        }
-
-        return node->pbData;
-    }
+    m_apFileData[nFileIndex] = pbData;
+    return pbData;
 }

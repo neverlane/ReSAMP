@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Threading/JobManager.h"
 #include "../_types.h"
 
 #include <stddef.h>
@@ -7,10 +8,10 @@
 // a slot's flag byte: the top bit says it's free, the low seven count its reuses, and a handle (GetIndex) is the slot's
 // index above that byte
 #define POOL_FLAG_IS_FREE 0x80
-#define POOL_FLAG_IS_FREE_SHIFT 7 // the free bit's number
+#define POOL_FLAG_IS_FREE_SHIFT 7            // the free bit's number
 #define POOL_FLAG_REFERENCE_MASK 0x7f
-#define POOL_INDEX_SHIFT 8         // a handle's slot index is above its flag byte
-#define POOL_INDEX_FLAGS_MASK 0xff // a handle's flag byte
+#define POOL_INDEX_SHIFT 8
+#define POOL_INDEX_FLAGS_MASK 0xff
 
 template <typename T, typename S>
 class CPool
@@ -42,19 +43,17 @@ public:
         return m_nSize - GetNoOfUsedSpaces();
     }
     void Flush();
-    // NULL when the pool is full
     T* New();
-    // the slot of a handle
     T* New(int32 index);
     void Delete(T* pT);
-    // a handle's item, NULL if its slot is another one's by now or the handle is no handle at all
-    T* GetAt(int32 index);
+    T* GetAt(int32 index);            // a handle's item, NULL if its slot is another one's by now or the handle is no handle at all
     void SetNotFreeAt(int32 index);
     int32 GetIndex(T* pT);
     int32 GetJustIndex(T* pT);
     T* GetSlot(int32 index);
     bool GetIsFree(int32 index)
     {
+        ASSERT(index >= 0 && index < m_nSize, "slot %d of %d", index, m_nSize);
         return m_aFlags[index] >> POOL_FLAG_IS_FREE_SHIFT;
     }
     int32 GetReference(int32 index)
@@ -126,6 +125,7 @@ inline void CPool<T, S>::Flush()
 template <typename T, typename S>
 inline T* CPool<T, S>::New()
 {
+    ASSERT_NOT_IN_JOB();
     bool wrap = false;
     do
     {
@@ -146,6 +146,7 @@ inline T* CPool<T, S>::New()
 template <typename T, typename S>
 inline T* CPool<T, S>::New(int32 index)
 {
+    ASSERT_NOT_IN_JOB();
     StorageType* pT = &m_aStorage[index >> POOL_INDEX_SHIFT];
     SetNotFreeAt(index);
     return (T*)pT;
@@ -154,6 +155,8 @@ inline T* CPool<T, S>::New(int32 index)
 template <typename T, typename S>
 inline void CPool<T, S>::Delete(T* pT)
 {
+    ASSERT_NOT_IN_JOB();
+    ASSERT(IsValidPtr(pT), "not the pool's item, or a deleted one");
     int32 index = (int32)((StorageType*)pT - m_aStorage);
     SetIsFree(index, true);
     if (index < m_nFreeIndex)
@@ -163,6 +166,7 @@ inline void CPool<T, S>::Delete(T* pT)
 template <typename T, typename S>
 inline T* CPool<T, S>::GetSlot(int32 index)
 {
+    ASSERT(index >= 0 && index < m_nSize, "slot %d of %d", index, m_nSize);
     if (m_aFlags[index] & POOL_FLAG_IS_FREE)
         return NULL;
     return (T*)&m_aStorage[index];

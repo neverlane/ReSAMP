@@ -1,7 +1,5 @@
 #pragma once
 
-// the stream archives' track ids, those the code asks for
-
 enum AudioTracks
 {
     AUDIO_TRACK_AMBIENCE_7_11 = 135,

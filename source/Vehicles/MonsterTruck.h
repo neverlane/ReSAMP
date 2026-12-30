@@ -7,13 +7,12 @@ class CColModel;
 class CColPoint;
 class CEntity;
 
-// 0x99c bytes
 class CMonsterTruck : public CAutomobile
 {
 public:
-    float m_aBigTyreCompression[MAX_WHEELS]; // 0x988
-    float m_fWheelRadius;                    // 0x998
-    static float DUMPER_COL_ANGLEMULT;
+    float m_aBigTyreCompression[MAX_WHEELS];
+    float m_fWheelRadius;
+    static constexpr float DUMPER_COL_ANGLEMULT = 0.0002f;
     CMonsterTruck(int, uint8);
     virtual ~CMonsterTruck();
     virtual void SetupSuspensionLines();

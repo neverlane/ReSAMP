@@ -6,21 +6,12 @@ class CPed;
 class CPlayerPed;
 class CVehicle;
 class CEntity;
-class CPad;
+class CRemotePlayerPed;
 
 class CRemotePlayer
 {
 public:
-    // the remote player owning pPed, null when none or not connected
-    static CRemotePlayer* FindFromPed(CPed* pPed);
-    // around CPlayerPed::ProcessControl: a remote player's synced pad and aim, or the local pad's cuffed and carry
-    // blocks. true when End must be called
-    static bool BeginPedControl(CPlayerPed* pPed);
-    static void EndPedControl(CPlayerPed* pPed);
-    // around a remote driver's vehicle processing and a remote player's shot: its synced pad without the focus.
-    // true when End must be called
-    static bool BeginControl(CPed* pPed);
-    static void EndControl(CPed* pPed);
+    static CRemotePlayer* FindFromPed(CPed* pPed);            // the remote player owning pPed, null when none or not connected
 
     CRemotePlayer();
     ~CRemotePlayer();
@@ -29,15 +20,15 @@ public:
     void ResetAllSyncAttributes();
 
     // incoming sync
-    void StoreOnFootFullSyncData(ONFOOT_SYNC_DATA* pData, uint32 dwTime);
-    void StoreInCarFullSyncData(INCAR_SYNC_DATA* pData, uint32 dwTime);
-    void StorePassengerFullSyncData(PASSENGER_SYNC_DATA* pData);
-    void StoreAimSyncData(AIM_SYNC_DATA* pData);
-    void StoreTrailerSyncData(TRAILER_SYNC_DATA* pData);
-    void StoreUnoccupiedSyncData(UNOCCUPIED_SYNC_DATA* pData);
-    void StoreBulletSyncData(BULLET_SYNC_DATA* pData);
+    // nCame is TickCount() when it came
+    void StoreOnFootFullSyncData(const ONFOOT_SYNC_DATA* pData, uint32 dwTime, uint32 nCame);
+    void StoreInCarFullSyncData(const INCAR_SYNC_DATA* pData, uint32 dwTime, uint32 nCame);
+    void StorePassengerFullSyncData(const PASSENGER_SYNC_DATA* pData, uint32 nCame);
+    void StoreAimSyncData(const AIM_SYNC_DATA* pData);
+    void StoreTrailerSyncData(const TRAILER_SYNC_DATA* pData);
+    void StoreUnoccupiedSyncData(const UNOCCUPIED_SYNC_DATA* pData);
+    void StoreBulletSyncData(const BULLET_SYNC_DATA* pData);
 
-    // markers (packet 208)
     void ShowGlobalMarker(short sX, short sY, short sZ);
     void HideGlobalMarker();
     bool GetGlobalMarkerPos(CVector* pPos)
@@ -46,7 +37,6 @@ public:
         return m_bShowGlobalMarker;
     }
 
-    // lifetime
     bool Spawn(uint8 byteTeam, int iSkin, CVector* vecPos, float fRotation, uint32 dwColor, uint8 byteFightingStyle);
     void Remove();
     void HandleDeath();
@@ -115,8 +105,28 @@ public:
     {
         m_bScriptedAnimation = bOn;
     }
-    // sa-mp's GetStatus() == 2: no sync for 1.5s (3s standing still or as a passenger), not while getting in or out
-    bool IsPaused();
+    bool IsPaused();               // sa-mp's GetStatus() == 2: no sync for 1.5s (3s standing still or as a passenger), not while getting in or out
+    bool WalksBySync();            // on foot, not riding anything and not getting in or out: its ped goes where the sync says and nothing else moves it
+    // where its sync has one on foot now: on from the last packet for a moment, when none come it stays, then it's back
+    // where the last one had it. false when it isn't on foot
+    bool GetWalkedPlace(uint32 nNow, CVector& vecPos, CVector& vecSpeed);
+    bool OnlyWalks();            // it holds nothing but what it walks or runs with
+    bool HoldsFire();            // it holds fire or aims, on foot or in a vehicle
+    // when its last packet came, and whether it has something new for a ped or a vehicle that did what the one before had
+    uint32 GetPacketTime() const
+    {
+        return m_dwLastRecvTick;
+    }
+    bool HasNewPlace();
+    // the same of the vehicle it drives, false when it drives none
+    struct SDrivenPlace
+    {
+        CVector vecPos;
+        CVector vecSpeed;
+        CMatrix mat;                 // only the rotation
+        float fTurnSpeed;            // around the vertical
+    };
+    bool GetDrivenPlace(SDrivenPlace& place);
     float GetReportedHealth()
     {
         return m_fReportedHealth;
@@ -137,13 +147,7 @@ public:
         return m_vecPositionInaccuracy;
     }
 
-    // called around CPlayerPed::ProcessControl of this ped to swap in our synced pad/aim state
-    void ApplyControlState(bool bSwapFocus = true);
-    bool IsControlStateApplied() const
-    {
-        return m_bControlStateApplied;
-    }
-    void RestoreControlState();
+    void UpdatePedControl();            // its synced keys, once a turn, and aim given to its ped: before the ped, the vehicle it drives or its shot
 
     ONFOOT_SYNC_DATA m_ofSync;
     INCAR_SYNC_DATA m_icSync;
@@ -153,12 +157,19 @@ public:
 
 private:
     void UpdateOnFootPositionAndSpeed(CVector* vecPos, CVector* vecMoveSpeed);
-    void UpdateOnFootTargetPosition();
+    void UpdateOnFootTargetPosition(bool bUpdate);
     void ClearSyncedKeys();
+    uint16 GetSyncedKeys();            // no keys while the state doesn't match the ped
+    void UpdatePedKeys(CRemotePlayerPed* pPed);
+    void UpdatePedAim(CRemotePlayerPed* pPed);
+    void UpdatePedTired(CRemotePlayerPed* pPed, bool bSprint);
     void UpdateOnFootRotation();
-    void UpdateInCarMatrixAndSpeed(CGameQuaternion* quat, CVector* vecPos, CVector* vecMoveSpeed);
-    void UpdateInCarTargetPosition();
-    void UpdateVehicleRotation();
+    template <typename T>
+    float UpdateLate(const T& last, const T& next, bool bGoesOn, uint32 nSinceLast, float fForgotten);
+    void UpdateInCarClock(const INCAR_SYNC_DATA& next, uint32 nCame);
+    bool IsVehicleTouchingOurs();
+    void UpdateInCarPosition(const SDrivenPlace& place, bool bUpdate);
+    void UpdateVehicleRotation(const SDrivenPlace& place);
     void ApplyVehicleExtras(CVehicle* pVehicle, float fExtra);
     void UpdateTrainDriverMatrixAndSpeed(CVector* vecPos, CVector* vecMoveSpeed, float fSpeed);
     void ProcessSpecialActions(uint8 byteSpecialAction);
@@ -170,7 +181,7 @@ private:
 
     uint16 m_wPlayerID;
     CPlayerPed* m_pPlayerPed;
-    int m_iGameSlot; // CWorld::Players slot, 2..209
+    int m_iGameSlot;            // CWorld::Players slot, 2..209
     CVehicle* m_pCurrentVehicle;
     uint16 m_VehicleID;
     uint8 m_byteState;
@@ -191,25 +202,28 @@ private:
     uint32 m_dwLastHeadUpdate;
     uint32 m_dwWaitForEntryExitAnims;
     uint32 m_dwPlayerColor;
-    uint8 m_byteStatus;   // sa-mp's status, 2 paused
-    bool m_bRemovedForRC; // the ped is out of the world while driving an rc vehicle
-    bool m_bShotLHand;    // twin weapons' synced shots take turns between the hands, the last from the left
+    uint8 m_byteStatus;               // sa-mp's status, 2 paused
+    bool m_bRemovedForRC;             // the ped is out of the world while driving an rc vehicle
+    uint16 m_wLastKeys;               // applied last
+    uint16 m_wPressedKeys;            // seen since, a press may be over before its ped's turn (CWorldTick)
+    uint32 m_nKeysFrame;              // the keys were given to the ped in
+    float m_fSprint;                  // where its synced speed is from its run's to its sprint's with sprint held, smoothed
+    bool m_bShotLHand;                // twin weapons' synced shots take turns between the hands, the last from the left
 
     CVector m_vecOnFootTargetPos;
     CVector m_vecOnFootTargetSpeed;
-    CVector m_vecInCarTargetPos;
-    CVector m_vecInCarTargetSpeed;
+    CVector m_vecOnFootSpeedFromError;            // the part of its ped's speed that brings it to where it walks
     CGameQuaternion m_InCarQuaternion;
+    float m_fLate;            // the last packet came so much later than its player's clock had it, in milliseconds
+    float m_fUsualLate;
+    float m_fInCarTurnSpeed;            // around the vertical. m_vecInCarTurnFrom was its direction in m_dwInCarTurnTick
+    CVector m_vecInCarTurnFrom;
+    uint32 m_dwInCarTurnTick;
+    uint32 m_dwInCarTouchTick;            // its vehicle last touched us or ours, 0 when it didn't
     CVector m_vecPositionInaccuracy;
 
-    // radar marker for streamed out players
     bool m_bShowGlobalMarker;
     short m_sGlobalMarkerPos[3];
     int m_iGlobalMarker;
     int m_iArrowMarker = -1;
-
-    // saved local state while ApplyControlState is in effect
-    uint8 m_SavedPad[0x150];
-    bool m_bControlStateApplied;
-    unsigned char m_SavedPlayerInFocus;
 };

@@ -2,7 +2,6 @@
 
 #include "../Core/_types.h"
 
-// the strings are char *, not GxtChar *, and messages have no labels
 class CQueuedMessage
 {
 public:
@@ -19,7 +18,6 @@ public:
     char* pShortMessage;
 };
 
-// the rows CHud draws big messages in
 enum
 {
     BIG_MESSAGE_COMPLETE,
@@ -32,11 +30,9 @@ enum
     NUM_BIG_MESSAGE_ROWS,
 };
 
-// the longest message CMessages builds (InsertNumberInString's and InsertStringInString's results, Display's string)
-#define MAX_GXT_MESSAGE_LENGTH 400
+#define MAX_GXT_MESSAGE_LENGTH 400            // the longest message CMessages builds (InsertNumberInString's and InsertStringInString's results, Display's string)
 
-// the most lines CutString cuts a string into
-#define MAX_CUT_STRINGS 8
+#define MAX_CUT_STRINGS 8            // the most lines CutString cuts a string into
 
 class CMessages
 {
@@ -53,9 +49,9 @@ public:
     static CQueuedMessage BriefMessages[MAX_NUM_BRIEF_MESSAGES];
 
     static void Init();
-    static uint16 GetGxtStringLength(char* pGxtString);
+    static uint16 GetGxtStringLength(const char* pGxtString);
     static void GxtStringCopy(char* pDest, char* pSource, uint16 MaxLength);
-    static bool GxtStringCompare(char* pGxtString1, char* pGxtString2, uint16 NumOfCharsToCompare);
+    static bool GxtStringCompare(const char* pGxtString1, const char* pGxtString2, uint16 NumOfCharsToCompare);
     static void Process();
     static void Display(bool bBeforeFade);
     static void AddMessage(char* pText, uint32 Duration, uint16 Colour);
@@ -81,5 +77,4 @@ public:
     static void ClearAllMessagesDisplayedByGame(bool bIgnoreMissionTitle);
 };
 
-// sa-mp's CGame::DisplayGameText: clears the messages, then shows the text in style row 0-6
-void DisplayGameText(const char* szText, int iTime, int iStyle);
+void DisplayGameText(const char* szText, int iTime, int iStyle);            // sa-mp's CGame::DisplayGameText: clears the messages, then shows the text in style row 0-6

@@ -14,7 +14,7 @@ add_resamp_plugin(sampfuncs
 target_link_libraries(sampfuncs PRIVATE CURL::libcurl)
 
 if(WIN32)
-	target_compile_definitions(sampfuncs PRIVATE _WINSOCKAPI_ CURL_STATICLIB)
+	target_compile_definitions(sampfuncs PRIVATE _WINSOCKAPI_=)
 	target_link_libraries(sampfuncs PRIVATE ws2_32 crypt32 secur32 bcrypt iphlpapi)
 else()
 	find_package(Threads REQUIRED)

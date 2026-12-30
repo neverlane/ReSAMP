@@ -14,16 +14,14 @@
 #define ABS(a) (((a) < 0) ? (-(a)) : (a))
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
-// x held between lo and hi
 #define CLAMP(x, lo, hi) MAX(lo, MIN(hi, x))
 
-#define SIN_TABLE_SIZE 256 // one entry per 256th of a turn
+#define SIN_TABLE_SIZE 256            // one entry per 256th of a turn
 
 class CMaths
 {
 public:
-    // public so that Sprite2d.cpp's and WaterLevel.cpp's own table lookups can read it
-    static float ms_SinTable[SIN_TABLE_SIZE];
+    static float ms_SinTable[SIN_TABLE_SIZE];            // public so that Sprite2d.cpp's and WaterLevel.cpp's own table lookups can read it
 
     static void InitMathsTables();
 
@@ -87,6 +85,20 @@ public:
     static float Max(float v1, float v2);
     static float Clamp(float val, const float minval, const float maxval);
     static bool Eq(const float val1, const float val2, const float epsilon);
+    static float Lerp(float a, float b, float t)
+    {
+        return a + (b - a) * t;
+    }
+    static float SmoothStep(float fEdge0, float fEdge1, float fValue);
+
+    static float NormalizeAngle(float fAngle);                          // degrees. sa-mp's GameNormalizeAngle: one 360 step towards -180..180, 180 stays (LimitAngle makes it -180)
+    static float GetAngleDifference(float fFrom, float fTo);            // sa-mp's CObject::GetAngleDifference
+    static float GetAngleBetweenPoints(float fX1, float fY1, float fX2, float fY2);
+    static float GetRadianAngleBetweenPoints(float fX1, float fY1, float fX2, float fY2);
+    static float LimitAngle(float fLimitAngle);
+    static float LimitRadianAngle(float fLimitAngle);
+    static float GetATanOfXY(float X, float Y);
+    static bool SolveQuadratic(const float a, const float b, const float c, float& xminus, float& xplus);
 
     static float MultNorm(float a, float b)
     {
@@ -143,4 +155,10 @@ inline float CMaths::Clamp(const float val, const float minval, const float maxv
 inline bool CMaths::Eq(const float val1, const float val2, const float epsilon)
 {
     return Abs(val1 - val2) < epsilon;
+}
+
+inline float CMaths::SmoothStep(float fEdge0, float fEdge1, float fValue)
+{
+    float t = Clamp((fValue - fEdge0) / (fEdge1 - fEdge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
 }

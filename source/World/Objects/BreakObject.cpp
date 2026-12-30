@@ -9,11 +9,11 @@
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../Renderer/RenderZone.h"
 #include "../../Renderer/RwStuff/Lights.h"
-#include "../../Renderer/World/Effects/Fx.h"
-#include "../../Renderer/World/Effects/FxEmitter.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
-#include "../../Renderer/World/Effects/FxUtils.h"
-#include "../../Renderer/World/PostEffects.h"
+#include "../Scene/Effects/Fx.h"
+#include "../Scene/Effects/FxEmitter.h"
+#include "../Scene/Effects/FxSystem.h"
+#include "../Scene/Effects/FxUtils.h"
+#include "../Scene/PostEffects.h"
 #include "../World.h"
 #include "Object.h"
 #include "ObjectData.h"
@@ -39,9 +39,8 @@ typedef struct
     uint32 texMaskNames;
     uint32 matCols;
 } BreakInfo_tSerialize;
-static_assert(sizeof(BreakInfo_tSerialize) == 0x34, "the breakable plugin's header is 0x34 bytes");
+VALIDATE_SIZE(BreakInfo_tSerialize, 0x34);
 
-// the breakable plugin's ID
 #define rwID_BREAKABLEPLUGIN 0x253F2FD
 
 BreakManager_c g_breakMan;
@@ -70,7 +69,8 @@ void* BreakableDestructor(void* geom, int32 offset, int32 size)
                 pInfo->pTexture[groupId]->destroy();
         }
 
-        delete pInfo;
+        // as it was made
+        delete[] (char*)pInfo;
     }
 
     return geom;
@@ -604,7 +604,7 @@ void BreakObject_c::Update(float timeStep)
                     objVec = &m_groups[j].m_mat.right;
                 else if (m_groups[j].m_restAxisId == BREAK_REST_AXIS_UP)
                     objVec = &m_groups[j].m_mat.up;
-                else if (m_groups[j].m_restAxisId == BREAK_REST_AXIS_AT)
+                else
                     objVec = &m_groups[j].m_mat.at;
 
                 rw::V3d upAlignVec = m_groundNormal;
@@ -646,7 +646,7 @@ void BreakObject_c::Update(float timeStep)
         Exit();
     }
 
-    m_age += CTimer::GetTicks30(); // 30 Hz ticks, as the timers above
+    m_age += CTimer::GetTicks30();            // 30 Hz ticks, as the timers above
 }
 
 void BreakObject_c::Render(bool renderAlphas)

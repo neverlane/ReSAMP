@@ -32,7 +32,6 @@ class CEntity;
 // a mine's, an object's and the tank's grenade's
 #define EXPLOSION_MINE_RADIUS 10.0f
 #define EXPLOSION_MINE_FORCE 150.0f
-// the small and the tiny ones'
 #define EXPLOSION_SMALL_RADIUS 3.0f
 #define EXPLOSION_SMALL_FORCE 90.0f
 

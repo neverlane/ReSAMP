@@ -16,15 +16,16 @@
 #include "../../Peds/Tasks/TaskTypes.h"
 #include "../../Renderer/RenderZone.h"
 #include "../../Renderer/Sprite.h"
-#include "../../Renderer/World/Effects/Fx.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
-#include "../../Renderer/World/Effects/FxUtils.h"
-#include "../../Renderer/World/Effects/SpecialFX.h"
-#include "../../Renderer/World/PointLights.h"
-#include "../../Renderer/World/RtShadows.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../Camera/Camera.h"
 #include "../Game.h"
+#include "../Scene/Effects/Fx.h"
+#include "../Scene/Effects/FxSystem.h"
+#include "../Scene/Effects/FxUtils.h"
+#include "../Scene/Effects/SpecialFX.h"
+#include "../Scene/FrameView.h"
+#include "../Scene/PointLights.h"
+#include "../Scene/RtShadows.h"
 #include "../World.h"
 #include "../ZoneCull.h"
 #include "Clock.h"
@@ -34,9 +35,8 @@
 
 #include <new>
 
-#define WEATHER_LIST_LENGTH 64 // a region's weather list: one entry per game hour, so a cycle of 64 hours
+#define WEATHER_LIST_LENGTH 64            // a region's weather list: one entry per game hour, so a cycle of 64 hours
 #define NUM_RAIN_STREAKS 32
-// the heat haze: the hours it's on and how much it fades a game minute
 #define HEAT_HAZE_HOUR_START 10
 #define HEAT_HAZE_HOUR_END 19
 #define HEAT_HAZE_FADE_SPEED 0.05f
@@ -150,7 +150,6 @@ static const float RAIN_LIT_SPOT_ABOVE = 1.8f;
 static const float RAIN_LIT_SPOT_BELOW = 0.4f;
 static const float RAIN_LIT_SPOT_FALL = 1.0f;
 
-// a light the streaks are lit by, this frame's
 struct CRainLight
 {
     CVector vecPos;
@@ -172,7 +171,6 @@ struct CRainLitStreak
 };
 static CRainLitStreak s_aRainLitStreaks[RAIN_LIT_NUM_STREAKS];
 
-// Each region's weather (WEATHER_* types) for each hour of the cycle
 int8 WeatherTypesListDefault[WEATHER_LIST_LENGTH] = {
     13, 13, 13, 13, 13, 13, 13, 13, 14, 15, 9, 9,  15, 14, 13, 14, 14, 13, 13, 13, 13, 14, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13,
     13, 13, 14, 14, 14, 14, 14, 14, 15, 9,  9, 15, 16, 16, 16, 16, 15, 14, 14, 14, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13,
@@ -205,7 +203,7 @@ void CWeather::Init()
     WeatherRegion = WEATHERREGION_DEFAULT;
     InterpolationValue = 0.0f;
     WeatherTypeInList = 0;
-    ForcedWeatherType = -1; // none: the region's list decides
+    ForcedWeatherType = -1;            // none: the region's list decides
     WhenToPlayLightningSound = 0;
 
     bScriptsForceRain = false;
@@ -719,20 +717,13 @@ static void AddNearRainSplashes()
     }
 }
 
-static float RainSmoothStep(float fEdge0, float fEdge1, float fValue)
-{
-    float t = (fValue - fEdge0) / (fEdge1 - fEdge0);
-    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // Rain Effects: this frame's lights for the lit streaks, the nearest point lights and headlights (the vehicles'
 // directional lights) that the rain falls round
 static void FindRainLights()
 {
     ZoneScopedN("FindRainLights");
     s_nRainLights = 0;
-    const CVector& vecCam = TheCamera.GetPosition();
+    const CVector& vecCam = g_view.GetCamPosition();
     float aDist[RAIN_LIT_MAX_LIGHTS];
     for (int32 i = 0; i < CPointLights::NumLights; i++)
     {
@@ -798,7 +789,7 @@ static CVector GetRainLight(const CVector& vecPos)
         {
             if (fDist < 0.01f)
                 continue;
-            fFade *= RainSmoothStep(RAIN_LIT_SPOT_COS_LOW, RAIN_LIT_SPOT_COS_HIGH, DotProduct(vecTo, rain.vecDir) / fDist);
+            fFade *= CMaths::SmoothStep(RAIN_LIT_SPOT_COS_LOW, RAIN_LIT_SPOT_COS_HIGH, DotProduct(vecTo, rain.vecDir) / fDist);
         }
         vecLight.x += rain.fColour[0] * fFade * RAIN_LIT_GAIN;
         vecLight.y += rain.fColour[1] * fFade * RAIN_LIT_GAIN;
@@ -840,12 +831,12 @@ static void SpawnRainLitStreak(CRainLitStreak& streak, const CRainLight& rain)
 static void RenderRainLitStreaks(float fStrength)
 {
     CRenderZone zone("RenderRainLitStreaks");
-    float fStep = CTimer::GetTimeStepInSeconds();
-    CVector vecFall = CWeather::WindDir * (CWeather::Wind * RAIN_LIT_WIND_SPEED) - CVector(0.0f, 0.0f, RAIN_LIT_FALL_SPEED);
+    float fStep = (g_view.timeStep / TIMER_STEPS_PER_SECOND);
+    CVector vecFall = g_view.weather.WindDir * (g_view.weather.Wind * RAIN_LIT_WIND_SPEED) - CVector(0.0f, 0.0f, RAIN_LIT_FALL_SPEED);
     CVector vecTail = vecFall;
     vecTail.Normalise();
     vecTail *= -RAIN_LIT_LENGTH;
-    const CVector& vecCam = TheCamera.GetPosition();
+    const CVector& vecCam = g_view.GetCamPosition();
 
     TempBufferIndicesStored = 0;
     TempBufferVerticesStored = 0;
@@ -941,7 +932,7 @@ void CWeather::AddRain()
     {
         if (StreamAfterRainTimer > 0)
         {
-            StreamAfterRainTimer -= CTimer::GetTicks30(); // 30 Hz ticks, at any frame rate as at 30 fps
+            StreamAfterRainTimer -= CTimer::GetTicks30();            // 30 Hz ticks, at any frame rate as at 30 fps
         }
         else
         {
@@ -1040,15 +1031,15 @@ void CWeather::AddRain()
 
 void CWeather::RenderRainStreaks()
 {
-    int32 RainStrength = Rain * 110.0f;
+    int32 RainStrength = g_view.weather.Rain * 110.0f;
 
-    if (CTimer::m_CodePause)
+    if (g_view.bCodePause)
         return;
 
-    RainStrength = (64.0f - CTimeCycle::m_FogReduction) / 64.0f * RainStrength;
+    RainStrength = (64.0f - g_view.fogReduction) / 64.0f * RainStrength;
 
     // a step per 30 Hz tick, at any frame rate as at 30 fps
-    for (uint32 tick = 0; tick < CTimer::GetTicks30(); tick++)
+    for (uint32 tick = 0; tick < g_view.ticks30; tick++)
     {
         if (CurrentRainParticleStrength < RainStrength)
             CurrentRainParticleStrength++;
@@ -1059,7 +1050,7 @@ void CWeather::RenderRainStreaks()
     if (CurrentRainParticleStrength == 0)
         return;
 
-    if (CCullZones::CamNoRain() || CCullZones::PlayerNoRain() || UnderWaterness > 0.0f || CGame::currArea != AREA_MAIN_MAP || TheCamera.GetPosition().z > WEATHER_NO_RAIN_HEIGHT)
+    if (g_view.bCamNoRain || g_view.bPlayerNoRain || g_view.weather.UnderWaterness > 0.0f || g_view.area != AREA_MAIN_MAP || g_view.GetCamPosition().z > WEATHER_NO_RAIN_HEIGHT)
         return;
     CRenderZone zone("RenderRainStreaks");
 
@@ -1102,31 +1093,31 @@ void CWeather::RenderRainStreaks()
 
     for (i = 0; i < NUM_RAIN_STREAKS; i++)
     {
-        vec.x = xCoor[i] - TheCamera.GetPosition().x;
-        vec.y = yCoor[i] - TheCamera.GetPosition().y;
-        vec.z = zCoor[i] - TheCamera.GetPosition().z;
+        vec.x = xCoor[i] - g_view.GetCamPosition().x;
+        vec.y = yCoor[i] - g_view.GetCamPosition().y;
+        vec.z = zCoor[i] - g_view.GetCamPosition().z;
         if (rainAlpha[i] <= 0 || zCoor[i] <= 0.0f || vec.Magnitude() > RAIN_STREAK_MAX_DIST)
         {
-            xCoor[i] = TheCamera.GetPosition().x + TheCamera.GetMatrix().GetForward().x * RAIN_STREAK_AHEAD_DIST +
-                       CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
-            yCoor[i] = TheCamera.GetPosition().y + TheCamera.GetMatrix().GetForward().y * RAIN_STREAK_AHEAD_DIST +
-                       CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
-            zCoor[i] = TheCamera.GetPosition().z + TheCamera.GetMatrix().GetForward().z * RAIN_STREAK_AHEAD_DIST +
-                       CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
+            xCoor[i] =
+                g_view.GetCamPosition().x + g_view.camMatrix.GetForward().x * RAIN_STREAK_AHEAD_DIST + CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
+            yCoor[i] =
+                g_view.GetCamPosition().y + g_view.camMatrix.GetForward().y * RAIN_STREAK_AHEAD_DIST + CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
+            zCoor[i] =
+                g_view.GetCamPosition().z + g_view.camMatrix.GetForward().z * RAIN_STREAK_AHEAD_DIST + CGeneral::GetRandomNumberInRange(-RAIN_STREAK_SCATTER, RAIN_STREAK_SCATTER);
             rainAlpha[i] = CurrentRainParticleStrength * 0.6f;
         }
 
         if (i & 1)
         {
-            x = xCoor[i] - Wind * WindDir.x * 0.1f;
-            y = yCoor[i] - Wind * WindDir.y * 0.1f;
-            z = zCoor[i] - Wind * WindDir.z * 0.1f;
+            x = xCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.x * 0.1f;
+            y = yCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.y * 0.1f;
+            z = zCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.z * 0.1f;
         }
         else
         {
-            x = xCoor[i] - Wind * WindDir.x * Rain * 0.1f;
-            y = yCoor[i] - Wind * WindDir.y * Rain * 0.1f;
-            z = zCoor[i] - Wind * WindDir.z * Rain * 0.1f;
+            x = xCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.x * g_view.weather.Rain * 0.1f;
+            y = yCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.y * g_view.weather.Rain * 0.1f;
+            z = zCoor[i] - g_view.weather.Wind * g_view.weather.WindDir.z * g_view.weather.Rain * 0.1f;
         }
 
         ySize = CGeneral::GetRandomNumberInRange(0.1f, 0.5f);
@@ -1169,7 +1160,7 @@ void CWeather::RenderRainStreaks()
         TempBufferIndicesStored += 2;
 
         // the streaks fall and fade per 30 Hz tick, at any frame rate as at 30 fps
-        for (uint32 tick = 0; tick < CTimer::GetTicks30(); tick++)
+        for (uint32 tick = 0; tick < g_view.ticks30; tick++)
         {
             zCoor[i] -= CGeneral::GetRandomNumberInRange(0.01f, 0.1f);
 

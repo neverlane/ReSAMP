@@ -11,11 +11,11 @@
 #include "../Peds/Ped.h"
 #include "../Peds/PedIntelligence.h"
 #include "../Peds/Player.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Entity/Physical.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/FxUtils.h"
 #include "../World/Water/WaterLevel.h"
 #include "HandlingMgr.h"
 #include "Vehicle.h"
@@ -235,10 +235,8 @@ bool cBuoyancy::CalcBuoyancyForce(CPhysical* pPhysical, CVector* pCentreOfBuoyan
         pBuoyancyForce->y = 0.0f;
         pBuoyancyForce->z = VolumeUnderWater * BuoyancyConstant * CTimer::GetTimeStep();
 
-        float fDrag = pPhysical->m_vecMoveSpeed.z * pPhysical->m_fMass;
-        // a ped's against the force per 30 fps frame, else it loses its buoyancy early at a high frame rate and rises slowly
-        if (pPhysical->GetIsTypePed())
-            fDrag *= CTimer::GetTimeStepRatio30();
+        // against the force per 30 fps frame, else the buoyancy is lost early at a high frame rate and it rises slowly
+        float fDrag = pPhysical->m_vecMoveSpeed.z * pPhysical->m_fMass * CTimer::GetTimeStepRatio30();
         if (fDrag > pBuoyancyForce->z * 4.0f)
         {
             pBuoyancyForce->z = CMaths::Max(0.0f, pBuoyancyForce->z - fDrag);
@@ -250,7 +248,7 @@ bool cBuoyancy::CalcBuoyancyForce(CPhysical* pPhysical, CVector* pCentreOfBuoyan
     return false;
 }
 
-void cBuoyancy::FindWaterLevel(const CVector& ShipPos, CVector* pWaterLevelLocation, tWaterLevel* pWaterLevelStatus)
+void cBuoyancy::FindWaterLevel(const CVector& vecShipPos, CVector* pWaterLevelLocation, tWaterLevel* pWaterLevelStatus)
 {
     *pWaterLevelStatus = IN_WATER;
 
@@ -259,7 +257,7 @@ void cBuoyancy::FindWaterLevel(const CVector& ShipPos, CVector* pWaterLevelLocat
     vecGlobalPos.y += Pos.y;
 
     CWaterLevel::GetWaterLevel(vecGlobalPos.x, vecGlobalPos.y, Pos.z, &pWaterLevelLocation->z, true, NULL);
-    pWaterLevelLocation->z -= vecGlobalPos.z + ShipPos.z;
+    pWaterLevelLocation->z -= vecGlobalPos.z + vecShipPos.z;
 
     if (pWaterLevelLocation->z > MaxLimits.z)
     {
@@ -273,7 +271,7 @@ void cBuoyancy::FindWaterLevel(const CVector& ShipPos, CVector* pWaterLevelLocat
     }
 }
 
-void cBuoyancy::FindWaterLevelNorm(const CVector& ShipPos, CVector* pWaterLevelLocation, tWaterLevel* pWaterLevelStatus, CVector* pVecNormal)
+void cBuoyancy::FindWaterLevelNorm(const CVector& vecShipPos, CVector* pWaterLevelLocation, tWaterLevel* pWaterLevelStatus, CVector* pVecNormal)
 {
     *pWaterLevelStatus = IN_WATER;
 
@@ -282,7 +280,7 @@ void cBuoyancy::FindWaterLevelNorm(const CVector& ShipPos, CVector* pWaterLevelL
     vecGlobalPos.y += Pos.y;
 
     CWaterLevel::GetWaterLevel(vecGlobalPos.x, vecGlobalPos.y, Pos.z, &pWaterLevelLocation->z, true, pVecNormal);
-    pWaterLevelLocation->z -= vecGlobalPos.z + ShipPos.z;
+    pWaterLevelLocation->z -= vecGlobalPos.z + vecShipPos.z;
 
     if (pWaterLevelLocation->z > MaxLimits.z)
     {
@@ -336,27 +334,27 @@ void cBuoyancy::SimpleCalcBuoyancy(CPhysical* pPhysical)
 
     float zThresh = MinLimits.z + (MaxLimits.z - MinLimits.z) * 0.5f;
 
-    for (int32 x = 0; x < 2; x++)
+    for (int32 ix = 0; ix < 2; ix++)
     {
-        if (waterValues[x][0].z > zThresh && waterValues[x][0].z < MaxLimits.z && waterValues[x + 1][0].z > zThresh && waterValues[x + 1][0].z < MaxLimits.z)
+        if (waterValues[ix][0].z > zThresh && waterValues[ix][0].z < MaxLimits.z && waterValues[ix + 1][0].z > zThresh && waterValues[ix + 1][0].z < MaxLimits.z)
         {
-            AddSplashParticles(pPhysical, waterValues[x][0], waterValues[x + 1][0], CVector(0.0f, -1.0f, 0.0f), false);
+            AddSplashParticles(pPhysical, waterValues[ix][0], waterValues[ix + 1][0], CVector(0.0f, -1.0f, 0.0f), false);
         }
-        if (waterValues[x][2].z > zThresh && waterValues[x][2].z < MaxLimits.z && waterValues[x + 1][2].z > zThresh && waterValues[x + 1][2].z < MaxLimits.z)
+        if (waterValues[ix][2].z > zThresh && waterValues[ix][2].z < MaxLimits.z && waterValues[ix + 1][2].z > zThresh && waterValues[ix + 1][2].z < MaxLimits.z)
         {
-            AddSplashParticles(pPhysical, waterValues[x][2], waterValues[x + 1][2], CVector(0.0f, 1.0f, 0.0f), false);
+            AddSplashParticles(pPhysical, waterValues[ix][2], waterValues[ix + 1][2], CVector(0.0f, 1.0f, 0.0f), false);
         }
     }
 
-    for (int32 y = 0; y < 2; y++)
+    for (int32 iy = 0; iy < 2; iy++)
     {
-        if (waterValues[0][y].z > zThresh && waterValues[0][y].z < MaxLimits.z && waterValues[0][y + 1].z > zThresh && waterValues[0][y + 1].z < MaxLimits.z)
+        if (waterValues[0][iy].z > zThresh && waterValues[0][iy].z < MaxLimits.z && waterValues[0][iy + 1].z > zThresh && waterValues[0][iy + 1].z < MaxLimits.z)
         {
-            AddSplashParticles(pPhysical, waterValues[0][y], waterValues[0][y + 1], CVector(-1.0f, 0.0f, 0.0f), false);
+            AddSplashParticles(pPhysical, waterValues[0][iy], waterValues[0][iy + 1], CVector(-1.0f, 0.0f, 0.0f), false);
         }
-        if (waterValues[2][y].z > zThresh && waterValues[2][y].z < MaxLimits.z && waterValues[2][y + 1].z > zThresh && waterValues[2][y + 1].z < MaxLimits.z)
+        if (waterValues[2][iy].z > zThresh && waterValues[2][iy].z < MaxLimits.z && waterValues[2][iy + 1].z > zThresh && waterValues[2][iy + 1].z < MaxLimits.z)
         {
-            AddSplashParticles(pPhysical, waterValues[2][y], waterValues[2][y + 1], CVector(1.0f, 0.0f, 0.0f), false);
+            AddSplashParticles(pPhysical, waterValues[2][iy], waterValues[2][iy + 1], CVector(1.0f, 0.0f, 0.0f), false);
         }
     }
 }
@@ -510,7 +508,9 @@ void cBuoyancy::AddSplashParticles(CPhysical* pPhysical, CVector pos1, CVector p
             fxMults.m_life *= 0.5f;
         }
 
-        int32 numParticles = MAX(1, (int32)(vecLength * 2.0f));
+        // on 30 Hz ticks, see FxWheelEmitTimeStep
+        const bool bEmitTick = CTimer::GetTicks30() != 0;
+        int32 numParticles = bEmitTick ? MAX(1, (int32)(vecLength * 2.0f)) : 0;
 
         CVector vel;
         const float constA = 120.0f;
@@ -543,8 +543,8 @@ void cBuoyancy::AddSplashParticles(CPhysical* pPhysical, CVector pos1, CVector p
             CPed* pPed = (CPed*)pPhysical;
 
             CVector forward = pPhysical->GetMatrix().GetForward();
-            float angle = CGeneral::GetAngleBetweenPoints(forward.x, forward.y, 0.0f, 0.0f);
-            angle = 180.0f + CGeneral::LimitAngle(angle);
+            float angle = CMaths::GetAngleBetweenPoints(forward.x, forward.y, 0.0f, 0.0f);
+            angle = 180.0f + CMaths::LimitAngle(angle);
 
             FxPrtMult_c fxMultsWake(1.0f, 1.0f, 1.0f, 0.2f, 0.4f, 0.0f, 0.5f);
             CVector velWake(0.0f, 0.0f, 0.0f);
@@ -561,7 +561,8 @@ void cBuoyancy::AddSplashParticles(CPhysical* pPhysical, CVector pos1, CVector p
                     pos.z += 0.5f;
                 }
 
-                g_fx.m_fxSysWake->AddParticle(&pos, &velWake, 0.0f, &fxMultsWake, angle, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
+                if (bEmitTick)
+                    g_fx.m_fxSysWake->AddParticle(&pos, &velWake, 0.0f, &fxMultsWake, angle, FX_LIGHT_MULT_FULL, FX_LIGHT_MULT_LIMIT, false);
 
                 pPed->m_PedAudioEntity.AddAudioEvent(AUDIO_EVENT_PED_SWIM_WAKE, 0.0f, 1.0f, NULL, 0, 0, 0);
             }

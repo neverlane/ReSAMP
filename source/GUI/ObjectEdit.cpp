@@ -1,10 +1,13 @@
 #include "ObjectEdit.h"
 
 #include "../Collision/ColPoint.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Platform/platform.h"
 #include "../Core/Timer.h"
+#include "../ModelInfo/CustomModelSlots.h"
 #include "../Network/NetGame.h"
 #include "../Network/Pools/ObjectPool.h"
+#include "../Network/Transport/NetSend.h"
 #include "../Peds/Input/Pad.h"
 #include "../Peds/PedAttachments.h"
 #include "../World/Camera/Camera.h"
@@ -135,8 +138,6 @@ static void GuiDrawLine(float x0, float y0, float x1, float y1, float width, uin
     GuiDrawTriangle(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, argb);
 }
 
-// CObjectSelection
-
 CObjectSelection::CObjectSelection() : m_bEnabled(FALSE), m_wObjectId(INVALID_OBJECT_ID) {}
 
 void CObjectSelection::Enable(bool enable)
@@ -179,7 +180,7 @@ void CObjectSelection::DrawLabels()
     if (pObjectEdit)
         pObjectEdit->RenderAxes(object->GetMatrix(), 1.0f);
     char text[256];
-    snprintf(text, sizeof(text), "[id: %d, type: %d]\nDistance: %.2fm\n", (int)m_wObjectId, (int)object->GetModelIndex(), distance);
+    snprintf(text, sizeof(text), "[id: %d, type: %d]\nDistance: %.2fm\n", (int)m_wObjectId, (int)CCustomModelSlots::GetServerId(object->GetModelIndex()), distance);
     CVector position = object->GetPosition();
     pLabel->Draw(&position, text, 0xffd47b75, true, false);
 }
@@ -188,17 +189,9 @@ void CObjectSelection::SendNotification()
 {
     CNetObjectPool* pool = GetObjectPool();
     CObject* object = pool ? pool->GetAt(m_wObjectId) : nullptr;
-    if (!object || !pNetGame->GetRakClient())
+    if (!object)
         return;
-    CVector position = object->GetPosition();
-    RakNet::BitStream bs;
-    bs.Write((uint32)0);
-    bs.Write(m_wObjectId);
-    bs.Write((uint32)object->GetModelIndex());
-    bs.Write(position.x);
-    bs.Write(position.y);
-    bs.Write(position.z);
-    pNetGame->GetRakClient()->RPC(&RPC_EnterEditObject, &bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false);
+    CNetSend::SelectObject(m_wObjectId, (uint32)CCustomModelSlots::GetServerId(object->GetModelIndex()), object->GetPosition());
 }
 
 // escape (WM_CHAR) is the window procedure's
@@ -235,8 +228,6 @@ void CObjectSelection::Process()
     m_wObjectId = id;
     DrawLabels();
 }
-
-// CObjectEdit
 
 CObjectEdit::CObjectEdit() :
     m_nButtonW(0), m_nButtonH(0), m_nTarget(OBJECT_EDIT_NONE), m_nMode(0), m_bEditing(FALSE), m_bControlsVisible(FALSE), m_wObjectId(INVALID_OBJECT_ID), m_iAttachedSlot(0),
@@ -351,7 +342,6 @@ bool CObjectEdit::RenderAxes(const CMatrix& matrix, float axisSize)
     return TRUE;
 }
 
-// background square glyph with the control glyph over it, centred on x, y
 void CObjectEdit::DrawButton(int control, float x, float y)
 {
     uint32 background = 0x99222222, foreground = 0xff999999;
@@ -395,7 +385,6 @@ void CObjectEdit::DrawButton(int control, float x, float y)
     rect.bottom = rect.top + m_nButtonH;
 }
 
-// samp's RenderControlsForObject
 bool CObjectEdit::RenderControls(const CMatrix& matrix, float axisSize)
 {
     CreateFonts();
@@ -510,7 +499,7 @@ void CObjectEdit::ApplyObjectChanges(int axis, float difference)
     }
     else if (m_nMode == 1)
     {
-        m_fRotation[axis] = NormalizeAngle(difference * OBJECT_EDIT_ROTATION_FACTOR + m_fRotation[axis]);
+        m_fRotation[axis] = CMaths::NormalizeAngle(difference * OBJECT_EDIT_ROTATION_FACTOR + m_fRotation[axis]);
         pool->StopObject(m_wObjectId);
         pool->SetRotation(m_wObjectId, CVector(m_fRotation[0], m_fRotation[1], m_fRotation[2]));
     }
@@ -527,7 +516,7 @@ void CObjectEdit::ApplyAttachedChanges(int axis, float difference)
     else if (m_nMode == 1)
     {
         float* value = &((float*)&info->vecRot)[axis];
-        *value = NormalizeAngle(difference * OBJECT_EDIT_ROTATION_FACTOR + *value);
+        *value = CMaths::NormalizeAngle(difference * OBJECT_EDIT_ROTATION_FACTOR + *value);
     }
     else if (m_nMode == 2)
     {
@@ -543,37 +532,22 @@ void CObjectEdit::SendEditEndNotification(int status)
 {
     CNetObjectPool* pool = GetObjectPool();
     CObject* object = pool ? pool->GetAt(m_wObjectId) : nullptr;
-    if (!object || !pNetGame->GetRakClient())
+    if (!object)
         return;
     if (status == 2 && (LONG)(TickCount() - m_dwLastTick) < 250)
         return;
     m_dwLastTick = TickCount();
-    CVector position = object->GetPosition();
-    RakNet::BitStream bs;
-    bs.Write(m_bPlayerObject != FALSE);
-    bs.Write(m_wObjectId);
-    bs.Write((uint32)status);
-    bs.Write(position.x);
-    bs.Write(position.y);
-    bs.Write(position.z);
-    bs.Write(m_fRotation[0]);
-    bs.Write(m_fRotation[1]);
-    bs.Write(m_fRotation[2]);
-    pNetGame->GetRakClient()->RPC(&RPC_EditObject, &bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false);
+    CNetSend::EditObject(m_bPlayerObject != FALSE, m_wObjectId, (uint32)status, object->GetPosition(), CVector(m_fRotation[0], m_fRotation[1], m_fRotation[2]));
 }
 
 void CObjectEdit::SendAttachedEditEndNotification(int status)
 {
-    if (!pNetGame || !pNetGame->GetRakClient())
+    if (!pNetGame)
         return;
     NET_ATTACHED_OBJECT empty;
     memset(&empty, 0, sizeof(empty));
     NET_ATTACHED_OBJECT* info = GetLocalAttachedObject(m_iAttachedSlot, nullptr, nullptr);
-    RakNet::BitStream bs;
-    bs.Write((uint32)status);
-    bs.Write((uint32)m_iAttachedSlot);
-    bs.Write((const char*)(info ? info : &empty), sizeof(NET_ATTACHED_OBJECT));
-    pNetGame->GetRakClient()->RPC(&RPC_EditAttachedObject, &bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false);
+    CNetSend::EditAttachedObject((uint32)status, (uint32)m_iAttachedSlot, info ? *info : empty);
 }
 
 // a press on an axis button starts a drag, the release ends it or works the mode and save buttons;

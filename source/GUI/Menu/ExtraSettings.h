@@ -1,36 +1,36 @@
-// The extra settings, the imgui menu's graphics, audio and misc settings (GUI/Menu/GraphicsMenu.cpp): kept in extrasettings.ini
-// in the user files, beside gta_sa.set, as "[section]" and "key = value" lines
+// The graphics, sound and other settings the game didn't have: the console's variables, kept in console.cfg, that the
+// imgui menu shows too (GUI/Menu/GraphicsMenu.cpp)
 #pragma once
 
 #include "../../Core/_types.h"
 
-// the settings, CExtraSettings's indices
 enum eExtraSetting
 {
-    EXTRA_SETTING_REFLEX,            // nvidia reflex: off, on, on with boost (rw::vk::ReflexMode)
-    EXTRA_SETTING_RAY_TRACING,       // ray traced shadows: off, on
-    EXTRA_SETTING_AO,                // ambient occlusion: eAoMode
-    EXTRA_SETTING_RT_LIGHTS,         // lights with ray traced shadows, with ray tracing: off, on
-    EXTRA_SETTING_CLOUDS,            // the sky: eSkyMode
-    EXTRA_SETTING_REFLECTIONS,       // reflections: off (the env maps), screen space (the cars'), ray traced (the cars', the
-                                     // buildings' glass and the wet ground's), with ray tracing, else as screen space
-    EXTRA_SETTING_GRASS,             // the grass the plant manager scatters over the ground: off, on
-    EXTRA_SETTING_VOLUMETRIC_LIGHTS, // the lights' glow in the air, with ray tracing: off, on
-    EXTRA_SETTING_RAIN_EFFECTS,      // the rain's splashes, ripples and lit streaks: off, on
-    EXTRA_SETTING_TESSELLATION,      // the cars' and the peds' pn triangles near the camera, with tessellation: off, on
-    EXTRA_SETTING_TEXTURE_VARIATION, // stochastic sampling of models\texdb.txt's textures, with the file: off, on
-    EXTRA_SETTING_VEGETATION_WIND,   // the wind plugin's swaying of the models: off, on
-    EXTRA_SETTING_SPEED_BLUR,        // SpeedFX at the player vehicle's speed: off, on
-    EXTRA_SETTING_NITRO_BLUR,        // SpeedFX with the nos boost: off, on
-    EXTRA_SETTING_REVERB,            // the reverb from the rays around the listener, and under water: off, on
-    EXTRA_SETTING_ECHO,              // the far walls' echo: off, on
-    EXTRA_SETTING_OCCLUSION,         // sounds behind walls and under water muffled: off, on
-    EXTRA_SETTING_HRTF,              // openal's hrtf: off, on
-    EXTRA_SETTING_SWAPCHAIN_FORMAT,  // the vulkan swapchain's, at startup: bgra8, rgba8, the other one if it can't
-    EXTRA_SETTING_OCCLUSION_CULLING, // what's hidden behind the depth the gpu drew a frame or few ago isn't drawn: off, on
-    EXTRA_SETTING_BATCH_DRAWS,       // the plain opaque meshes drawn as records and indirect draws: off, on
-    EXTRA_SETTING_GPU_CULLING,       // the batched buildings and objects culled on the gpu, with the batched draws: off, on
-    EXTRA_SETTING_CHARSET,           // the servers' strings: CExtraSettings::GetCharsetName's, kept by name in the file
+    EXTRA_SETTING_REFLEX,                       // nvidia reflex: off, on, on with boost (rw::vk::ReflexMode)
+    EXTRA_SETTING_RAY_TRACING,                  // ray traced shadows: off, on
+    EXTRA_SETTING_AO,                           // ambient occlusion: eAoMode
+    EXTRA_SETTING_RT_LIGHTS,                    // lights with ray traced shadows, with ray tracing: off, on
+    EXTRA_SETTING_CLOUDS,                       // the sky: eSkyMode
+    EXTRA_SETTING_REFLECTIONS,                  // reflections: off (the env maps), screen space (the cars'), ray traced (the cars', the
+                                                // buildings' glass and the wet ground's), with ray tracing, else as screen space
+    EXTRA_SETTING_GRASS,                        // the grass the plant manager scatters over the ground: off, on
+    EXTRA_SETTING_VOLUMETRIC_LIGHTS,            // the lights' glow in the air, with ray tracing: off, on
+    EXTRA_SETTING_RAIN_EFFECTS,                 // the rain's splashes, ripples and lit streaks: off, on
+    EXTRA_SETTING_TESSELLATION,                 // the cars' and the peds' pn triangles near the camera, with tessellation: off, on
+    EXTRA_SETTING_TEXTURE_VARIATION,            // stochastic sampling of models\texdb.txt's textures, with the file: off, on
+    EXTRA_SETTING_VEGETATION_WIND,              // the wind plugin's swaying of the models: off, on
+    EXTRA_SETTING_SOFT_SHADOWS,                 // the peds', vehicles' and poles' shadow textures and the peds' real time shadows: off, on
+    EXTRA_SETTING_STENCIL_SHADOWS,              // the vehicles', trees' and poles' stencil shadows, from medium effects quality on: off, on
+    EXTRA_SETTING_HEAT_HAZE,                    // the air's shimmer in the heat, over fire and under water: off, on
+    EXTRA_SETTING_SPEED_BLUR,                   // SpeedFX at the player vehicle's speed: off, on
+    EXTRA_SETTING_NITRO_BLUR,                   // SpeedFX with the nos boost: off, on
+    EXTRA_SETTING_REVERB,                       // the reverb from the rays around the listener, and under water: off, on
+    EXTRA_SETTING_ECHO,                         // the far walls' echo: off, on
+    EXTRA_SETTING_OCCLUSION,                    // sounds behind walls and under water muffled: off, on
+    EXTRA_SETTING_HRTF,                         // openal's hrtf: off, on
+    EXTRA_SETTING_SWAPCHAIN_FORMAT,             // the vulkan swapchain's, at startup: bgra8, rgba8, the other one if it can't
+    EXTRA_SETTING_CHARSET,                      // the servers' strings: CExtraSettings::GetCharsetName's
+    EXTRA_SETTING_FOCUS_MENU,                   // the pause menu opens when the window gets the focus back, as in single player: off, on
     NUM_EXTRA_SETTINGS,
 };
 
@@ -38,18 +38,19 @@ enum eExtraSetting
 enum eAoMode
 {
     AO_MODE_OFF,
-    AO_MODE_SSAO, // screen space, rw::vk::SSAO_SIMPLE
-    AO_MODE_GTAO, // screen space, rw::vk::SSAO_GTAO
-    AO_MODE_RTAO, // ray traced
+    AO_MODE_SSAO,            // screen space, rw::vk::SSAO_SIMPLE
+    AO_MODE_GTAO,            // screen space, rw::vk::SSAO_GTAO
+    AO_MODE_RTAO,            // ray traced
 };
 
 // EXTRA_SETTING_CLOUDS's values
 enum eSkyMode
 {
     SKY_DEFAULT,
-    SKY_VOLUMETRIC_LOW, // vulkan only
+    SKY_VOLUMETRIC_LOW,            // vulkan only
     SKY_VOLUMETRIC_HIGH,
-    SKY_REAL_SKYBOX, // needs the mod's files
+    SKY_REAL_SKYBOX,            // needs the mod's files
+    SKY_NO_CLOUDS,              // the default one without its clouds
 };
 
 // fine tuning sliders, 1 is the default look
@@ -82,29 +83,18 @@ enum eExtraMultiplier
 class CExtraSettings
 {
 public:
-    // the file's values, the defaults for those it hasn't or that aren't valid
-    static void Load();
-    // the file's other lines stay as they are
-    static void Save();
+    static void Init();            // after the console's, before the device needs them
 
-    // a setting's values are 0 to this less one
     static int32 GetNumValues(int32 setting);
-    // what the device can do: one that isn't available is off
-    static bool IsAvailable(int32 setting);
-    // whether a value can be picked now, rtao only with ray tracing on
-    static bool IsValueAvailable(int32 setting, int32 value);
-    // the value in use
+    static bool IsAvailable(int32 setting);                              // what the device can do: one that isn't available is off
+    static bool IsValueAvailable(int32 setting, int32 value);            // whether a value can be picked now, rtao only with ray tracing on
     static int32 Get(int32 setting);
-    // changes and saves it, if it's available
     static void Set(int32 setting, int32 value);
-    // all of them back to their defaults, saved
     static void Reset();
 
     static float GetMultiplier(int32 multiplier);
     static void GetMultiplierRange(int32 multiplier, float* pMin, float* pMax);
-    // clamped. no save while a slider's dragged, the file would be written every frame
-    static void SetMultiplier(int32 multiplier, float value, bool bSave);
+    static void SetMultiplier(int32 multiplier, float value);
 
-    // EXTRA_SETTING_CHARSET's values, as the list shows them
     static const char* GetCharsetName(int32 value);
 };

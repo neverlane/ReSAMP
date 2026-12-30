@@ -14,15 +14,14 @@ class CAnimBlendAssociation;
 class CAnimBlendHierarchy;
 class CAnimBlendStaticAssociation;
 
-// CAnimManager's tables
-#define NUM_ANIMATIONS 2500              // ms_aAnimations, every loaded animation hierarchy
-#define NUM_ANIM_BLOCKS 180              // ms_aAnimBlocks, one per animation file (ped.ifp and the .ifp blocks)
-#define NUM_ANIM_ASSOC_DEFINITIONS 145   // ms_aAnimAssocDefinitions, animgrp.dat's groups
-#define ANIM_NAME_LENGTH 24              // an .ifp file's block, animation and node names
-#define ANIM_BLOCK_NAME_LENGTH 16        // CAnimBlock::m_name and a definition's block name
-#define ANIM_GROUP_NAME_LENGTH 16        // a definition's group name
-#define ANIM_UNCOMPRESSED_NAME_LENGTH 32 // LoadAnimFile's list of animations not to compress
-#define ANIM_BLEND_OUT_MIN_DELTA 0.05f   // BlendAnimation's slowest fade-out of the other animations
+#define NUM_ANIMATIONS 2500                         // ms_aAnimations, every loaded animation hierarchy
+#define NUM_ANIM_BLOCKS 180                         // ms_aAnimBlocks, one per animation file (ped.ifp and the .ifp blocks)
+#define NUM_ANIM_ASSOC_DEFINITIONS 145              // ms_aAnimAssocDefinitions, animgrp.dat's groups
+#define ANIM_NAME_LENGTH 24                         // an .ifp file's block, animation and node names
+#define ANIM_BLOCK_NAME_LENGTH 16                   // CAnimBlock::m_name and a definition's block name
+#define ANIM_GROUP_NAME_LENGTH 16                   // a definition's group name
+#define ANIM_UNCOMPRESSED_NAME_LENGTH 32            // LoadAnimFile's list of animations not to compress
+#define ANIM_BLEND_OUT_MIN_DELTA 0.05f              // BlendAnimation's slowest fade-out of the other animations
 
 class CAnimBlock
 {
@@ -33,7 +32,6 @@ public:
     int32 m_animIndex;
     int32 m_numAnims;
     AssocGroupId m_firstAssocGroup;
-    // the static initialiser of CAnimManager::ms_aAnimBlocks clears these two
     CAnimBlock()
     {
         m_name[0] = '\0';
@@ -156,5 +154,4 @@ protected:
     static CLinkList<CAnimBlendHierarchy*> ms_animCache;
 };
 
-// AnimManagerData.cpp's table of the standard animations
 extern CAnimManager::AnimDescriptor aStdAnimDescs[191];

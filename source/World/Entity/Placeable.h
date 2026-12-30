@@ -55,8 +55,6 @@ public:
 };
 
 void TransformPoint(rw::V3d& result, const CSimpleTransform& t, const rw::V3d& v);
-void TransformPoints(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource);
-void TransformVectors(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource);
 
 class CPlaceable
 {

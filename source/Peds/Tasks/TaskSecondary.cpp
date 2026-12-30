@@ -30,9 +30,8 @@
 #include "TaskGoTo.h"
 #include "TaskManager.h"
 
-// named float constants of this file
 static const float DEFAULT_PICKUP_SLIDE_SPEED = 0.1f;
-#define PICKUP_SLIDE_TIME_STEP 2.0f // 25 fps frame in time steps
+#define PICKUP_SLIDE_TIME_STEP 2.0f            // 25 fps frame in time steps
 #define PICKUP_LONG_SIDE_RATIO 2.0f
 #define PICKUP_UPRIGHT_MIN_UP_Z 0.9f
 #define PICKUP_GOTO_TARGET_RADIUS 0.2f
@@ -49,9 +48,6 @@ static const float DEFAULT_PICKUP_GOTO_YOFFSET = 0.4f;
 static const float DEFAULT_PICKUP_ATTACH_TIME = 0.6f;
 static const float DEFAULT_PICKUP_ATTACH_TIME_05 = 8.0f / 30.0f;
 static const float DEFAULT_PICKUP_ATTACH_TIME_105 = 0.2f;
-
-uint32 CTaskComplexGoPickUpEntity::MAX_GOTO_TIME = 5000;
-uint32 CTaskComplexGoPickUpEntity::MAX_PICKUP_TIME = 8000;
 
 static const float DUCK_MIN_MOVE_SPEED = 0.6f;
 
@@ -562,7 +558,7 @@ void CTaskSimpleHoldEntity::DropEntity(CPed* pPed, bool bAtSpeed)
         if (m_pHoldEntity->GetIsTypeObject())
         {
             CObject* pObj = (CObject*)m_pHoldEntity;
-            pObj->m_pNOCollisionVehicle = pPed;
+            pObj->SetNoCollisionWith(pPed);
 
             if (pObj->m_nPhysicalFlags.bInfiniteMass && bAtSpeed)
             {
@@ -1223,7 +1219,7 @@ CTask* CTaskComplexGoPickUpEntity::ControlSubTask(CPed* pPed)
                         CVector2D vecStick(pPad->GetPedWalkLeftRight(), pPad->GetPedWalkUpDown());
                         float fInputMag = vecStick.Magnitude() / PAD_STICK_RANGE;
                         float fTargetHeading = CMaths::ATan2(-(pTaskGoTo->GetTarget().x - pPed->GetPosition().x), pTaskGoTo->GetTarget().y - pPed->GetPosition().y);
-                        float fInputDirn = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vecStick.x, vecStick.y) - TheCamera.Orientation;
+                        float fInputDirn = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vecStick.x, vecStick.y) - pPed->GetAim().fOrientation;
                         if (fInputDirn > fTargetHeading + PI)
                             fInputDirn -= TWOPI;
                         else if (fInputDirn < fTargetHeading - PI)

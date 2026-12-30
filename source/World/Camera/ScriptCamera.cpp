@@ -5,24 +5,20 @@
 #include "../Objects/Object.h"
 #include "Camera.h"
 
-// ---- scripted camera (sa-mp's CCamera wrapper) ----
-static uint16 s_wCameraObject = 0xFFFF; // AttachCameraToObject target
+static uint16 s_wCameraObject = 0xFFFF;            // AttachCameraToObject target
 
-// sa-mp's g_cameraStop (opcode 0x925): drop any running vector move/track
 void ScriptCameraStop()
 {
     TheCamera.InitialiseScriptableComponents();
     s_wCameraObject = 0xFFFF;
 }
 
-// as sa-mp's CCamera::Restore before a jump cut restore
 void ScriptCameraRestore()
 {
     TheCamera.PersistPosition(false);
     ScriptCameraStop();
 }
 
-// sa-mp's CCamera::Restore: 0930(0), 0925, detach, 0373 and 02eb
 void ScriptCameraRestoreFull()
 {
     ScriptCameraRestore();
@@ -30,7 +26,7 @@ void ScriptCameraRestoreFull()
     TheCamera.Restore();
 }
 
-// InterpolateCameraPos: opcodes 0x925, 0x930 and 0x936; the mode goes in as the smooth-ends flag
+// the mode goes in as the smooth-ends flag
 void ScriptCameraMoveVector(const CVector& vecFrom, const CVector& vecTo, int iTime, int iMode)
 {
     TheCamera.InitialiseScriptableComponents();
@@ -39,7 +35,6 @@ void ScriptCameraMoveVector(const CVector& vecFrom, const CVector& vecTo, int iT
     TheCamera.VectorMoveLinear(&to, &from, (float)iTime, iMode != 0);
 }
 
-// InterpolateCameraLookAt: opcodes 0x92f and 0x920
 void ScriptCameraTrackVector(const CVector& vecFrom, const CVector& vecTo, int iTime, int iMode)
 {
     TheCamera.PersistLookAt(true);
@@ -64,7 +59,6 @@ void ScriptCameraDetachFromObject(uint16 wObjectID)
         s_wCameraObject = 0xFFFF;
 }
 
-// as sa-mp's CCamera::SetToOwner, every frame: the camera sits on the attached object
 void ProcessScriptCamera()
 {
     if (s_wCameraObject == 0xFFFF)

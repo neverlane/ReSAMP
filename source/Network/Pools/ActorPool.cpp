@@ -29,7 +29,7 @@ CActorPool::~CActorPool()
         Delete((uint16)i);
 }
 
-bool CActorPool::New(NEW_ACTOR* pNewActor)
+bool CActorPool::New(const NEW_ACTOR* pNewActor)
 {
     uint16 wActorID = pNewActor->wActorID;
     if (wActorID >= MAX_ACTORS)

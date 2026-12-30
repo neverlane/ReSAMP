@@ -9,7 +9,8 @@ class CDummy : public CEntity
 public:
     CDummy();
     virtual ~CDummy();
-    static void* operator new(size_t nSize);
+    // NULL when the pool is full, noexcept has new check it before the constructor runs
+    static void* operator new(size_t nSize) noexcept;
     static void operator delete(void* pVoid);
 };
 

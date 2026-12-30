@@ -35,8 +35,7 @@ enum eVisibleArea
     MAX_VISIBLE_AREAS,
 };
 
-// the CD stream's channels; the stencil shadows' light direction, from the time cycle's shadow direction
-#define GAME_NUM_CD_STREAM_CHANNELS 5
+#define GAME_NUM_CD_STREAM_CHANNELS 33
 #define GAME_STENCIL_SHADOW_DIR_SCALE 2.0f
 #define GAME_STENCIL_SHADOW_DIR_Z (-1.5f)
 
@@ -62,5 +61,4 @@ public:
     static bool Shutdown();
 };
 
-// the txd slot of the game's own textures
-extern "C" int32 gameTxdSlot;
+extern "C" int32 gameTxdSlot;            // the txd slot of the game's own textures

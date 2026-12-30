@@ -1,4 +1,3 @@
-// places and sizes on the 640 x 448 screen scaled to the real one
 #pragma once
 
 #include "Draw.h"
@@ -7,7 +6,6 @@
 #define DEFAULT_SCREEN_WIDTH 640.0f
 #define DEFAULT_SCREEN_HEIGHT 448.0f
 
-// a size on a 640 x 448 screen scaled to this one
 #define SCREEN_SCALE_X(a) ((a) * ((float)CDraw::GetScreenWidth() / DEFAULT_SCREEN_WIDTH))
 #define SCREEN_SCALE_Y(a) ((a) * ((float)CDraw::GetScreenHeight() / DEFAULT_SCREEN_HEIGHT))
 
@@ -16,8 +14,7 @@
 // high, the whole scaled by the largest ScreenScale that fits, with places anchored to the screen's left, right, top,
 // bottom or centre; full-screen things and sa-mp's textdraws keep SCREEN_SCALE_X / SCREEN_SCALE_Y
 
-// a 640 x 448 unit's width over its height on a 16:9 screen
-#define SCREEN_UNIT_ASPECT ((16.0f / 9.0f) / (DEFAULT_SCREEN_WIDTH / DEFAULT_SCREEN_HEIGHT))
+#define SCREEN_UNIT_ASPECT ((16.0f / 9.0f) / (DEFAULT_SCREEN_WIDTH / DEFAULT_SCREEN_HEIGHT))            // a 640 x 448 unit's width over its height on a 16:9 screen
 
 // pixels per vertical unit (a horizontal unit is SCREEN_UNIT_ASPECT of them)
 inline float ScreenScale()
@@ -77,5 +74,4 @@ inline float gfHudScaleY = 1.0f / DEFAULT_SCREEN_HEIGHT;
 // `screenHeight - HUD_SCALE_Y(a)` places then stay anchored to the right and the bottom)
 #define HUD_SCALE_X(a) ScreenSizeX(a)
 #define HUD_SCALE_Y(a) ScreenSizeY(a)
-// a width as many pixels as the same height, for what stays round (the radar, its blips, the crosshair, the scope)
-#define HUD_SCALE_SQUARE(a) ScreenSizeY(a)
+#define HUD_SCALE_SQUARE(a) ScreenSizeY(a)            // a width as many pixels as the same height, for what stays round (the radar, its blips, the crosshair, the scope)

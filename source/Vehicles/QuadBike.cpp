@@ -50,7 +50,7 @@ void CQuadBike::ResetSuspension()
 
 CVector vecQuadResistance(0.995f, 0.995f, 1.0f);
 
-bool bDoQuadDamping = true;
+static const bool bDoQuadDamping = true;
 
 static const float QUAD_RESISTANCE_INAIR_X = 0.995f;
 static const float QUAD_SPEED_DAMP_X = 0.5f;
@@ -119,42 +119,41 @@ static const float QUAD_MOUSE_STEER_MULT = -0.0035f;
 static const float QUAD_MOUSE_STEER_RETURN_LIMIT = 0.35f;
 static const float QUAD_MOUSE_STEER_RETURN_RATE = 0.98f;
 
-void CQuadBike::ProcessControlInputs(uint8 CtrlNum)
+void CQuadBike::ProcessControlInputs(CPad* pPad)
 {
-    CAutomobile::ProcessControlInputs(CtrlNum);
+    CAutomobile::ProcessControlInputs(pPad);
 
-    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseSteering)
+    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseSteering && !HasRemoteDriver())
     {
-        if (CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x != 0.0f || CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y != 0.0f ||
-            (CMaths::Abs(fSteer) > 0.0f && CVehicle::m_nLastControlInput == 2 && CPad::GetPad(CtrlNum)->GetSteeringLeftRight() == 0 &&
-             CPad::GetPad(CtrlNum)->GetSteeringUpDown() == 0))
+        if (pPad->GetAmountMouseMoved().x != 0.0f || pPad->GetAmountMouseMoved().y != 0.0f ||
+            (CMaths::Abs(fSteer) > 0.0f && CVehicle::m_nLastControlInput == 2 && pPad->GetSteeringLeftRight() == 0 && pPad->GetSteeringUpDown() == 0))
         {
             CVehicle::m_nLastControlInput = 2;
 
-            if (!CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
+            if (!pPad->NewState.m_bVehicleMouseLook)
             {
-                RideAnimData.m_fLeanFwd += CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y * QUAD_MOUSE_STEER_MULT;
+                RideAnimData.m_fLeanFwd += pPad->GetAmountMouseMoved().y * QUAD_MOUSE_STEER_MULT;
             }
 
-            if (CMaths::Abs(RideAnimData.m_fLeanFwd) < QUAD_MOUSE_STEER_RETURN_LIMIT || CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
+            if (CMaths::Abs(RideAnimData.m_fLeanFwd) < QUAD_MOUSE_STEER_RETURN_LIMIT || pPad->NewState.m_bVehicleMouseLook)
             {
                 RideAnimData.m_fLeanFwd *= CMaths::Pow(QUAD_MOUSE_STEER_RETURN_RATE, CTimer::GetTimeStep());
             }
         }
-        else if (CPad::GetPad(CtrlNum)->GetSteeringUpDown() != 0 || CVehicle::m_nLastControlInput != 2)
+        else if (pPad->GetSteeringUpDown() != 0 || CVehicle::m_nLastControlInput != 2)
         {
             CVehicle::m_nLastControlInput = 0;
-            RideAnimData.m_fLeanFwd += (-CPad::GetPad(CtrlNum)->GetSteeringUpDown() * (1.0f / PAD_STICK_RANGE) - RideAnimData.m_fLeanFwd) * 0.2f * CTimer::GetTimeStep();
+            RideAnimData.m_fLeanFwd += (-pPad->GetSteeringUpDown() * (1.0f / PAD_STICK_RANGE) - RideAnimData.m_fLeanFwd) * 0.2f * CTimer::GetTimeStep();
         }
     }
     else
     {
-        RideAnimData.m_fLeanFwd += (-CPad::GetPad(CtrlNum)->GetSteeringUpDown() * (1.0f / PAD_STICK_RANGE) - RideAnimData.m_fLeanFwd) * 0.2f * CTimer::GetTimeStep();
+        RideAnimData.m_fLeanFwd += (-pPad->GetSteeringUpDown() * (1.0f / PAD_STICK_RANGE) - RideAnimData.m_fLeanFwd) * 0.2f * CTimer::GetTimeStep();
     }
 
     RideAnimData.m_fLeanFwd = MIN(MAX(RideAnimData.m_fLeanFwd, -1.0f), 1.0f);
 
-    if (CPad::GetPad(CtrlNum)->DisablePlayerControls)
+    if (pPad->DisablePlayerControls)
     {
         RideAnimData.m_fLeanFwd = 0.0f;
     }
@@ -173,7 +172,6 @@ void CQuadBike::ProcessDrivingAnims(CPed* pPed, bool playRadioAnim)
     }
 }
 
-// the mouse turns the quad in the air when it's on for the camera
 bool CQuadBike::ProcessAI(uint32& nProcContFlags)
 {
     if (GetStatus() != STATUS_PLAYER)
@@ -201,7 +199,7 @@ bool CQuadBike::ProcessAI(uint32& nProcContFlags)
 
             if (pDriver && pDriver->IsPlayer())
             {
-                ProcessControlInputs(((CPlayerPed*)pDriver)->m_nPedType);
+                ProcessControlInputs(GetDriverPad());
                 pPad = ((CPlayerPed*)pDriver)->GetPadFromPlayer();
             }
 
@@ -241,9 +239,9 @@ bool CQuadBike::ProcessAI(uint32& nProcContFlags)
                 float fStickX = pPad->GetSteeringLeftRight() * (1.0f / PAD_STICK_RANGE);
 
                 // silentpatch: only with steer with mouse on, the camera mouse spun it
-                if (CVehicle::m_bEnableMouseSteering && CMaths::Abs(fStickX) < 0.05f)
+                if (CVehicle::m_bEnableMouseSteering && !HasRemoteDriver() && CMaths::Abs(fStickX) < 0.05f)
                 {
-                    fStickX = CMaths::Min(1.5f, CMaths::Max(-1.5f, pPad->GetAmountMouseMoved().x * QUAD_INAIR_MOUSE_MULT));
+                    fStickX = CMaths::Min(1.5f, CMaths::Max(-1.5f, pPad->GetAmountMouseMoved().x * QUAD_INAIR_MOUSE_MULT / MAX(0.01f, CTimer::GetTimeStepRatio30())));
                 }
 
                 if (GetIsHandbrakeOn())
@@ -277,7 +275,7 @@ bool CQuadBike::ProcessAI(uint32& nProcContFlags)
     return false;
 }
 
-float QUAD_HBSTEER_ANIM_MULT = -0.4f;
+static const float QUAD_HBSTEER_ANIM_MULT = -0.4f;
 
 void CQuadBike::PreRender()
 {

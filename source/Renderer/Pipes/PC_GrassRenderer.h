@@ -50,7 +50,6 @@ public:
     static void SetCurrentScanCode(uint16 currScanCode);
 };
 
-// the plant model sets (CPPTriPlantBuffer's m_pPlantModelsTab)
 enum
 {
     PPPLANTBUF_MODEL_SET0,
@@ -59,9 +58,7 @@ enum
     PPPLANTBUF_MODEL_SET3,
 };
 
-// the plants CPPTriPlantBuffer holds before it draws them
 #define PPTRIPLANT_BUFFER_SIZE 32
-// CPPTriPlantBuffer's model sets, one per PPPLANTBUF_MODEL_SET
 #define NUM_PPPLANTBUF_MODEL_SETS 4
 // CGrassRenderer's alpha distances: m_farDist's start value, the ones CPlantMgr::Initialise sets, and the distance past
 // the far one over which the plants fade out

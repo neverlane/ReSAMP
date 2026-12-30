@@ -13,7 +13,6 @@
 #include "../../ModelInfo/ModelIds.h"
 #include "../../ModelInfo/PedModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
-#include "../../Renderer/World/Shadows.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../Weapons/WeaponInfo.h"
 #include "../../World/2dEffect.h"
@@ -22,6 +21,7 @@
 #include "../../World/EntryExits.h"
 #include "../../World/Fire.h"
 #include "../../World/Objects/Object.h"
+#include "../../World/Scene/Shadows.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/TrafficLights.h"
 #include "../../World/Water/WaterLevel.h"
@@ -113,8 +113,8 @@ bool CTaskSimpleOnEscalator::ProcessPed(CPed* pPed)
     {
         // face the way the step moves
         CPhysical* pPhysical = (CPhysical*)pPed->m_pEntityStandingOn;
-        float fDesiredHeading = CGeneral::GetRadianAngleBetweenPoints(pPhysical->m_vecMoveSpeed.x, pPhysical->m_vecMoveSpeed.y, 0.0f, 0.0f);
-        pPed->SetDesiredHeading(CGeneral::LimitRadianAngle(fDesiredHeading));
+        float fDesiredHeading = CMaths::GetRadianAngleBetweenPoints(pPhysical->m_vecMoveSpeed.x, pPhysical->m_vecMoveSpeed.y, 0.0f, 0.0f);
+        pPed->SetDesiredHeading(CMaths::LimitRadianAngle(fDesiredHeading));
         return false;
     }
     return true;
@@ -233,7 +233,6 @@ CTask* CTaskComplexDieInCar::CreateFirstSubTask(CPed* pPed)
 {
     pPed->SetPedState(PED_DIE);
     CTask* pFirstSubTask;
-    // sa-mp: the second-hand damage events the other occupants got were never accepted, so none is sent
 
     if (!pPed->m_nPedFlags.bForceDieInCar && m_eMeansOfDeath != WEAPONTYPE_EXPLOSION && pPed->m_pMyVehicle->GetVehicleType() != VEHICLE_TYPE_PLANE &&
         pPed->m_pMyVehicle->GetVehicleType() != VEHICLE_TYPE_HELI)
@@ -338,7 +337,7 @@ bool CTaskSimpleDrownInCar::ProcessPed(CPed* pPed)
 {
     pPed->SetPedState(PED_DIE);
     pPed->m_nPedFlags.bIsInTheAir = false;
-    if (pPed == FindPlayerPed())
+    if (pPed->IsPlayer())
         pPed->m_pMyVehicle->SetStatus(STATUS_PLAYER_DISABLED);
     CEventDeath event(true);
     pPed->GetPedIntelligence()->AddEvent(event, false);
@@ -963,7 +962,6 @@ bool CTaskSimpleIKChain::ProcessPed(CPed* pPed)
             return true;
         if (!CreateIKChain(pPed))
             return true;
-        int32 currTime = CTimer::GetTimeInMilliseconds();
         if (-1 == m_time)
             m_endTime = m_time;
         else
@@ -1197,7 +1195,7 @@ CTaskComplexUseMobilePhone::~CTaskComplexUseMobilePhone() {}
 
 void CTaskComplexUseMobilePhone::RemovePhoneModel(CPed* pPed)
 {
-    if (CStreaming::HasModelLoaded(330)) // sa-mp: the phone model may not be loaded
+    if (CStreaming::HasModelLoaded(330))            // sa-mp: the phone model may not be loaded
         pPed->RemoveWeaponModel(330);
     pPed->SetCurrentWeapon(pPed->m_eStoredWeapon);
     pPed->m_eStoredWeapon = WEAPONTYPE_UNIDENTIFIED;
@@ -1299,7 +1297,7 @@ CTask* CTaskComplexUseMobilePhone::CreateFirstSubTask(CPed* pPed)
     if (pPed->GetPlayerData())
         pPed->GetPlayerData()->m_bDontAllowWeaponChange = true;
     if (pPed->IsPlayer())
-        TheCamera.ClearPlayerWeaponMode();
+        pPed->ClearWeaponCamMode();
     CTaskSimpleStandStill taskStandStill(0, false, false, 8.0f);
     taskStandStill.ProcessPed(pPed);
     return new CTaskSimpleRunAnim(ANIM_STD_PED, ANIM_STD_PHONE_IN, 4.0f, CTaskTypes::TASK_SIMPLE_PHONE_IN, "PhoneIn", false);
@@ -1318,7 +1316,7 @@ CTask* CTaskComplexUseMobilePhone::ControlSubTask(CPed* pPed)
         {
             if (pStartAnim->GetCurrentTime() >= PHONE_IN_MODEL_ANIM_TIME)
             {
-                if (CStreaming::HasModelLoaded(330)) // sa-mp: the phone model may not be loaded
+                if (CStreaming::HasModelLoaded(330))            // sa-mp: the phone model may not be loaded
                     pPed->AddWeaponModel(330);
             }
         }

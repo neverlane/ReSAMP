@@ -8,7 +8,6 @@
 
 #define MAX_TEXT 4096
 
-// from OnLoad on
 extern ISamp* g_samp;
 extern ISampScreen* g_screen;
 
@@ -24,13 +23,9 @@ void RegisterCommands(const tCommand (&commands)[N])
     RegisterCommands(commands, N);
 }
 
-// arguments
-
 std::string ReadString(CScript* pScript);
-// a format string and its arguments, as 0AD3's
-std::string ReadFormatted(CScript* pScript);
-// an output of no known type: a string variable gets text, anything else the number
-void WriteAny(CScript* pScript, int32 value, const char* pText = "");
+std::string ReadFormatted(CScript* pScript);                                     // a format string and its arguments, as 0AD3's
+void WriteAny(CScript* pScript, int32 value, const char* pText = "");            // an output of no known type: a string variable gets text, anything else the number
 bool IsTextLabelVariable(uint8 type);
 
 // a number is the string's address, results may point into it
@@ -38,21 +33,15 @@ struct tStringArg
 {
     char buffer[MAX_TEXT];
     char* p;
-    // where p is in the scripts' memory, 0 for a literal's copy
-    uint32 address;
+    uint32 address;            // where p is in the scripts' memory, 0 for a literal's copy
 };
 void ReadPointerArg(CScript* pScript, tStringArg* pArg, bool bWrite = false);
-// a pointer into the argument as an address
 uint32 StringArgPointer(const tStringArg& arg, const char* p);
-// a destination address and the room from it, NULL if it isn't writable memory
-char* ReadDestination(CScript* pScript, size_t* pAvailable);
-// a copy handed out by its address, good for the next 16 of them
-uint32 StringPointer(const char* pText);
+char* ReadDestination(CScript* pScript, size_t* pAvailable);            // a destination address and the room from it, NULL if it isn't writable memory
+uint32 StringPointer(const char* pText);                                // a copy handed out by its address, good for the next 16 of them
 
-// the gui's and the console's texts are utf-8
 std::string ToUtf8(const char* pText);
 std::string FromUtf8(const char* pText);
-// a name the commands are kept under
 
 // callbacks: the script from a label until a command ends it. That one's result, -1 if none did
 
@@ -64,14 +53,10 @@ enum
     CALLBACK_FUNCTION_RETURN,
 };
 int8 RunCallback(CScript* pScript, int32 label);
-// false if the script isn't in one
 bool EndCallback(CScript* pScript, int8 result);
 
-// what 0B35 gives: the last chat or console command's parameters
 void SetCommandParams(const char* pParams);
 uint32 GetCommandParamsAddress();
-
-// each file's commands, what goes with a script and what goes with the game
 
 void RegisterSampCommands();
 void SampScriptEnded(CScript* pScript);
@@ -102,6 +87,5 @@ void DialogStop();
 
 void RegisterRenderCommands();
 void RenderDraw();
-// what the commands drew is for one frame
 void RenderClear();
 void RenderStop();

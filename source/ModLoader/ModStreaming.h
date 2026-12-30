@@ -10,13 +10,11 @@ class CDirectory;
 class CModStreaming
 {
 public:
-    // CStreaming::LoadCdDirectory's, after the images' own directories
-    static void LoadCdDirectory();
+    static void LoadCdDirectory();            // CStreaming::LoadCdDirectory's, after the images' own directories
     // CModFiles::Rescan's: the entries follow the mods' files again. Loaded resources keep what they have until
     // they're streamed in again; a new slot (a texture, collision or ipl name the game hasn't got) waits for a restart
     static void Refresh();
-    // CClothesBuilder::LoadCdDirectory's: the mods' clothes into player.img's directory
-    static void AddClothes(CDirectory& dir);
+    static void AddClothes(CDirectory& dir);            // CClothesBuilder::LoadCdDirectory's: the mods' clothes into player.img's directory
     // a level's loose file (gta.dat's TEXDICTION, MODELFILE, HIERFILE and COLFILE): a mod's streamed file of that
     // name, which then stays out of the streaming. pFilename itself when there's none
     static const char* FindLevelFile(const char* pFilename);

@@ -27,13 +27,11 @@ public:
     bool IsFullyOpen() const;
 };
 
-// CDoor's swing
-// m_nAxis, the axis the door turns about (the vehicles' Process code builds the frame's rotation from it)
+// m_nAxis, the axis the door turns about
 #define DOOR_AXIS_X 0
 #define DOOR_AXIS_Y 1
 #define DOOR_AXIS_Z 2
-// m_nDirn's low four bits: the direction the door's edge points from its hinge, along which the vehicle's acceleration
-// turns it
+// m_nDirn's low four bits: where the door's edge points from its hinge
 #define DOOR_DIRN_POS_X 0
 #define DOOR_DIRN_POS_Y 1
 #define DOOR_DIRN_POS_Z 2
@@ -44,30 +42,24 @@ public:
 // m_nDirn's flags above them (CDoor::Init's nExtraFlags)
 // a door: shut fast, it latches (Process returns true, state DOOR_STATE_SLAMMED_SHUT)
 #define DOOR_FLAG_LATCHES 0x10
-// a bonnet: a fifth of the gravity, and it bounces back harder off its closed angle
-#define DOOR_FLAG_BONNET 0x20
-// springs back to angle 0, slowly (CAutomobile's ChassisDoor on HF_SWINGING_CHASSIS cars)
-#define DOOR_FLAG_SPRING 0x40
+#define DOOR_FLAG_BONNET 0x20            // a bonnet: a fifth of the gravity, and it bounces back harder off its closed angle
+#define DOOR_FLAG_SPRING 0x40            // springs back to angle 0, slowly (CAutomobile's ChassisDoor on HF_SWINGING_CHASSIS cars)
 // m_nDoorState isn't updated: the owner sets it (ChassisDoor's state 1 makes the chassis swing; a script command sets it
 // too)
 #define DOOR_FLAG_KEEP_STATE 0x80
-// capped at a slower turn speed than DOOR_SPEED_MAX_CAPPED (ChassisDoor on model 544)
-#define DOOR_FLAG_SLOW 0x100
+#define DOOR_FLAG_SLOW 0x100            // capped at a slower turn speed than DOOR_SPEED_MAX_CAPPED (ChassisDoor on model 544)
 // m_nDoorState: what the door's last Process (or Open) did
 #define DOOR_STATE_SWINGING 0
 #define DOOR_STATE_HIT_OPEN 1
 #define DOOR_STATE_HIT_CLOSED 2
 #define DOOR_STATE_SLAMMED_SHUT 4
-// CDoor::Process: what the turn speed is multiplied by when the door hits its open angle, and its closed angle (a
-// bonnet's and any other's) without latching
-#define DOOR_HIT_OPEN_BOUNCE (-0.8f)
+#define DOOR_HIT_OPEN_BOUNCE (-0.8f)            // multiplies the turn speed when the door hits its open angle
 #define DOOR_BONNET_HIT_CLOSED_BOUNCE (-0.9f)
 #define DOOR_HIT_CLOSED_BOUNCE (-0.4f)
 
 class CDoor
 {
 public:
-    // clears the door with a memset
     CDoor()
     {
         memset(this, 0, sizeof(CDoor));
@@ -80,7 +72,7 @@ public:
     float m_fAngle;
     float m_fPrevAngle;
     float m_fAngVel;
-    static float DOOR_SPEED_MAX_CAPPED;
+    static constexpr float DOOR_SPEED_MAX_CAPPED = 0.5f;
     void Init(float fOpen, float fClosed, uint8 nDirn, uint8 nAxis, uint16 nExtraFlags)
     {
         m_fOpenAngle = fOpen;
@@ -139,11 +131,11 @@ public:
     float m_fBounceApplyMult;
     CVector m_vecBounceAngle;
     CVector m_vecBounceTurnSpeed;
-    static float BOUNCE_SPRING_DAMP_MULT;
-    static float BOUNCE_SPRING_RETURN_MULT;
-    static float BOUNCE_VEL_CHANGE_LIMIT;
-    static float BOUNCE_HANGING_DAMP_MULT;
-    static float BOUNCE_HANGING_RETURN_MULT;
+    static constexpr float BOUNCE_SPRING_DAMP_MULT = 0.95f;
+    static constexpr float BOUNCE_SPRING_RETURN_MULT = 0.1f;
+    static constexpr float BOUNCE_VEL_CHANGE_LIMIT = 0.1f;
+    static constexpr float BOUNCE_HANGING_DAMP_MULT = 0.98f;
+    static constexpr float BOUNCE_HANGING_RETURN_MULT = 0.02f;
     void SetPanel(int16 nIndex, int16 nAxis, float fMult);
     int16 GetCompIndex() const
     {

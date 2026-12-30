@@ -3,17 +3,16 @@
 #include "../../Core/_types.h"
 #include "AEAudioMixer.h"
 
+#include <atomic>
+
 class CVector;
 
-// defined in AEAudioChannel.cpp
-extern int g_numSoundChannelsUsed;
+extern std::atomic<int> g_numSoundChannelsUsed;
 
 class CAEAudioChannel
 {
 protected:
-    // the mixer's buffer (AEAudioMixer.h) in place of DirectSound's; a 3D buffer pans by SetPosition
-    CAESoundBuffer* m_pSoundBuffer;
-    uint8 _pad10[0x14]; // not worked out yet
+    CAESoundBuffer* m_pSoundBuffer;            // the mixer's buffer (AEAudioMixer.h) in place of DirectSound's; a 3D buffer pans by SetPosition
     uint32 m_dwTotalBufferBytes;
     uint32 m_dwBufSize;
     float m_fVol;
@@ -23,7 +22,7 @@ protected:
     bool m_bLooping;
     bool m_bShouldStop;
     bool m_bShouldPlay;
-    tAEWaveFormat m_WaveFormat; // a packed WAVEFORMATEX in the original
+    tAEWaveFormat m_WaveFormat;            // a packed WAVEFORMATEX in the original
     uint32 m_dwBufferStatus;
 
 public:
@@ -45,17 +44,13 @@ public:
     virtual void SetFrequencyScalingFactor(float fScalingFactor);
     // whether the sound goes to the reverb, EAX's source room. SetReverbAndDepth's reverb is the mixer's own
     void UpdateEnvironmentWithSoundType(bool bReverb);
-    // the buffer's low pass (CAESoundBuffer::SetLowPass)
     void SetLowPass(float gain, float gainHF);
-    // the buffer's size (CAESoundBuffer::SetRadius)
     void SetRadius(float radius);
 
 protected:
     void UpdateStatus();
     int16 ConvertFromBytesToMS(uint32 dwBytes);
     int32 ConvertFromMsToBytes(uint32 dwMs);
-    // the mixer's buffers are never lost, so RestoreBuffer and Lost are gone
-    uint32 GetCurrentPlaybackPosition();
-    // releases the buffer, where the original releases its DirectSound buffer and 3D buffer
+    uint32 GetCurrentPlaybackPosition();            // the mixer's buffers are never lost, so RestoreBuffer and Lost are gone
     void ReleaseBuffer();
 };

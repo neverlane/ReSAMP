@@ -1,36 +1,43 @@
 #include "CollisionGrid.h"
 
 #include "../Core/Templates/PtrList.h"
+#include "../ModelInfo/VehicleModelInfo.h"
 #include "../Peds/Ped.h"
 #include "../Peds/PlayerPed.h"
 #include "../Vehicles/Vehicle.h"
 #include "../World/EntryInfoNode.h"
 #include "../World/Pools.h"
+#include "../World/World.h"
+#include "ColModel.h"
+#include "Collision.h"
+#include "CollisionCrowd.h"
 
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 
 #include <vector>
 
-// cells of 4 metres, an entity is in every cell its bound sphere's square overlaps. Cells share buckets by a hash, a
-// bucket only gives candidates and each is checked against the list it has to be in
-static constexpr float CELL_SIZE = 4.0f;
-static constexpr int32 NUM_BUCKETS = 4096;
-
 bool CCollisionGrid::ms_bActive;
-uint32 CCollisionGrid::ms_nBoundsStamp;
 
 struct CGridEntry
 {
-    bool bInGrid;
-    int32 nLeft, nBottom, nRight, nTop;
+    // in aSpheres, -1 when it's in no sector
+    int32 nPlace;
     uint32 nFoundStamp;
 };
 
+struct CGridSphere
+{
+    CVector centre;
+    float radius;
+};
+
+// the bound spheres of those there are, in a row: going through all of them is quicker than gathering an entity from
+// each of the cells it lies in
 struct CGrid
 {
-    std::vector<int16> aBuckets[NUM_BUCKETS];
-    std::vector<int16> aUsedBuckets;
+    std::vector<CGridSphere> aSpheres;
+    std::vector<int32> aIndices;
     CGridEntry* pEntries;
     bool bVehicles;
 
@@ -72,75 +79,65 @@ struct CSectorBound
 
 struct CSectorBounds
 {
+    // of the collision they were made with (an object's) or of the buildings, 0 when the list changed
     uint32 nStamp;
+    uint32 nFrame;
+    uint32 nChanges;
     std::vector<CSectorBound> aBounds;
 };
 
 static const size_t MAX_SECTORS_KEPT = 256;
 static std::unordered_map<CPtrList*, CSectorBounds> gaSectorBounds;
-// buildings don't change during the passes, theirs are good from here on
-static uint32 gnBeginStamp;
 
-static int32 CellFromCoord(float f)
-{
-    return (int32)CMaths::Floor(f / CELL_SIZE);
-}
+// goes up with every change of the buildings or the collision that's loaded
+static uint32 s_nBuildingsStamp = 1;
+static uint32 s_nFrame;
+// a static object (a pickup on the water) may be moved without a word to anyone, so the objects' bounds aren't kept longer
+static const uint32 OBJECT_BOUNDS_FRAMES = 8;
+static uint32 s_nBoundsGeneration;
 
-static std::vector<int16>& GetBucket(CGrid& grid, int32 x, int32 y)
+struct SBuildingNear
 {
-    uint32 hash = ((uint32)x * 73856093u) ^ ((uint32)y * 19349663u);
-    return grid.aBuckets[hash & (NUM_BUCKETS - 1)];
-}
+    CEntity* pBuilding = nullptr;
+    uint32 nStamp = 0;
+    CVector vecCentre;
+    float fRadius = 0.0f;
+    bool bNothing = false;
+};
+static const int32 MAX_BUILDINGS_NEAR = 12;
+struct SBuildingsNear
+{
+    SBuildingNear aNear[MAX_BUILDINGS_NEAR];
+    int32 nNext = 0;
+};
+static SBuildingsNear s_aPedBuildings[NUM_PEDS];
+static SBuildingsNear s_aVehicleBuildings[NUM_VEHICLES];
+
+// GetIsTouching has the last word, the searches only have to never leave out one it takes
+static constexpr float NEAR_SLACK = 0.05f;
 
 static void AddEntity(CGrid& grid, CPhysical* pPhysical, int32 index)
 {
-    CVector centre;
-    pPhysical->GetBoundCentre(centre);
-    float radius = pPhysical->GetBoundRadius();
+    CGridSphere sphere;
+    pPhysical->GetBoundSphere(sphere.centre, sphere.radius);
 
-    CGridEntry& entry = grid.pEntries[index];
-    entry.bInGrid = true;
-    entry.nLeft = CellFromCoord(centre.x - radius);
-    entry.nRight = CellFromCoord(centre.x + radius);
-    entry.nBottom = CellFromCoord(centre.y - radius);
-    entry.nTop = CellFromCoord(centre.y + radius);
-
-    for (int32 y = entry.nBottom; y <= entry.nTop; y++)
-    {
-        for (int32 x = entry.nLeft; x <= entry.nRight; x++)
-        {
-            std::vector<int16>& bucket = GetBucket(grid, x, y);
-            if (bucket.empty())
-                grid.aUsedBuckets.push_back((int16)(&bucket - grid.aBuckets));
-            bucket.push_back((int16)index);
-        }
-    }
+    grid.pEntries[index].nPlace = (int32)grid.aSpheres.size();
+    grid.aSpheres.push_back(sphere);
+    grid.aIndices.push_back(index);
 }
 
 static void RemoveEntity(CGrid& grid, int32 index)
 {
-    CGridEntry& entry = grid.pEntries[index];
-    if (!entry.bInGrid)
+    int32 nPlace = grid.pEntries[index].nPlace;
+    if (nPlace < 0)
         return;
-    entry.bInGrid = false;
 
-    for (int32 y = entry.nBottom; y <= entry.nTop; y++)
-    {
-        for (int32 x = entry.nLeft; x <= entry.nRight; x++)
-        {
-            // an entity overlapping two cells of one bucket is in it twice, each cell takes one out
-            std::vector<int16>& bucket = GetBucket(grid, x, y);
-            for (size_t i = 0; i < bucket.size(); i++)
-            {
-                if (bucket[i] == index)
-                {
-                    bucket[i] = bucket.back();
-                    bucket.pop_back();
-                    break;
-                }
-            }
-        }
-    }
+    grid.aSpheres[nPlace] = grid.aSpheres.back();
+    grid.aIndices[nPlace] = grid.aIndices.back();
+    grid.pEntries[grid.aIndices[nPlace]].nPlace = nPlace;
+    grid.aSpheres.pop_back();
+    grid.aIndices.pop_back();
+    grid.pEntries[index].nPlace = -1;
 }
 
 static void BeginGrid(CGrid& grid)
@@ -149,7 +146,7 @@ static void BeginGrid(CGrid& grid)
     for (int32 i = 0; i < nSize; i++)
     {
         CPhysical* pPhysical = grid.GetSlot(i);
-        grid.pEntries[i].bInGrid = false;
+        grid.pEntries[i].nPlace = -1;
         if (!pPhysical)
             continue;
         if (pPhysical->m_listEntryInfo.GetHeadPtr())
@@ -161,9 +158,8 @@ static void BeginGrid(CGrid& grid)
 
 static void EndGrid(CGrid& grid)
 {
-    for (size_t i = 0; i < grid.aUsedBuckets.size(); i++)
-        grid.aBuckets[grid.aUsedBuckets[i]].clear();
-    grid.aUsedBuckets.clear();
+    grid.aSpheres.clear();
+    grid.aIndices.clear();
 }
 
 void CCollisionGrid::Begin()
@@ -173,7 +169,15 @@ void CCollisionGrid::Begin()
     BeginGrid(gVehicleGrid);
     if (gaSectorBounds.size() > MAX_SECTORS_KEPT)
         gaSectorBounds.clear();
-    gnBeginStamp = ++ms_nBoundsStamp;
+    s_nFrame++;
+    // these may have been moved where they are, by their control, a rope or the server
+    for (CPtrNode* pNode = CWorld::GetObjectsWithControlCodePtrList().GetHeadPtr(); pNode; pNode = pNode->GetNextPtr())
+        ObjectMoved((CPhysical*)pNode->GetPtr());
+    for (CPtrNode* pNode = CWorld::GetMovingEntityPtrList().GetHeadPtr(); pNode; pNode = pNode->GetNextPtr())
+    {
+        if (((CEntity*)pNode->GetPtr())->GetIsTypeObject())
+            ObjectMoved((CPhysical*)pNode->GetPtr());
+    }
     ms_bActive = true;
 }
 
@@ -188,7 +192,11 @@ void CCollisionGrid::End()
 
 void CCollisionGrid::Update(CEntity* pEntity)
 {
-    if (!ms_bActive || !(pEntity->GetIsTypePed() || pEntity->GetIsTypeVehicle()))
+    if (!ms_bActive)
+        return;
+    if (pEntity->GetIsTypeObject())
+        ObjectMoved((CPhysical*)pEntity);
+    if (!pEntity->GetIsTypePed() && !pEntity->GetIsTypeVehicle())
         return;
 
     CGrid& grid = pEntity->GetIsTypeVehicle() ? gVehicleGrid : gPedGrid;
@@ -197,6 +205,53 @@ void CCollisionGrid::Update(CEntity* pEntity)
     RemoveEntity(grid, index);
     if (pPhysical->m_listEntryInfo.GetHeadPtr())
         AddEntity(grid, pPhysical, index);
+}
+
+void CCollisionGrid::ObjectChanged(CPhysical* pObject)
+{
+    for (CEntryInfoNode* pNode = pObject->m_listEntryInfo.GetHeadPtr(); pNode; pNode = pNode->GetNextPtr())
+    {
+        auto it = gaSectorBounds.find(pNode->GetListPtr());
+        if (it == gaSectorBounds.end())
+            continue;
+        it->second.nStamp = 0;
+        it->second.nChanges++;
+    }
+}
+
+static CSectorBound GetBound(CEntity* pEntity)
+{
+    CSectorBound bound;
+    bound.pEntity = pEntity;
+    pEntity->GetBoundSphere(bound.centre, bound.radius);
+    // found from anywhere, the walk lets the tie go when the two don't touch
+    if (pEntity->GetIsPhysical() && ((CPhysical*)pEntity)->m_pNOCollisionVehicle)
+        bound.radius = 1.0e9f;
+    return bound;
+}
+
+void CCollisionGrid::ObjectMoved(CPhysical* pObject)
+{
+    for (CEntryInfoNode* pNode = pObject->m_listEntryInfo.GetHeadPtr(); pNode; pNode = pNode->GetNextPtr())
+    {
+        auto it = gaSectorBounds.find(pNode->GetListPtr());
+        if (it == gaSectorBounds.end() || it->second.nStamp == 0)
+            continue;
+        it->second.nChanges++;
+        for (CSectorBound& bound : it->second.aBounds)
+        {
+            if (bound.pEntity == pObject)
+            {
+                bound = GetBound(pObject);
+                break;
+            }
+        }
+    }
+}
+
+const uint32& CCollisionGrid::GetChangeCount(CPtrList* pList)
+{
+    return gaSectorBounds[pList].nChanges;
 }
 
 static bool IsInList(CPhysical* pPhysical, CPtrListDoubleLink* pList)
@@ -243,28 +298,17 @@ int32 CCollisionGrid::FindInList(CPhysical* pThis, const CVector& centre, float 
         gnFoundStamp = 1;
     }
 
-    int32 nLeft = CellFromCoord(centre.x - radius);
-    int32 nRight = CellFromCoord(centre.x + radius);
-    int32 nBottom = CellFromCoord(centre.y - radius);
-    int32 nTop = CellFromCoord(centre.y + radius);
-
-    for (int32 y = nBottom; y <= nTop; y++)
+    bool bCrowd = !bVehicles && CCollisionCrowd::IsIn(pThis);
+    for (size_t i = 0; i < grid.aSpheres.size(); i++)
     {
-        for (int32 x = nLeft; x <= nRight; x++)
-        {
-            std::vector<int16>& bucket = GetBucket(grid, x, y);
-            for (size_t i = 0; i < bucket.size(); i++)
-            {
-                int32 index = bucket[i];
-                CGridEntry& entry = grid.pEntries[index];
+        const CGridSphere& sphere = grid.aSpheres[i];
+        float reach = sphere.radius + radius + NEAR_SLACK;
+        if ((sphere.centre - centre).MagnitudeSqr() > reach * reach)
+            continue;
+        if (bCrowd && CCollisionCrowd::IsIn(grid.GetSlot(grid.aIndices[i])))
+            continue;
 
-                // a bucket holds other cells too
-                if (x < entry.nLeft || x > entry.nRight || y < entry.nBottom || y > entry.nTop)
-                    continue;
-
-                AddFound(grid, pThis, grid.GetSlot(index), index, pList, apFound, nFound, nMaxFound);
-            }
-        }
+        AddFound(grid, pThis, grid.GetSlot(grid.aIndices[i]), grid.aIndices[i], pList, apFound, nFound, nMaxFound);
     }
 
     CEntity* pNoCollision = pThis->m_pNOCollisionVehicle;
@@ -285,36 +329,108 @@ static void CollectBounds(CPtrList* pList, std::vector<CSectorBound>& aBounds)
 {
     aBounds.clear();
     for (CPtrNode* pNode = pList->GetHeadPtr(); pNode; pNode = pNode->GetNextPtr())
-    {
-        CSectorBound bound;
-        bound.pEntity = (CEntity*)pNode->GetPtr();
-        bound.pEntity->GetBoundSphere(bound.centre, bound.radius);
-        // found from anywhere, the walk lets the tie go when the two don't touch
-        if (bound.pEntity->GetIsPhysical() && ((CPhysical*)bound.pEntity)->m_pNOCollisionVehicle)
-            bound.radius = 1.0e9f;
-        aBounds.push_back(bound);
-    }
+        aBounds.push_back(GetBound((CEntity*)pNode->GetPtr()));
 }
 
-int32 CCollisionGrid::FindNearInSector(CPhysical* pThis, const CVector& centre, float radius, CPtrList* pList, bool bObjects, CEntity** apFound, int32 nMaxFound)
+void CCollisionGrid::BuildingsChanged()
 {
-    // GetIsTouching has the last word, this only has to never leave out one it takes
-    static const float SLACK = 0.05f;
+    if (++s_nBuildingsStamp == 0)
+        s_nBuildingsStamp = 1;
+}
 
+static uint32 GetBuildingsStamp()
+{
+    if (s_nBoundsGeneration != CEntity::ms_nBoundsGeneration)
+    {
+        s_nBoundsGeneration = CEntity::ms_nBoundsGeneration;
+        CCollisionGrid::BuildingsChanged();
+    }
+    return s_nBuildingsStamp;
+}
+
+// all that its tests with a building may reach, whatever the bounds they take
+static void GetReach(CPhysical* pThis, CVector& centre, float& reach)
+{
+    // the line under a ped's feet gets longer with the time step, the one over its head ends above it. a bike is tested
+    // with its rider
+    const float PED_REACH = 1.7f;
+    const float RIDER_REACH = 2.0f;
+    if (pThis->GetIsTypePed())
+    {
+        centre = pThis->GetPosition();
+        reach = PED_REACH;
+        return;
+    }
+    const CColModel& colModel = pThis->GetColModel();
+    const CVector &offset = colModel.GetBoundOffset(), &boxMin = colModel.GetBoundBoxMin(), &boxMax = colModel.GetBoundBoxMax();
+    const CVector corner(CMaths::Max(boxMax.x - offset.x, offset.x - boxMin.x), CMaths::Max(boxMax.y - offset.y, offset.y - boxMin.y),
+                         CMaths::Max(boxMax.z - offset.z, offset.z - boxMin.z));
+    centre = pThis->GetMatrix() * offset;
+    reach = CMaths::Max(colModel.GetBoundRadius(), corner.Magnitude()) + NEAR_SLACK;
+    if (((CVehicle*)pThis)->GetBaseVehicleType() == VEHICLE_TYPE_BIKE)
+        reach += RIDER_REACH;
+}
+
+bool CCollisionGrid::IsNothingNear(CPhysical* pThis, CEntity* pBuilding)
+{
+    const float GROWTH = 0.6f;
+    if (!pBuilding->GetIsTypeBuilding() || !(pThis->GetIsTypePed() || pThis->GetIsTypeVehicle()))
+        return false;
+    SBuildingsNear& buildings =
+        pThis->GetIsTypePed() ? s_aPedBuildings[CPools::GetPedPool().GetJustIndex((CPed*)pThis)] : s_aVehicleBuildings[CPools::GetVehiclePool().GetJustIndex((CVehicle*)pThis)];
+    CVector centre;
+    float reach;
+    GetReach(pThis, centre, reach);
+    const uint32 nStamp = GetBuildingsStamp();
+    SBuildingNear* pKept = nullptr;
+    for (SBuildingNear& kept : buildings.aNear)
+    {
+        if (kept.pBuilding != pBuilding)
+            continue;
+        const float fRoom = kept.fRadius - reach;
+        if (kept.nStamp == nStamp && fRoom >= 0.0f && (centre - kept.vecCentre).MagnitudeSqr() <= fRoom * fRoom)
+            return kept.bNothing;
+        pKept = &kept;
+        break;
+    }
+    if (!pKept)
+    {
+        pKept = &buildings.aNear[buildings.nNext];
+        buildings.nNext = (buildings.nNext + 1) % MAX_BUILDINGS_NEAR;
+    }
+
+    pKept->pBuilding = pBuilding;
+    pKept->nStamp = nStamp;
+    pKept->vecCentre = centre;
+    pKept->fRadius = reach * (1.0f + GROWTH);
+    CMatrix matInverse;
+    Invert(pBuilding->GetMatrix(), matInverse);
+    CColSphere sphere;
+    sphere.m_vecCentre = matInverse * centre;
+    sphere.m_fRadius = pKept->fRadius;
+    pKept->bNothing = !CCollision::IsAnythingNear(pBuilding->GetColModel(), sphere);
+    return pKept->bNothing;
+}
+
+int32 CCollisionGrid::FindNearInSector(CPhysical* pThis, const CVector& centre, float radius, CPtrList* pList, CEntity** apFound, int32 nMaxFound)
+{
     if (!pList->GetHeadPtr())
         return 0;
 
     CSectorBounds& sector = gaSectorBounds[pList];
-    if (bObjects ? sector.nStamp != ms_nBoundsStamp : sector.nStamp < gnBeginStamp)
+    const bool bBuildings = ((CEntity*)pList->GetHeadPtr()->GetPtr())->GetIsTypeBuilding();
+    const uint32 nStamp = bBuildings ? GetBuildingsStamp() : CEntity::ms_nBoundsGeneration;
+    if (sector.nStamp != nStamp || (!bBuildings && s_nFrame - sector.nFrame >= OBJECT_BOUNDS_FRAMES))
     {
         CollectBounds(pList, sector.aBounds);
-        sector.nStamp = ms_nBoundsStamp;
+        sector.nStamp = nStamp;
+        sector.nFrame = s_nFrame;
     }
 
     int32 nFound = 0;
     for (const CSectorBound& bound : sector.aBounds)
     {
-        float reach = bound.radius + radius + SLACK;
+        float reach = bound.radius + radius + NEAR_SLACK;
         if ((bound.centre - centre).MagnitudeSqr() > reach * reach && bound.pEntity != pThis->m_pNOCollisionVehicle)
             continue;
         if (nFound == nMaxFound)

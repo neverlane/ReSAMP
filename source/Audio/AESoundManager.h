@@ -2,31 +2,31 @@
 
 #include "../Core/Maths/Vector.h"
 #include "../Core/_types.h"
+#include "AEAudioEnvironment.h"
 #include "AEBasicDefinitions.h"
 
+struct SDL_Semaphore;
+struct SDL_Thread;
 class CAEAudioEntity;
 class CAEPhysicallyPlayingSound;
 class CAESound;
 class CEntity;
 class CPhysical;
-class CVector;
 
-// CAESound::m_Environment's bits, each tested by its accessor (GetFrontEnd, GetUncancellable...)
 #define SOUND_FRONT_END 0x1
 #define SOUND_UNCANCELLABLE 0x2
-#define SOUND_REQUEST_UPDATES 0x4 // the owner's UpdateParameters is called with the sound on every update
+#define SOUND_REQUEST_UPDATES 0x4            // the owner's UpdateParameters is called with the sound on every update
 #define SOUND_PLAY_PHYSICALLY 0x8
 #define SOUND_UNPAUSABLE 0x10
-#define SOUND_START_PERCENTAGE 0x20 // starts at the play time Initialise gets, as a percentage of the sample
+#define SOUND_START_PERCENTAGE 0x20            // starts at the play time Initialise gets, as a percentage of the sample
 #define SOUND_MUSIC_MASTERED 0x40
-#define SOUND_LIFESPAN_TIED_TO_PHYSICAL_ENTITY 0x80 // follows RegisterWithPhysicalEntity's entity, stops when it goes
+#define SOUND_LIFESPAN_TIED_TO_PHYSICAL_ENTITY 0x80            // follows RegisterWithPhysicalEntity's entity, stops when it goes
 #define SOUND_UNDUCKABLE 0x100
 #define SOUND_UNCOMPRESSABLE 0x200
 #define SOUND_ROLLED_OFF 0x400
 #define SOUND_SMOOTH_DUCKING 0x800
 #define SOUND_FORCED_FRONT 0x1000
 
-// CAESoundManager::AreSoundsPlayingInBankSlot's result
 enum
 {
     AE_SOUND_NOT_PLAYING,
@@ -56,12 +56,14 @@ public:
     float m_fDistanceFromCameraLastFrame;
     float m_Doppler;
     uint8 m_FrameDelay;
+    int32 m_nDelay;             // the ms before it starts, a far sound's way to the camera
+    float m_fGainHF;            // the high frequencies left, 1 for all of them
+    bool m_bOutside;            // a front end sound of something out in the world, a car's cabin muffles it
     uint16 m_Environment;
     uint16 m_bCurrentlyInUse;
     uint16 m_bAudioHardwareAware;
     int16 m_nPlayTime;
     uint16 m_bPhysicallyPlaying;
-    float m_ListenerVolume;
     float m_RelativePlaybackFrequency;
     uint16 m_bRequestedStopped;
     float m_fHeadroom;
@@ -143,6 +145,34 @@ public:
     {
         m_FrameDelay = frameDelay;
     }
+    int32 GetDelay()
+    {
+        return m_nDelay;
+    }
+    void SetDelay(int32 delay)
+    {
+        m_nDelay = delay;
+    }
+    float GetGainHF()
+    {
+        return m_fGainHF;
+    }
+    void SetGainHF(float gainHF)
+    {
+        m_fGainHF = gainHF;
+    }
+    bool GetOutside()
+    {
+        return m_bOutside;
+    }
+    void SetOutside(bool outside)
+    {
+        m_bOutside = outside;
+    }
+    bool HasStarted()
+    {
+        return m_FrameDelay == 0 && m_nDelay == 0;
+    }
     float GetRelativeFrequency()
     {
         return (m_RelativeFrequency);
@@ -180,11 +210,9 @@ public:
     }
     void SetIndividualEnvironment(uint16 environment, bool tf);
     void SoundHasFinished();
-    void CalculateVolume();
     void CalculateFrequency();
     void UpdateFrequency();
     void UpdatePlayTime(int16 VirtualChannelSoundLength, int16 VirtualChannelSoundLoopStartTime, int16 TimeElapsed);
-    void GetRelativePosition(CVector* pRelativePosition);
     bool GetCurrentlyInUse()
     {
         return m_bCurrentlyInUse;
@@ -216,10 +244,6 @@ public:
     void SetPhysicallyPlaying(bool pp)
     {
         m_bPhysicallyPlaying = pp;
-    }
-    float GetListenerVolume()
-    {
-        return (m_ListenerVolume);
     }
     bool GetRequestedStopped()
     {
@@ -277,16 +301,62 @@ public:
 
 #define MAX_VIRTUAL_SOUNDS 300
 
+struct tAEVoice
+{
+    uint32 nId;            // 0 for none, another one's in the same place has another
+    int16 nBankSlot;
+    int16 nSound;
+    int16 nPlayTime;
+    int16 nFlags;            // AE_CHANNEL_*
+    CVector vPosition;
+    float fVolume;            // where it is, its headroom taken off
+    float fRollOff;
+    float fFrequency;
+    float fRelativeFrequency;
+    float fGainHF;
+    float fRadius;
+    float fOcclusion;
+    bool bStarted;
+    bool bStopped;
+    bool bHeld;            // waits for the ray that tells if it's behind a wall
+    bool bPaused;
+    bool bUncancellable;
+    bool bPlayPhysically;
+    bool bOutside;
+};
+
+struct tAEVoiceState
+{
+    uint32 nId;
+    int16 nPlayTime;            // on a channel, -1 once it has ended
+    int16 nLength;
+    int16 nLoopStart;
+    bool bOnChannel;
+};
+
+struct tAEFrame
+{
+    tAEVoice aVoices[MAX_VIRTUAL_SOUNDS];
+    int32 nVoices;
+    tAEListener listener;
+    tAEReverbChange reverb;
+    bool bUnderwater;
+    bool bCar;
+    CVector vCar;
+    float fCarRadius;
+    float fInCar;
+};
+
+// the sounds are the game's: it starts, moves and stops them, and gives the sound thread a frame of what they are now. The
+// thread has the channels and the banks: it picks who's heard, plays them and tells the next frame what became of each.
+// nobody waits: a frame that comes while the thread is at the last one isn't given, the sounds' times go on with the next
 class CAESoundManager
 {
     uint16 m_AllocatedPhysicalChannels;
     int16 m_AudioHardwareHandle;
-    CAESound m_VirtuallyPlayingSoundList[300];
-    CAEPhysicallyPlayingSound* m_PhysicallyPlayingSoundList;
-    int16* m_ChannelPosition;
-    tSoundReference* m_PrioritisedSoundList;
-    int16 m_VirtualChannelSoundLengths[300];
-    int16 m_VirtualChannelSoundLoopStartTimes[300];
+    CAESound m_VirtuallyPlayingSoundList[MAX_VIRTUAL_SOUNDS];
+    uint32 m_aIds[MAX_VIRTUAL_SOUNDS];
+    uint32 m_nLastId;
     uint32 m_TimeLastCalled;
     bool m_GamePausedLastFrame;
     bool m_bManualPause;
@@ -294,23 +364,47 @@ class CAESoundManager
     // how much each sound is behind a wall from the camera, 0 to 1 eased to its ray's, -1 for a new one's untested
     float m_afOcclusion[MAX_VIRTUAL_SOUNDS];
     float m_afOcclusionTarget[MAX_VIRTUAL_SOUNDS];
-    uint16 m_nNextOcclusionChannel;
-    // ms gathered toward the next channel's rays
+    uint16 m_nNextOcclusionSound;
     int32 m_nOcclusionRayTime;
-    // one past the last sound in use when the service started, or requested since
-    int16 m_nSoundsInUseEnd;
+    int16 m_nSoundsInUseEnd;            // one past the last sound in use when the service started, or requested since
 
+    float m_fInCar;
+
+    SDL_Thread* m_pThread;
+    SDL_Semaphore* m_pFrameGiven;
+    SDL_Semaphore* m_pFrameDone;
+    bool m_bGiven;            // the thread has the frame, the states and all below
+    bool m_bStatesNew;
+    bool m_bStops;
+    tAEFrame m_frame;
+    tAEVoiceState m_aStates[MAX_VIRTUAL_SOUNDS];
+
+    CAEPhysicallyPlayingSound* m_PhysicallyPlayingSoundList;
+    uint32* m_aChannelIds;
+    int16* m_ChannelPosition;
+    tSoundReference* m_PrioritisedSoundList;
+    int16 m_VirtualChannelSoundLengths[MAX_VIRTUAL_SOUNDS];
+    int16 m_VirtualChannelSoundLoopStartTimes[MAX_VIRTUAL_SOUNDS];
+
+    static int ThreadMain(void* pManager);
+    bool IsPaused();
+    void TakeStates(int16 TimeElapsed);
     void UpdateOcclusion(int16 TimeElapsed);
+    void GiveFrame();
+    void ServiceChannels();
+    void SetChannelLowPass(int32 nChannel, const tAEVoice& voice);
 
 public:
     CAESoundManager() {}
     ~CAESoundManager() {}
     bool Initialise();
     void Terminate();
-    void Service();
+    void Service(bool bWait = false);            // the sounds' frame, given to the sound thread. Waiting, it isn't left out and is done with after
+    void WaitForChannels();                      // the thread is done with what it was given and waits for the next: for who has to touch the channels itself
+    void ServiceHardware();                      // the channels' and the banks' alone, by the caller, for the loops that wait for them without a frame
     void Reset();
     void PauseManually(bool On);
-    CAESound* RequestNewSound(CAESound* pRequestedSound);
+    CAESound* RequestNewSound(CAESound* pRequestedSound, int32 nDelay = 0);
     int16 AreSoundsPlayingInBankSlot(int16 BankSlotID);
     int16 AreSoundsOfThisEventPlayingForThisEntity(int16 nAudioEvent, CAEAudioEntity* pAudioEntity);
     int16 AreSoundsOfThisEventPlayingForThisEntityAndPhysical(int16 nAudioEvent, CAEAudioEntity* pAudioEntity, CPhysical* pPhysical);
@@ -318,7 +412,6 @@ public:
     void CancelSoundsOfThisEventPlayingForThisEntityAndPhysical(int16 nAudioEvent, CAEAudioEntity* pAudioEntity, CPhysical* pPhysical);
     void CancelSoundsInBankSlot(int16 BankSlotID, bool Forget);
     void CancelSoundsOwnedByAudioEntity(CAEAudioEntity* pAudioEntity, bool Forget);
-    // the sounds in use, those of them playing on a channel and the channels, for the debug overlay
     void GetDebugStats(int32* pNumSounds, int32* pNumPlaying, int32* pNumChannels);
 };
 

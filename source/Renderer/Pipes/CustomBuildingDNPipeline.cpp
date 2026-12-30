@@ -1,5 +1,7 @@
 #include "CustomBuildingDNPipeline.h"
 
+#include "../../Core/CpuInfo.h"
+#include "../../Core/Maths/SIMD.h"
 #include "../../Core/MemoryMgr.h"
 #include "../RwStuff/PipelinePlugin.h"
 #include "../RwStuff/WindPlugin.h"
@@ -9,7 +11,6 @@
 #include <math.h>
 #include <string.h>
 
-// the geometry's day and night colour tables
 #define DNGEOMEXTENSION(_geometry) ((CDNGeomExtension*)((uint8*)(_geometry) + CCustomBuildingDNPipeline::ms_extraVertColourPluginOffset))
 #define DNGEOMNIGHTCOLTABLE(_geometry) (DNGEOMEXTENSION(_geometry)->m_pNightColTable)
 #define DNGEOMDAYCOLTABLE(_geometry) (DNGEOMEXTENSION(_geometry)->m_pDayColTable)
@@ -35,8 +36,7 @@ void CCustomBuildingDNPipeline::DestroyPipe()
 }
 
 // the env map pass: the camera space normal map, times the lit vertex colour, added
-#ifndef RW_METAL
-static void DNPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
+static void DNPipeMeshParams(const rwpipe::DrawItem* pItem, rwpipe::InstanceData* pInst, CPipeMeshParams* pParams, rw::RGBA* pColour)
 {
     rw::Material* material = pInst->material;
     if (!(CBMATFX_GET_PASS_CFG(material) & CBMATFX_ENVMAP_PASS_BIT))
@@ -54,44 +54,64 @@ static void DNPipeMeshParams(rw::Atomic* pAtomic, rwpipe::InstanceData* pInst, C
     pParams->envFactor[3] = 1.0f;
     pParams->envFactorDiffuse = true;
     // the glass reflects what's really around it near the camera
-    CustomPipeTraceGlass(pAtomic, pParams, (uint8)shininess / 255.0f);
+    CustomPipeTraceGlass(pItem, pParams, (uint8)shininess / 255.0f);
 }
 
 // the day and night colours are blended on the cpu (UpdateAtomicPrelitColours)
-void CCustomBuildingDNPipeline::CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header)
+void CCustomBuildingDNPipeline::CustomPipeRenderCB(const rwpipe::DrawItem* pItem, rwpipe::InstanceDataHeader* header)
 {
-    CustomPipeRender(atomic, header, DNPipeMeshParams);
+    CustomPipeRender(pItem, header, DNPipeMeshParams);
 }
-
-#endif
-
-void UpdateAtomicPrelitColours(rw::Atomic* pAtomic, float fBalance);
 
 rwpipe::ObjPipeline* CCustomBuildingDNPipeline::CreateCustomObjPipe()
 {
-#ifdef RW_METAL
-    auto* pipe = CustomPipeCreate(CUSTOM_BUILDING_DN_PIPE_ID);
-    if (!pipe)
-        return nullptr;
-
-    pipe->impl.render = [](rw::ObjPipeline* pipeline, rw::Atomic* atomic) {
-        auto* geom = atomic ? atomic->geometry : nullptr;
-        if (geom && ms_extraVertColourPluginOffset > 0 && geom->colors && DNGEOMDAYCOLTABLE(geom) && DNGEOMNIGHTCOLTABLE(geom) &&
-            DNGEOMEXTENSION(geom)->m_fCurrentDNValue != GetDNBalanceParam())
-            UpdateAtomicPrelitColours(atomic, GetDNBalanceParam());
-        CustomPipeRenderBuilding(pipeline, atomic);
-    };
-    return pipe;
-#else
     CustomPipeSetBatchParams(CUSTOM_BUILDING_DN_PIPE_ID, DNPipeMeshParams);
     return CustomPipeCreate(CUSTOM_BUILDING_DN_PIPE_ID, CustomPipeRenderCB);
-#endif
 }
 
 void UpdateDNWorkingIndex(uint32 index)
 {
     CCustomBuildingDNPipeline::m_bCameraChange = (CCustomBuildingDNPipeline::m_bCameraChange + 1) & 0xF;
     CCustomBuildingDNPipeline::m_AtmDNWorkingIndex = index;
+}
+
+typedef void (*BlendColoursProc)(rw::RGBA* pOut, const rw::RGBA* pDay, const rw::RGBA* pNight, int32 num, float fBalance, bool bKeepDayAlpha);
+
+SIMD_BEGIN
+
+static void BlendColours(rw::RGBA* pOut, const rw::RGBA* pDay, const rw::RGBA* pNight, int32 num, float fBalance, bool bKeepDayAlpha)
+{
+    const float fInverse = 1.0f - fBalance;
+    const Vec4 day = Vec4::Set(fInverse, fInverse, fInverse, bKeepDayAlpha ? 1.0f : fInverse);
+    const Vec4 night = Vec4::Set(fBalance, fBalance, fBalance, bKeepDayAlpha ? 0.0f : fBalance);
+    for (int32 i = 0; i < num; i++)
+        (Vec4::LoadBytes(&pDay[i].red) * day + Vec4::LoadBytes(&pNight[i].red) * night).StoreBytes(&pOut[i].red);
+}
+
+#ifdef SIMD_SSE2
+// optimisation: two colours at a time
+SIMD_AVX2 static void BlendColoursAvx2(rw::RGBA* pOut, const rw::RGBA* pDay, const rw::RGBA* pNight, int32 num, float fBalance, bool bKeepDayAlpha)
+{
+    const float fInverse = 1.0f - fBalance;
+    const Vec8 day = Vec8::Twice(Vec4::Set(fInverse, fInverse, fInverse, bKeepDayAlpha ? 1.0f : fInverse));
+    const Vec8 night = Vec8::Twice(Vec4::Set(fBalance, fBalance, fBalance, bKeepDayAlpha ? 0.0f : fBalance));
+    int32 i = 0;
+    for (; i + 2 <= num; i += 2)
+        (Vec8::LoadBytes(&pDay[i].red) * day + Vec8::LoadBytes(&pNight[i].red) * night).StoreBytes(&pOut[i].red);
+    Vec8::End();
+    BlendColours(pOut + i, pDay + i, pNight + i, num - i, fBalance, bKeepDayAlpha);
+}
+#endif
+
+SIMD_END
+
+static BlendColoursProc PickBlendColours()
+{
+#ifdef SIMD_SSE2
+    if (CCpuInfo::HasAVX2())
+        return BlendColoursAvx2;
+#endif
+    return BlendColours;
 }
 
 // blends the night and day tables into the geometry's prelit colours
@@ -111,17 +131,9 @@ void UpdateAtomicPrelitColours(rw::Atomic* pAtomic, float fBalance)
     else if (fBalance > 1.0f)
         fBalance = 1.0f;
 
-    float fInverse = 1.0f - fBalance;
+    static const BlendColoursProc s_pBlendColours = PickBlendColours();
     // the wind's sway mask is the day alpha, kept as it is
-    const bool wind = IsAtomicWindShaded(pAtomic);
-
-    for (int32 i = 0; i < numVertices; i++)
-    {
-        pPrelit[i].red = (pDayTable[i].red * fInverse) + (pNightTable[i].red * fBalance);
-        pPrelit[i].blue = (pDayTable[i].blue * fInverse) + (pNightTable[i].blue * fBalance);
-        pPrelit[i].green = (pDayTable[i].green * fInverse) + (pNightTable[i].green * fBalance);
-        pPrelit[i].alpha = wind ? pDayTable[i].alpha : (pDayTable[i].alpha * fInverse) + (pNightTable[i].alpha * fBalance);
-    }
+    s_pBlendColours(pPrelit, pDayTable, pNightTable, numVertices, fBalance, IsAtomicWindShaded(pAtomic));
 
     pGeom->unlock();
 }
@@ -198,11 +210,7 @@ rw::Stream* CCustomBuildingDNPipeline::pluginExtraVertColourStreamReadCB(rw::Str
     {
         pGeomExtension->m_pNightColTable = (rw::RGBA*)CMemoryMgr::Malloc(pGeom->numVertices * sizeof(rw::RGBA), 0);
         pGeomExtension->m_pDayColTable = (rw::RGBA*)CMemoryMgr::Malloc(pGeom->numVertices * sizeof(rw::RGBA), 0);
-#ifdef RW_METAL
-        pGeomExtension->m_fCurrentDNValue = 0.0f;
-#else
         pGeomExtension->m_fCurrentDNValue = 1.0f;
-#endif
 
         pStream->read8(pGeomExtension->m_pNightColTable, pGeom->numVertices * sizeof(rw::RGBA));
 

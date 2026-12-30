@@ -2,7 +2,6 @@
 #include "../App/Skeleton.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/AudioZones.h"
-#include "../Core/General.h"
 #include "../Core/Maths/Maths.h"
 #include "../Core/Maths/Vector2D.h"
 #include "../Core/Timer.h"
@@ -29,13 +28,6 @@
 #include "../Peds/Tasks/TaskSecondary.h"
 #include "../Peds/Tasks/TaskTypes.h"
 #include "../Renderer/Font.h"
-#include "../Renderer/World/Effects/Fx.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/Effects/FxUtils.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/VisibilityPlugins.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/DamageMgr.h"
 #include "../Vehicles/Door.h"
@@ -54,6 +46,13 @@
 #include "../World/PathFind.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/Fx.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/Effects/FxUtils.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/PostEffects.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Shopping.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Water/WaterLevel.h"
@@ -374,7 +373,7 @@ int8 CRunningScript::ProcessCommands2200To2299(int32 CurrCommand)
         case COMMAND_SET_GLOBAL_VAR_BIT_VAR:
         case COMMAND_SET_GLOBAL_VAR_BIT_LVAR:
         {
-            int32* pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
+            pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
             CollectParameters(1);
             int32 nBit = ScriptParams[0];
             *pGlobalVar |= (1 << nBit);
@@ -384,7 +383,7 @@ int8 CRunningScript::ProcessCommands2200To2299(int32 CurrCommand)
         case COMMAND_SET_LOCAL_VAR_BIT_VAR:
         case COMMAND_SET_LOCAL_VAR_BIT_LVAR:
         {
-            int32* pLocalVar = GetPointerToScriptVariable(SCOPE_LOCAL);
+            pLocalVar = GetPointerToScriptVariable(SCOPE_LOCAL);
             CollectParameters(1);
             int32 nBit = ScriptParams[0];
             *pLocalVar |= (1 << nBit);
@@ -394,7 +393,7 @@ int8 CRunningScript::ProcessCommands2200To2299(int32 CurrCommand)
         case COMMAND_CLEAR_GLOBAL_VAR_BIT_VAR:
         case COMMAND_CLEAR_GLOBAL_VAR_BIT_LVAR:
         {
-            int32* pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
+            pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
             CollectParameters(1);
             int32 nBit = ScriptParams[0];
             *pGlobalVar &= ~(1 << nBit);
@@ -404,7 +403,7 @@ int8 CRunningScript::ProcessCommands2200To2299(int32 CurrCommand)
         case COMMAND_CLEAR_LOCAL_VAR_BIT_VAR:
         case COMMAND_CLEAR_LOCAL_VAR_BIT_LVAR:
         {
-            int32* pLocalVar = GetPointerToScriptVariable(SCOPE_LOCAL);
+            pLocalVar = GetPointerToScriptVariable(SCOPE_LOCAL);
             CollectParameters(1);
             int32 nBit = ScriptParams[0];
             *pLocalVar &= ~(1 << nBit);
@@ -1030,7 +1029,7 @@ int8 CRunningScript::ProcessCommands2300To2399(int32 CurrCommand)
             return 0;
         case COMMAND_GET_LATEST_CONSOLE_COMMAND:
         {
-            int32* pGlobalVar = GetPointerToScriptVariable(SCOPE_GLOBAL);
+            GetPointerToScriptVariable(SCOPE_GLOBAL);
         }
             return 0;
         case COMMAND_RESET_LATEST_CONSOLE_COMMAND:
@@ -1241,7 +1240,8 @@ int8 CRunningScript::ProcessCommands2300To2399(int32 CurrCommand)
                 CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].nAlignment = FO_LEFT;
                 CTheScripts::IntroRectangles[CTheScripts::NumberOfIntroRectanglesThisFrame].nSwirl = nSwirl;
 
-                CTheScripts::NumberOfIntroRectanglesThisFrame++;
+                if (CTheScripts::NumberOfIntroRectanglesThisFrame < NUM_INTRO_RECTANGLES)
+                    CTheScripts::NumberOfIntroRectanglesThisFrame++;
             }
             return 0;
         case COMMAND_CLEAR_ALL_QUEUED_DIALOGUE:
@@ -1561,7 +1561,7 @@ int8 CRunningScript::ProcessCommands2300To2399(int32 CurrCommand)
 
 bool IsVecIn2dAngledArea(CVector& vecPos, float TargetX1, float TargetY1, float TargetX2, float TargetY2, float DistanceFrom1To4)
 {
-    float RadiansBetweenFirstTwoPoints = CGeneral::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
+    float RadiansBetweenFirstTwoPoints = CMaths::GetRadianAngleBetweenPoints(TargetX1, TargetY1, TargetX2, TargetY2);
     float RadiansBetweenPoints1and4 = RadiansBetweenFirstTwoPoints + HALFPI;
 
     while (RadiansBetweenPoints1and4 < 0.0f)
@@ -1569,9 +1569,6 @@ bool IsVecIn2dAngledArea(CVector& vecPos, float TargetX1, float TargetY1, float 
 
     while (RadiansBetweenPoints1and4 > TWOPI)
         RadiansBetweenPoints1and4 -= TWOPI;
-
-    float TargetX3 = (DistanceFrom1To4 * CMaths::Sin(RadiansBetweenPoints1and4)) + TargetX2;
-    float TargetY3 = (DistanceFrom1To4 * -CMaths::Cos(RadiansBetweenPoints1and4)) + TargetY2;
 
     float TargetX4 = TargetX1 + (DistanceFrom1To4 * CMaths::Sin(RadiansBetweenPoints1and4));
     float TargetY4 = TargetY1 + (DistanceFrom1To4 * -CMaths::Cos(RadiansBetweenPoints1and4));
@@ -1827,7 +1824,7 @@ int8 CRunningScript::ProcessCommands2400To2499(int32 CurrCommand)
         case COMMAND_DOES_SCRIPT_FIRE_EXIST:
         {
             CollectParameters(1);
-            int32 ActualIndex = CTheScripts::GetActualScriptThingIndex(ScriptParams[0], SCRIPT_THING_FIRE);
+            ActualIndex = CTheScripts::GetActualScriptThingIndex(ScriptParams[0], SCRIPT_THING_FIRE);
             LatestCmpFlagResult = FALSE;
             // gFireManager's 60 fires
             if (ActualIndex >= 0 && ActualIndex < MAX_NUM_FIRES)
@@ -1904,7 +1901,7 @@ int8 CRunningScript::ProcessCommands2400To2499(int32 CurrCommand)
         case COMMAND_REPORT_MISSION_AUDIO_EVENT_AT_OBJECT:
         {
             CollectParameters(2);
-            CObject* pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
+            pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
             AudioEngine.ReportMissionAudioEvent(ScriptParams[1], pObject);
         }
             return 0;
@@ -1932,7 +1929,7 @@ int8 CRunningScript::ProcessCommands2400To2499(int32 CurrCommand)
             CollectParameters(4);
             CVector vecPos;
             vecPos = CVector(*(float*)&ScriptParams[0], *(float*)&ScriptParams[1], *(float*)&ScriptParams[2]);
-            float fRadius = *(float*)&ScriptParams[3];
+            fRadius = *(float*)&ScriptParams[3];
             gFireManager.ExtinguishPoint(vecPos, fRadius);
         }
             return 0;
@@ -1956,7 +1953,7 @@ int8 CRunningScript::ProcessCommands2400To2499(int32 CurrCommand)
         case COMMAND_GET_OBJECT_MODEL:
         {
             CollectParameters(1);
-            CObject* pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
+            pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
             ScriptParams[0] = pObject->m_nModelIndex;
             StoreParameters(1);
         }
@@ -2462,7 +2459,7 @@ int8 CRunningScript::ProcessCommands2400To2499(int32 CurrCommand)
                 {
                     if (pVehicle->GetVehicleAppearance() == APR_CAR || pVehicle->GetVehicleAppearance() == APR_BIKE)
                     {
-                        if ((pVehicle->GetModelIndex() == ScriptParams[5] || ScriptParams[5] < 0) && pVehicle->CanBeDeleted())
+                        if (((int32)pVehicle->GetModelIndex() == ScriptParams[5] || ScriptParams[5] < 0) && pVehicle->CanBeDeleted())
                         {
                             if (IsVecIn2dAngledArea(pVehicle->GetPosition(), fX1, fY1, fX2, fY2, fDist))
                             {

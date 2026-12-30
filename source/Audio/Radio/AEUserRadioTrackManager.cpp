@@ -1,5 +1,3 @@
-// the user track player: scans "User Tracks" in My Documents into sa-ufiles.dat (the paths) and sa-utrax.dat (where
-// each one is in it), and makes a decoder for one
 #include "../../FrontEnd/Frontend.h"
 
 #include <thread>
@@ -13,6 +11,7 @@
 #endif
 #include "../../Core/MemoryMgr.h"
 #include "../../Core/Platform/platform.h"
+#include "../../Core/Threading/Thread.h"
 #include "../../World/Camera/Camera.h"
 #include "../Hardware/AEAudioUtility.h"
 #include "../Hardware/AEDataStream.h"
@@ -44,13 +43,12 @@ tUserTrackFileType audioFileTypes[4] = {
 
 #include <tracy/Tracy.hpp>
 
-// a file in the user files folder
 static void GetUserFilePath(char* pPath, size_t size, const char* pName)
 {
     snprintf(pPath, size, "%s" PATH_SEPARATOR_STRING "%s", CFileMgr::GetUserDirectory(), pName);
 }
 
-CUserTracksStuff::CUserTracksStuff()
+CAEUserRadioTrackManager::CAEUserRadioTrackManager()
 {
     m_pTrackInfo = NULL;
     m_bTracksLoaded = false;
@@ -59,12 +57,12 @@ CUserTracksStuff::CUserTracksStuff()
     m_nScanState = USER_TRACKS_SCAN_IDLE;
 }
 
-CUserTracksStuff userTracksStuff;
+CAEUserRadioTrackManager AEUserRadioTrackManager;
 
-CUserTracksStuff::~CUserTracksStuff() {}
+CAEUserRadioTrackManager::~CAEUserRadioTrackManager() {}
 
 // AudioEngine's Shutdown calls it
-void CUserTracksStuff::Func4f2fb0()
+void CAEUserRadioTrackManager::Shutdown()
 {
     std::lock_guard<std::mutex> lock(m_TrackInfoMutex);
     if (m_pTrackInfo)
@@ -73,7 +71,7 @@ void CUserTracksStuff::Func4f2fb0()
     m_nNumTracks = 0;
 }
 
-bool CUserTracksStuff::InitializeUtrax()
+bool CAEUserRadioTrackManager::InitializeUtrax()
 {
     m_bTracksLoaded = m_bInitialised = readSaUtraxDat();
     for (int32 i = 0; i < NUM_USER_TRACK_TYPES; i++)
@@ -85,9 +83,9 @@ bool CUserTracksStuff::InitializeUtrax()
     return true;
 }
 
-bool CUserTracksStuff::readSaUtraxDat()
+bool CAEUserRadioTrackManager::readSaUtraxDat()
 {
-    ZoneScopedN("CUserTracksStuff::readSaUtraxDat");
+    ZoneScopedN("CAEUserRadioTrackManager::readSaUtraxDat");
 
     char path[512];
     GetUserFilePath(path, sizeof(path), "sa-utrax.dat");
@@ -117,7 +115,7 @@ bool CUserTracksStuff::readSaUtraxDat()
 }
 
 // a new[] copy of the track's path, or NULL
-char* CUserTracksStuff::GetTrackPath(int32 TrackID)
+char* CAEUserRadioTrackManager::GetTrackPath(int32 TrackID)
 {
     tUserTrackInfo info;
     {
@@ -132,7 +130,7 @@ char* CUserTracksStuff::GetTrackPath(int32 TrackID)
     char path[512];
     GetUserFilePath(path, sizeof(path), "sa-ufiles.dat");
     FILE* file = CFileMgr::OpenFile(path, "rb", true);
-    if (!file) // as in readSaUtraxDat
+    if (!file)
         return NULL;
 
     char* pPath = new char[info.m_nPathLength + 1];
@@ -145,7 +143,7 @@ char* CUserTracksStuff::GetTrackPath(int32 TrackID)
 }
 
 // where a shortcut goes, a new[] copy, or NULL
-char* CUserTracksStuff::RetrievePathFromShortcutFile(const char* pShortcut)
+char* CAEUserRadioTrackManager::RetrievePathFromShortcutFile(const char* pShortcut)
 {
 #if !defined(PLATFORM_WINDOWS)
     // no shell links off windows, a symbolic link in "User Tracks" stands for a shortcut and the scan
@@ -182,7 +180,7 @@ char* CUserTracksStuff::RetrievePathFromShortcutFile(const char* pShortcut)
 #endif
 }
 
-int32 CUserTracksStuff::getAudioFileTypeByName(const char* pName)
+int32 CAEUserRadioTrackManager::getAudioFileTypeByName(const char* pName)
 {
     const char* pExtension = strrchr(pName, '.');
 
@@ -196,8 +194,7 @@ int32 CUserTracksStuff::getAudioFileTypeByName(const char* pName)
     return USER_TRACK_NONE;
 }
 
-// the next track by the play mode, or -1
-int32 CUserTracksStuff::GetNextTrackID()
+int32 CAEUserRadioTrackManager::GetNextTrackID()
 {
     if (m_nNumTracks == 0)
         return -1;
@@ -211,7 +208,7 @@ int32 CUserTracksStuff::GetNextTrackID()
 
             do
                 TrackID = CAEAudioUtility::GetRandomNumberInRange(0, m_nNumTracks - 1);
-            while (m_nNumTracks > 1 && TrackID == FrontEndMenuManager.m_PrefsLastUserTrackID);
+            while (m_nNumTracks > 1 && TrackID == (int32)FrontEndMenuManager.m_PrefsLastUserTrackID);
             FrontEndMenuManager.m_PrefsLastUserTrackID = TrackID;
             return TrackID;
         }
@@ -222,7 +219,7 @@ int32 CUserTracksStuff::GetNextTrackID()
     return -1;
 }
 
-bool CUserTracksStuff::IsShortcutFile(const char* pName)
+bool CAEUserRadioTrackManager::IsShortcutFile(const char* pName)
 {
     const char* pExtension = strrchr(pName, '.');
 
@@ -231,12 +228,12 @@ bool CUserTracksStuff::IsShortcutFile(const char* pName)
     return false;
 }
 
-int8 CUserTracksStuff::GetPlayMode()
+int8 CAEUserRadioTrackManager::GetPlayMode()
 {
     return FrontEndMenuManager.m_PrefsPlayMode;
 }
 
-void CUserTracksStuff::SetLastTrackID(int32 TrackID)
+void CAEUserRadioTrackManager::SetLastTrackID(int32 TrackID)
 {
     if (TrackID != -1)
         FrontEndMenuManager.m_PrefsLastUserTrackID = TrackID;
@@ -244,9 +241,9 @@ void CUserTracksStuff::SetLastTrackID(int32 TrackID)
 
 // a decoder for one of the tracks, or NULL. The type is the path's: an sa-utrax.dat from before the portable decoders
 // has the old types' numbers
-CAEStreamingDecoder* CUserTracksStuff::CreateDecoder(int32 TrackID)
+CAEStreamingDecoder* CAEUserRadioTrackManager::CreateDecoder(int32 TrackID)
 {
-    ZoneScopedN("CUserTracksStuff::CreateDecoder");
+    ZoneScopedN("CAEUserRadioTrackManager::CreateDecoder");
 
     if (!m_bTracksLoaded)
         return NULL;
@@ -299,7 +296,7 @@ CAEStreamingDecoder* CUserTracksStuff::CreateDecoder(int32 TrackID)
 
 // writes the paths of the tracks in a folder, and in the folders in it, to sa-ufiles.dat, and adds a
 // tUserTrackInfo for each one to pTracks; the shortcuts in "User Tracks" itself are followed. The number of tracks
-int32 CUserTracksStuff::writeSaUtraxDat(char* pPath, std::vector<tUserTrackInfo*>* pTracks, FILE* file, int32* pOffset, int32 depth)
+int32 CAEUserRadioTrackManager::writeSaUtraxDat(char* pPath, std::vector<tUserTrackInfo*>* pTracks, FILE* file, int32* pOffset, int32 depth)
 {
     DirectoryEntry FindData;
 
@@ -385,14 +382,12 @@ int32 CUserTracksStuff::writeSaUtraxDat(char* pPath, std::vector<tUserTrackInfo*
     return numTracks;
 }
 
-// startUtraxThread's thread: the scan of My Documents' "User Tracks"
 static void writeUtraxThread(void* pParam)
 {
-    CUserTracksStuff* pUserTracks = (CUserTracksStuff*)pParam;
+    CAEUserRadioTrackManager* pUserTracks = (CAEUserRadioTrackManager*)pParam;
     int32 offset = 0;
 
 #if defined(PLATFORM_WINDOWS)
-    // for the shell links' com objects
     CoInitialize(NULL);
 #endif
     std::vector<tUserTrackInfo*> tracks;
@@ -433,7 +428,7 @@ static void writeUtraxThread(void* pParam)
 }
 
 // true when the scan has finished, either way; the first call starts it
-bool CUserTracksStuff::startUtraxThread()
+bool CAEUserRadioTrackManager::startUtraxThread()
 {
     bool bFinished = false;
 
@@ -441,7 +436,7 @@ bool CUserTracksStuff::startUtraxThread()
     {
         case USER_TRACKS_SCAN_IDLE:
             m_nScanState = USER_TRACKS_SCAN_RUNNING;
-            std::thread(writeUtraxThread, this).detach();
+            CThread::Start("User tracks", THREADPRIORITY_NORMAL, writeUtraxThread, this).detach();
             return false;
         case USER_TRACKS_SCAN_RUNNING:
             return false;

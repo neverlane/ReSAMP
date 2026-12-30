@@ -169,11 +169,11 @@ bool CGrassRenderer::DrawTriPlants(PPTriPlant* triPlants, int32 numTriPlants, rw
             CVector posPlant;
             GenPointInTriangle(&posPlant, v1, v2, v3, s, t);
 
-            CVector diff = posPlant - m_vecCameraPos;
-            const float dist = diff.Magnitude();
+            CVector plantDiff = posPlant - m_vecCameraPos;
+            const float plantDist = plantDiff.Magnitude();
 
             const float nearFadeLimit = m_closeDist - 2.0f;
-            if (dist < nearFadeLimit)
+            if (plantDist < nearFadeLimit)
             {
                 CGeneral::GetRandomNumberInRange(0.0f, 1.0f);
                 CGeneral::GetRandomNumberInRange(0.0f, 1.0f);

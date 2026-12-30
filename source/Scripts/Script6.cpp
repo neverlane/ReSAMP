@@ -19,7 +19,6 @@
 #include "../Peds/Tasks/TaskCarAccessories.h"
 #include "../Peds/Tasks/TaskCarUtils.h"
 #include "../Peds/Tasks/TaskTypes.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/HandlingMgr.h"
@@ -31,6 +30,7 @@
 #include "../World/Objects/Object.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/SpecialFX.h"
 #include "../World/World.h"
 #include "Commands.h"
 #include "CustomScript.h"
@@ -157,7 +157,7 @@ int8 CRunningScript::ProcessCommands1000To1099(int32 CurrCommand)
             return 0;
         case COMMAND_CLEAR_MISSION_AUDIO:
             CollectParameters(1);
-            AudioEngine.ClearMissionAudio(ScriptParams[0] - 1); // the script counts mission audio slots from 1
+            AudioEngine.ClearMissionAudio(ScriptParams[0] - 1);            // the script counts mission audio slots from 1
             return 0;
         case COMMAND_SET_FREE_HEALTH_CARE:
         {
@@ -532,7 +532,8 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 CurrCommand)
             strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel, SCRIPT_TEXT_LABEL_LENGTH);
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = ScriptParams[0];
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = -1;
-            CTheScripts::NumberOfIntroTextLinesThisFrame++;
+            if (CTheScripts::NumberOfIntroTextLinesThisFrame < NUM_INTRO_TEXT_LINES)
+                CTheScripts::NumberOfIntroTextLinesThisFrame++;
             return 0;
         case COMMAND_DISPLAY_TEXT_WITH_2_NUMBERS:
             CollectParameters(2);
@@ -544,7 +545,8 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 CurrCommand)
             strncpy(CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].ScriptTextLabel, TextLabel, SCRIPT_TEXT_LABEL_LENGTH);
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert1 = ScriptParams[0];
             CTheScripts::IntroTextLines[CTheScripts::NumberOfIntroTextLinesThisFrame].NumberToInsert2 = ScriptParams[1];
-            CTheScripts::NumberOfIntroTextLinesThisFrame++;
+            if (CTheScripts::NumberOfIntroTextLinesThisFrame < NUM_INTRO_TEXT_LINES)
+                CTheScripts::NumberOfIntroTextLinesThisFrame++;
             return 0;
         case COMMAND_FAIL_CURRENT_MISSION:
             CTheScripts::FailCurrentMission = 2;
@@ -664,9 +666,7 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 CurrCommand)
             CollectParameters(2);
             pPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
             PedType = (ePedType)ScriptParams[1];
-            // Android has CEntityScanner::MAX_NUM_ENTITIES here; the getter (PedIntelligence.cpp's form) brings out this
-            // file's copy of it (4893f0), right after GetNearbyPeds' as in the header
-            const int N = pPed->GetPedIntelligence()->GetMaxNumPedsInRange();
+            const uint32 N = pPed->GetPedIntelligence()->GetMaxNumPedsInRange();
             CEntity** ppNearbyEntities = pPed->GetPedIntelligence()->GetNearbyPeds();
             LatestCmpFlagResult = FALSE;
             for (loop = 0; loop < N; loop++)
@@ -705,7 +705,7 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 CurrCommand)
             return 0;
         case COMMAND_IS_MODEL_AVAILABLE:
             CollectParameters(1);
-            pBaseInfo = CModelInfo::GetModelInfo(ScriptParams[0]);
+            pBaseInfo = (uint32)ScriptParams[0] < NUM_STOCK_MODEL_INFOS ? CModelInfo::GetModelInfo(ScriptParams[0]) : NULL;
             if (pBaseInfo)
                 LatestCmpFlagResult = TRUE;
             else
@@ -730,7 +730,6 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 CurrCommand)
         case COMMAND_IS_ANY_PICKUP_AT_COORDS:
         {
             CVector vecFirst, vecDiff;
-            uint32 PickupIndex;
 
             CollectParameters(3);
             NewX = *(float*)&ScriptParams[0];

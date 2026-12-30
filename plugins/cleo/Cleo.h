@@ -6,7 +6,6 @@
 
 #define NUM_CLEO_VARIABLES 0x400
 
-// what cleo keeps of a script it started
 struct tCleoScript
 {
     CScript* pScript;
@@ -18,14 +17,11 @@ struct tCleoScript
 
 extern int32 g_aVariables[NUM_CLEO_VARIABLES];
 
-// pFileName is under the cleo folder, NULL if it doesn't load (or a custom mission already runs)
-CScript* StartScript(const char* pFileName, bool bMission);
-// NULL if cleo didn't start it
-tCleoScript* FindScript(CScript* pScript);
+CScript* StartScript(const char* pFileName, bool bMission);            // pFileName is under the cleo folder, NULL if it doesn't load (or a custom mission already runs)
+tCleoScript* FindScript(CScript* pScript);                             // NULL if cleo didn't start it
 CScript* FindNamedScript(const char* pName);
 
-// whether the last keys typed spell it, which then starts over
-bool TestCheat(const char* pCheat);
+bool TestCheat(const char* pCheat);            // whether the last keys typed spell it, which then starts over
 
 // the file opcodes' folder (cleo's working directory): the game's at first. A relative path is under it
 const char* ResolvePath(const char* pPath, char* pBuffer, size_t size);
@@ -37,7 +33,5 @@ void RegisterCleoCommands();
 void RegisterIniFilesCommands();
 void RegisterFileSystemOperationsCommands();
 void RegisterIntOperationsCommands();
-// a script's cleo_call frames go
 void CommandsScriptEnded(CScript* pScript);
-// closes what the scripts left open
 void CommandsShutdown();

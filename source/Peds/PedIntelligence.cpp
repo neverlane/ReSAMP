@@ -5,6 +5,7 @@
 #include "../Animation/RpAnimBlend.h"
 #include "../Collision/ColSphere.h"
 #include "../Core/General.h"
+#include "../Core/Maths/Maths.h"
 #include "../Core/Templates/PtrList.h"
 #include "../Core/Timer.h"
 #include "../ModelInfo/ModelIds.h"
@@ -12,7 +13,6 @@
 #include "../ModelInfo/PedModelInfo.h"
 #include "../ModelInfo/VehicleModelInfo.h"
 #include "../Renderer/RwStuff/Handy.h"
-#include "../Renderer/World/Effects/FxSystem.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/Weapon.h"
@@ -21,6 +21,7 @@
 #include "../World/Fire.h"
 #include "../World/Objects/Object.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/FxSystem.h"
 #include "../World/Weather/Weather.h"
 #include "../World/World.h"
 #include "Clothes/Clothes.h"
@@ -49,7 +50,7 @@ uint32 CEventScanner::m_sDeadPedWalkingTimer = 0;
 
 const int CEntityScanner::ms_iScanPeriod = 16;
 
-float STEALTH_KILL_RANGE = 2.5f;
+static const float STEALTH_KILL_RANGE = 2.5f;
 
 CPedStuckChecker::CPedStuckChecker()
 {
@@ -94,10 +95,12 @@ bool CPedStuckChecker::TestPedStuck(CPed* pPed, CEventGroup* pEventGroup)
             m_nStuckCounter++;
         }
 
-        if ((m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 4.0f) && vecMoveDelta.MagnitudeSqr() < m_nStuckCounter * 0.01f) ||
-            (pPed->m_nNoOfCollisionRecords > 1 && m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) && CMaths::Abs(vecMoveDelta.z) < m_nStuckCounter * 0.004f))
+        // the distances are per 30 fps frame: per ours, a ped that has only started to fall was stuck
+        const float fStuckFrames30 = m_nStuckCounter * CTimer::GetTimeStepRatio30();
+        if ((m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 4.0f) && vecMoveDelta.MagnitudeSqr() < fStuckFrames30 * 0.01f) ||
+            (pPed->m_nNoOfCollisionRecords > 1 && m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) && CMaths::Abs(vecMoveDelta.z) < fStuckFrames30 * 0.004f))
         {
-            if (!((3 + pPed->RandomSeed + CTimer::m_FrameCounter) & 7))
+            if (!((3 + pPed->RandomSeed + pPed->GetTickFrame()) & 7))
             {
                 vecCheckDelta = pPed->GetPosition();
                 vecCheckDelta.z += 1.0f;
@@ -130,7 +133,7 @@ bool CPedStuckChecker::TestPedStuck(CPed* pPed, CEventGroup* pEventGroup)
             }
         }
         else if (pPed->m_nNoOfCollisionRecords == 1 && pPed->m_aCollisionRecordPtrs[0] && pPed->m_aCollisionRecordPtrs[0]->GetIsTypeBuilding() &&
-                 m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) && CMaths::Abs(vecMoveDelta.z) < m_nStuckCounter * 0.004f)
+                 m_nStuckCounter > 50.0f / (MAX(0.01f, CTimer::GetTimeStep()) * 2.0f) && CMaths::Abs(vecMoveDelta.z) < fStuckFrames30 * 0.004f)
         {
             vecCheckDelta.x = -vecMoveDelta.y;
             vecCheckDelta.y = vecMoveDelta.x;
@@ -177,8 +180,8 @@ bool CPedStuckChecker::TestPedStuck(CPed* pPed, CEventGroup* pEventGroup)
             if (nPlaceOnGround > -1)
             {
                 pPed->SetPosition(pPed->GetPosition() + 0.25f * vecCheckDelta);
-                pPed->m_fCurrentHeading = CGeneral::GetRadianAngleBetweenPoints(vecCheckDelta.x, vecCheckDelta.y, 0.0f, 0.0f);
-                pPed->m_fDesiredHeading = pPed->m_fCurrentHeading = CGeneral::LimitRadianAngle(pPed->m_fCurrentHeading);
+                pPed->m_fCurrentHeading = CMaths::GetRadianAngleBetweenPoints(vecCheckDelta.x, vecCheckDelta.y, 0.0f, 0.0f);
+                pPed->m_fDesiredHeading = pPed->m_fCurrentHeading = CMaths::LimitRadianAngle(pPed->m_fCurrentHeading);
                 pPed->SetOrientation(0.0f, 0.0f, pPed->m_fCurrentHeading);
             }
 
@@ -251,7 +254,7 @@ void CEntityScanner::ScanForEntitiesInRange(const int iScanType, const CPed& ped
 
     Clear();
 
-    bool bIsPlayer = FindPlayerPed() == &ped;
+    bool bIsPlayer = ped.IsPlayer();
 
     const float fRadius = ped.GetPedIntelligence()->GetSenseRange();
     const CVector& vCentre = ped.GetPosition();
@@ -452,7 +455,7 @@ void CCollisionEventScanner::ScanForCollisionEvents(CPed& ped, CEventGroup* pEve
                             bBoxCentre = bBoxCentre - ped.GetPosition();
 
                             float theta = CMaths::ATan2(-bBoxCentre.x, bBoxCentre.y);
-                            float theta2 = CGeneral::LimitRadianAngle(fVehicleHeading - theta);
+                            float theta2 = CMaths::LimitRadianAngle(fVehicleHeading - theta);
                             float cornerAngle = CMaths::ATan2(bBoxVMax.x - bBoxVMin.x, bBoxVMax.y - bBoxVMin.y);
 
                             CVector vecHitOffset = ped.GetPosition() - pVehicle->GetPosition();
@@ -849,7 +852,7 @@ void CPedIntelligence::FlushImmediately(const bool bRestartDefaultTasks)
     CTask* pTask = GetTaskHold(true);
     CTask* pTaskHold = NULL;
     int32 objCreatedBy = -1;
-    bool bVisible;
+    bool bVisible = false;
     if (pTask && pTask->GetTaskType() == CTaskTypes::TASK_SIMPLE_HOLD_ENTITY)
     {
         CTaskSimpleHoldEntity* pHoldEntityTask = (CTaskSimpleHoldEntity*)pTask;
@@ -903,7 +906,7 @@ void CPedIntelligence::RestartDefaultTask()
 {
     if (m_pPed->IsPlayer())
         AddTaskDefault(new CTaskSimplePlayerOnFoot(), false);
-    else // sa-mp: every other ped is a mission char
+    else            // sa-mp: every other ped is a mission char
         AddTaskDefault(new CTaskSimpleStandStill(0, true, false, 8.0f), false);
 }
 
@@ -994,7 +997,6 @@ void CPedIntelligence::ProcessAfterPreRender()
     {
         if (pWeapon->m_pWeaponFxSys)
         {
-            // the molotov's effect follows the hand
             rw::HAnimHierarchy* pHierarchy = GetAnimHierarchyFromSkinClump((rw::Clump*)m_pPed->GetRwObject());
             int32 boneId = pHierarchy->getIndex(BONETAG_R_HAND);
             rw::Matrix* pPedHandMat = &pHierarchy->matrices[boneId];

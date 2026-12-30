@@ -29,8 +29,7 @@ enum eWeaponState
 // the times between shots, in milliseconds, that aren't the weapon info's: the camera's, and a weapon fired from a car
 #define WEAPON_CAMERA_FIRE_TIME 1100
 #define WEAPON_CAR_FIRE_TIME 1000
-// the most pellets a shotgun's shot fires (SHOTGUN_NUM_PELLETS): the pellet test's spheres and FireInstantHit's ratios
-#define MAX_NUM_PELLETS 15
+#define MAX_NUM_PELLETS 15            // the most pellets a shotgun's shot fires (SHOTGUN_NUM_PELLETS): the pellet test's spheres and FireInstantHit's ratios
 // what a bullet does: a player's point-blank shot (under a metre, from anything but a shotgun) to a ped, and to an
 // object, the smash damage (times its smash multiplier, for gun break mode 2) if a gun breaks it, else the hit damage
 #define WEAPON_POINT_BLANK_DAMAGE 150
@@ -39,16 +38,13 @@ enum eWeaponState
 // the entities the doom, tank and drive-by aimings look through, per FindObjectsInRange (the doom aimings ask it for
 // one fewer than their arrays hold)
 #define MAX_AUTO_AIM_TARGETS 16
-// a ped's rocket launcher holds its fire at a target closer than this (the player's doesn't)
-#define WEAPON_ROCKET_MIN_TARGET_DIST 8.0f
+#define WEAPON_ROCKET_MIN_TARGET_DIST 8.0f            // a ped's rocket launcher holds its fire at a target closer than this (the player's doesn't)
 // the heat-seeking rocket launcher: the aiming tolerance its target picks use, and how long (milliseconds) the player
 // holds fire on one target before it locks on
 #define HEATSEEK_TARGET_TOLERANCE 1.2f
 #define HEATSEEK_LOCK_ON_TIME 1500
-// the sniper rifle's bullet: its shot vector's scale
 #define SNIPER_BULLET_SPEED 16.0f
-// a drive-by's time between shots, in milliseconds
-#define DRIVEBY_FIRE_TIME 70
+#define DRIVEBY_FIRE_TIME 70            // a drive-by's time between shots, in milliseconds
 // CVehicle's fixed machine guns: the rounds in a clip, the reload and the time between shots in milliseconds, and each
 // round's damage and range
 #define FIXED_MACHINE_GUN_CLIP 20
@@ -82,7 +78,7 @@ public:
     }
     static bool ms_bTakePhoto;
     static CColModel ms_PelletTestCol;
-    static float ms_fExtinguisherAimAngle;
+    static constexpr float ms_fExtinguisherAimAngle = -0.34906587f;
     void Initialise(eWeaponType WeaponType, int32 nAmmoTotal, CPed* pOwnerPed);
     void Shutdown();
     void Reload(CPed* pOwnerPed);

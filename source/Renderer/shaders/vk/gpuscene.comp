@@ -2,8 +2,9 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
 // the gpu culled buildings and objects (GpuScene.cpp): each candidate's bound sphere against the main camera's and the
-// mirror's frustum as CCamera::IsSphereVisible, its box against the hi-z as COcclusion::IsBehindDepth, then its
-// model's meshes as pipe_batch.vert's records and indirect draws in their bucket's room (rw::vk::sceneDispatch)
+// mirror's frustum as CCamera::IsSphereVisible, its box against the hi-z (occldepth.comp), then its
+// model's meshes as pipe_batch.vert's records and indirect draws in their bucket's room (rw::vk::sceneDispatch). the
+// tests' spheres and boxes are only tested against the hi-z, the cpu reads the feedback
 
 layout(local_size_x = 64) in;
 
@@ -39,7 +40,14 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Cm
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer Counts { uint n[]; };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Pairs { uvec2 p[]; };
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Floats { float f[]; };
-layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Feedback { uint f[]; };	// the dispatch an instance was last seen in
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Feedback { uint f[]; };	// the dispatch an instance was last seen in, then the tests'
+struct Test
+{
+	vec4 sphere;
+	vec4 axes[3];
+	uvec4 slot;	// y a box
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Tests { Test t[]; };
 
 // keep in sync with GpuScene.cpp's tGpuSceneParams
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Params
@@ -53,7 +61,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Pa
 	vec4 depthCam;	// its camera's position, the margin
 	vec4 pixelToNdc;
 	ivec4 rect;
-	uvec4 levels[3];	// where the hi-z's levels start in the app data, in floats
+	uvec4 depth;	// xy the hi-z's address, its levels one after the other
 	uvec4 sets;	// the light set of unlit geometry
 };
 
@@ -63,11 +71,15 @@ layout(push_constant) uniform Push
 	uvec2 instances, models, meshes, records, cmds, counts;
 	uvec2 bases;	// a bucket's first draw, its room
 	uvec2 params;
-	uvec2 appData;
 	uvec2 feedback;
 	uint numCandidates;
 	uint frame;
+	uvec2 tests;
+	uint numTests;
+	uint pad;
 } pc;
+
+const uint SCENE_INSTANCES = 32768u;
 
 const int OCCLUSION_W = 256;
 const int OCCLUSION_H = 144;
@@ -107,13 +119,13 @@ LevelWidth(int level)
 	return ((OCCLUSION_W - 1) >> level) + 1;
 }
 
-uint
-LevelStart(Params prm, int level)
+int
+LevelHeight(int level)
 {
-	return prm.levels[level >> 2][level & 3];
+	return ((OCCLUSION_H - 1) >> level) + 1;
 }
 
-// COcclusion::IsBehindDepth's, the box's world centre and axes with the margin in
+// behind the farthest depth under it: the box's world centre and axes with the margin in
 bool
 BehindDepth(Params prm, vec3 centre, vec3 axes[3], bool sphere, float radius)
 {
@@ -161,24 +173,26 @@ BehindDepth(Params prm, vec3 centre, vec3 axes[3], bool sphere, float radius)
 		py0 = py1;
 		py1 = t;
 	}
-	int x0 = ClampPixel(px0, rect.z) * OCCLUSION_W / rect.z;
-	int x1 = ClampPixel(px1, rect.z) * OCCLUSION_W / rect.z;
-	int y0 = ClampPixel(py0, rect.w) * OCCLUSION_H / rect.w;
-	int y1 = ClampPixel(py1, rect.w) * OCCLUSION_H / rect.w;
+	// a pixel more on each side: an occluder's edge doesn't cover all of the pixels it's drawn on
+	int x0 = ClampPixel(px0 - 1.0, rect.z) * OCCLUSION_W / rect.z;
+	int x1 = ClampPixel(px1 + 1.0, rect.z) * OCCLUSION_W / rect.z;
+	int y0 = ClampPixel(py0 - 1.0, rect.w) * OCCLUSION_H / rect.w;
+	int y1 = ClampPixel(py1 + 1.0, rect.w) * OCCLUSION_H / rect.w;
 	int level = 0;
+	int start = 0;
 	while(level < DEPTH_CULL_LEVELS - 1 && (x1 - x0 >= DEPTH_CULL_MAX_TEXELS || y1 - y0 >= DEPTH_CULL_MAX_TEXELS)){
 		x0 >>= 1;
 		x1 >>= 1;
 		y0 >>= 1;
 		y1 >>= 1;
+		start += LevelWidth(level)*LevelHeight(level);
 		level++;
 	}
-	Floats depth = Floats(pc.appData);
-	uint start = LevelStart(prm, level);
+	Floats depth = Floats(prm.depth.xy);
 	int width = LevelWidth(level);
 	for(int y = y0; y <= y1; y++)
 		for(int x = x0; x <= x1; x++)
-			if(depth.f[start + uint(y*width + x)] >= nearest)
+			if(depth.f[start + y*width + x] >= nearest)
 				return false;
 	return true;
 }
@@ -187,11 +201,23 @@ void
 main(void)
 {
 	uint id = gl_GlobalInvocationID.x;
-	if(id >= pc.numCandidates)
+	Params prm = Params(pc.params);
+	if(id >= pc.numCandidates){
+		id -= pc.numCandidates;
+		if(id >= pc.numTests)
+			return;
+		// the cpu found it's on screen
+		Test test = Tests(pc.tests).t[id];
+		float margin = test.sphere.w + prm.depthCam.w;
+		vec3 axes[3];
+		for(int i = 0; i < 3; i++)
+			axes[i] = test.axes[i].xyz*(test.axes[i].w + margin);
+		if(prm.clip.w == 0.0 || !BehindDepth(prm, test.sphere.xyz, axes, test.slot.y == 0u, margin))
+			Feedback(pc.feedback).f[SCENE_INSTANCES + test.slot.x] = pc.frame;
 		return;
+	}
 	uvec2 cand = Pairs(pc.candidates).p[id];
 	Instance inst = Instances(pc.instances).i[cand.x];
-	Params prm = Params(pc.params);
 
 	// the scale's in the rows
 	vec3 colX = vec3(inst.rows[0].x, inst.rows[1].x, inst.rows[2].x);

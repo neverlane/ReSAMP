@@ -4,13 +4,13 @@
 #include "../../Core/Templates/Pool.h"
 #include "../../Core/_types.h"
 
+#include <vector>
+
 class CEntity;
 class CQuadTreeNode;
 class CVector;
 
-// an IPL's name (IplDef's name), the 0 included
-#define IPLDEF_NAME_LENGTH 18
-// the IPL pool's size
+#define IPLDEF_NAME_LENGTH 18            // with the 0
 #define MAX_IPLDEFS 256
 
 typedef struct
@@ -65,11 +65,10 @@ public:
     static void RemoveIpl(int32 index);
     static void IncludeEntity(int32 index, CEntity* pEntity);
     static void EnableDynamicStreaming(int32 index, bool bEnable);
-    static int32 SetupRelatedIpls(const char* pFilename, int32 index, CEntity** ppLoadedBuildingsArray);
+    static int32 SetupRelatedIpls(const char* pFilename, int32 index, std::vector<CEntity*>& LoadedBuildings);
     static void RemoveRelatedIpls(int32 index);
     static CRect& GetBoundingBox(int32 index);
     static void LoadIpls(CVector posn, bool bLoadScene);
-    static void EnsureIplsAreInMemory(const CVector& posn);
     static void AddIplsNeededAtPosn(const CVector& posn);
     static bool HaveIplsLoaded(const CVector& posn, int32 areaCode);
     static void RemoveAllIpls();

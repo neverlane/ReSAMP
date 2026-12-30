@@ -5,7 +5,7 @@ local cdecl = assert(require "mimgui.cdefs", "imgui.lua not properly build")
 ffi.cdef(cdecl)
 
 --load dll
-local lib = ffi.C -- moonloader: built into the game
+local lib = ffi.os == 'Windows' and ffi.load('moonloader.dll2') or ffi.C -- moonloader: built into the plugin
 
 -----------ImVec2 definition
 local ImVec2 

@@ -90,30 +90,6 @@ CVehicle* CPools::GetVehicle(int32 nRef)
     return ms_pVehiclePool->GetAt(nRef);
 }
 
-void CPools::MakeSureSlotInObjectPoolIsEmpty(int32 Slot)
-{
-    if (!GetObjectPool().GetIsFree(Slot))
-    {
-        CObject* pOldObject = GetObjectPool().GetSlot(Slot);
-        if (pOldObject->ObjectCreatedBy == TEMP_OBJECT)
-        {
-            CWorld::Remove(pOldObject);
-            delete pOldObject;
-        }
-        else if (!CProjectileInfo::RemoveIfThisIsAProjectile(pOldObject))
-        {
-            CObject* pNewObject = new CObject(pOldObject->GetModelIndex(), false);
-            CWorld::Remove(pOldObject);
-            // a whole pool slot (CObjectPoolSlot's size)
-            memcpy((void*)pNewObject, (void*)pOldObject, CObjectPool::GetStorageSize());
-            CWorld::Add(pNewObject);
-            pOldObject->m_pRwObject = NULL;
-            delete pOldObject;
-            pNewObject->pReferences = NULL;
-        }
-    }
-}
-
 // the pools sized by hand in Pools.h must hold their largest classes, or a class that outgrew its slot would be
 // written past it
 #include "../Peds/CivilianPed.h"
@@ -121,6 +97,8 @@ void CPools::MakeSureSlotInObjectPoolIsEmpty(int32 Slot)
 #include "../Peds/Tasks/TaskGoTo.h"
 #include "../Vehicles/Planes.h"
 static_assert(sizeof(CCivilianPed) <= sizeof(CPedPool::StorageType), "CPedPool's slot is too small");
+static_assert(sizeof(CLocalPlayerPed) <= sizeof(CPedPool::StorageType), "CPedPool's slot is too small");
+static_assert(sizeof(CRemotePlayerPed) <= sizeof(CPedPool::StorageType), "CPedPool's slot is too small");
 static_assert(sizeof(CEventDamage) <= sizeof(CEventPool::StorageType), "CEventPool's slot is too small");
 static_assert(sizeof(CPlane) <= sizeof(CVehiclePool::StorageType), "CVehiclePool's slot is too small");
 static_assert(sizeof(CHeli) <= sizeof(CVehiclePool::StorageType), "CVehiclePool's slot is too small");

@@ -6,7 +6,6 @@
 #include "../../Collision/ColLoader.h"
 #include "../../Collision/ColModel.h"
 #include "../../Collision/ColStore.h"
-#include "../../Collision/CollisionPlugin.h"
 #include "../../Collision/TempColModels.h"
 #include "../../Core/FileMgr.h"
 #include "../../Core/Maths/Quaternion.h"
@@ -24,8 +23,6 @@
 #include "../../Renderer/RwStuff/NodeNamePlugin.h"
 #include "../../Renderer/RwStuff/TxdLoad.h"
 #include "../../Renderer/RwStuff/TxdStore.h"
-#include "../../Renderer/World/Occlusion.h"
-#include "../../Renderer/World/VisibilityPlugins.h"
 #include "../../Vehicles/HandlingMgr.h"
 #include "../../Vehicles/Train.h"
 #include "../2dEffect.h"
@@ -39,6 +36,7 @@
 #include "../Objects/DummyObject.h"
 #include "../Objects/Object.h"
 #include "../Objects/ObjectData.h"
+#include "../Scene/VisibilityPlugins.h"
 #include "../Weather/TimeCycle.h"
 #include "../World.h"
 #include "../ZoneCull.h"
@@ -48,6 +46,7 @@
 #include <new>
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 
 static int32 gpRelatedModelInfoIndex;
 
@@ -82,15 +81,12 @@ rw::Atomic* CFileLoader::SetRelatedModelInfoCB(rw::Atomic* pAtomic, void* data)
 
     CVisibilityPlugins::SetAtomicRenderCallback(pAtomic, NULL);
 
-    if (bDamage)
-    {
-        CDamageAtomicModelInfo* pDamageInfo = pModelInfo->AsDamageAtomicModelInfoPtr();
+    // a model that has no damaged version may still name its frame so
+    CDamageAtomicModelInfo* pDamageInfo = bDamage ? pModelInfo->AsDamageAtomicModelInfoPtr() : NULL;
+    if (pDamageInfo)
         pDamageInfo->SetDamagedAtomic(pAtomic);
-    }
     else
-    {
         pModelInfo->SetAtomic(pAtomic);
-    }
 
     pClump->removeAtomic(pAtomic);
     pNewFrame = rw::Frame::create();
@@ -101,118 +97,22 @@ rw::Atomic* CFileLoader::SetRelatedModelInfoCB(rw::Atomic* pAtomic, void* data)
     return pAtomic;
 }
 
-bool CFileLoader::LoadAtomicFile(rw::Stream* pStream, uint32 index)
+bool CFileLoader::SetModelAtomics(rw::Clump* pClump, uint32 index)
 {
-    rw::Clump* pClump;
-    CAtomicModelInfo* pModelInfo = CModelInfo::GetModelInfo(index)->AsAtomicModelInfoPtr();
-    bool bIsUpgrade = false;
-
-    if (pModelInfo && pModelInfo->GetIsUpgrade())
-    {
-        bIsUpgrade = true;
-        CVehicleModelInfo::UseCommonVehicleTexDicationary();
-    }
-
-    if (rw::findChunk(pStream, rw::ID_CLUMP, NULL, NULL))
-    {
-        pClump = rw::Clump::streamRead(pStream);
-
-        if (pClump)
-        {
-            gpRelatedModelInfoIndex = index;
-            FORLIST(lnk, pClump->atomics) if (!SetRelatedModelInfoCB(rw::Atomic::fromClump(lnk), pClump)) break;
-            pClump->destroy();
-        }
-        else
-        {
-            if (bIsUpgrade)
-                CVehicleModelInfo::StopUsingCommonVehicleTexDicationary();
-            return false;
-        }
-    }
-
-    // fix: the common vehicle dictionary's find callback goes back on every return, the original left it on for a
-    // file with no atomic and every model after it lost its parent dictionaries' textures
-    if (bIsUpgrade)
-        CVehicleModelInfo::StopUsingCommonVehicleTexDicationary();
-
-    return pModelInfo->GetRwObject() != NULL;
+    gpRelatedModelInfoIndex = index;
+    FORLIST(lnk, pClump->atomics) if (!SetRelatedModelInfoCB(rw::Atomic::fromClump(lnk), pClump)) break;
+    pClump->destroy();
+    return CModelInfo::GetModelInfo(index)->GetRwObject() != NULL;
 }
 
-static rw::Atomic* ClumpAtomicCloneAndAttach(rw::Atomic* atomic, void* pData)
-{
-    rw::Clump* pClump = (rw::Clump*)pData;
-    rw::Atomic* newAtomic = atomic->clone();
-    rw::Frame* frame = atomic->getFrame();
-
-    newAtomic->setFrame(frame->root);
-
-    pClump->addAtomic(newAtomic);
-
-    return atomic;
-}
-
-bool CFileLoader::LoadClumpFile(rw::Stream* pStream, uint32 index)
+void CFileLoader::SetModelClump(rw::Clump* pClump, uint32 index)
 {
     CClumpModelInfo* pModelInfo = (CClumpModelInfo*)CModelInfo::GetModelInfo(index);
-    rw::Clump* pClump;
-    bool bIsVehicle = pModelInfo->GetModelType() == MI_TYPE_VEHICLE;
+    pModelInfo->SetClump(pClump);
 
-    if (pModelInfo->GetHasComplexHierarchy())
-    {
-        rw::Clump* pRootClump = rw::Clump::create();
-        rw::Frame* pRootFrame = rw::Frame::create();
-
-        pRootClump->setFrame(pRootFrame);
-
-        while (rw::findChunk(pStream, rw::ID_CLUMP, NULL, NULL))
-        {
-            pClump = rw::Clump::streamRead(pStream);
-
-            if (pClump == NULL)
-                return false;
-
-            rw::Frame* pNewFrame = pClump->getFrame()->cloneAndLink();
-            pRootFrame->addChild(pNewFrame);
-            FORLIST(lnk, pClump->atomics) if (!ClumpAtomicCloneAndAttach(rw::Atomic::fromClump(lnk), pRootClump)) break;
-
-            pClump->destroy();
-        }
-
-        pModelInfo->SetClump(pRootClump);
-    }
-    else
-    {
-        if (!rw::findChunk(pStream, rw::ID_CLUMP, NULL, NULL))
-            return false;
-
-        if (bIsVehicle)
-        {
-            CCollisionPlugin::SetModelInfo(pModelInfo);
-            CVehicleModelInfo::UseCommonVehicleTexDicationary();
-        }
-
-        pClump = rw::Clump::streamRead(pStream);
-
-        if (bIsVehicle)
-        {
-            CCollisionPlugin::SetModelInfo(NULL);
-            CVehicleModelInfo::StopUsingCommonVehicleTexDicationary();
-        }
-
-        if (pClump)
-        {
-            pModelInfo->SetClump(pClump);
-
-            // model 508, the Journey in vehicles.ide (model ids stay numbers for now)
-            if (index == 508)
-                ((CVehicleModelInfo*)pModelInfo)->SetNumberOfDoors(2);
-        }
-        else
-            return false;
-    }
-
-    return true;
+    // 508 is the Journey
+    if (index == 508 && pModelInfo->GetModelType() == MI_TYPE_VEHICLE)
+        ((CVehicleModelInfo*)pModelInfo)->SetNumberOfDoors(2);
 }
 
 CEntity* CFileLoader::LoadObjectInstance(const char* pLine)
@@ -241,6 +141,11 @@ CEntity* CFileLoader::LoadObjectInstance(CFileObjectInstance* pObject, const cha
     if (pModel->IsDynamic())
     {
         pEntity = new CDummyObject;
+        if (pEntity == NULL)
+        {
+            CFileMgr::LogError("map object isn't added: no room for another dummy, model %d", pObject->instanceIndex);
+            return NULL;
+        }
         pEntity->SetModelIndexNoCreate(pObject->instanceIndex);
         if (CGlass::IsObjectGlass(pEntity) && !CGlass::GlassObjectKeepsOwnModel(pEntity))
             pEntity->m_nFlags.bIsVisible = false;
@@ -252,6 +157,11 @@ CEntity* CFileLoader::LoadObjectInstance(CFileObjectInstance* pObject, const cha
         else
             pEntity = new CBuilding;
 
+        if (pEntity == NULL)
+        {
+            CFileMgr::LogError("map object isn't added: no room for another building, model %d", pObject->instanceIndex);
+            return NULL;
+        }
         pEntity->SetModelIndexNoCreate(pObject->instanceIndex);
 
         if (pModel->GetDontCastShadowsOn())
@@ -393,7 +303,6 @@ void CFileLoader::LoadAtomicFile(const char* pFilename)
     rw::Stream* pStream;
     rw::Clump* pClump;
 
-    // mod loader: a mod's file of that name
     pStream = StreamOpenFileRead(CModStreaming::FindLevelFile(pFilename));
     if (pStream == NULL)
         return;
@@ -419,7 +328,6 @@ void CFileLoader::LoadClumpFile(const char* pFilename)
     rw::Stream* pStream;
     rw::Clump* pClump;
 
-    // mod loader: a mod's file of that name
     pStream = StreamOpenFileRead(CModStreaming::FindLevelFile(pFilename));
     if (pStream == NULL)
         return;
@@ -557,7 +465,7 @@ void CFileLoader::LoadObjectTypes(const char* pFilename)
 
 void SetBaseModelInfoFlags(CBaseModelInfo* pModelInfo, uint32 flags)
 {
-    pModelInfo->SetDrawLast(flags & 0xc); // 4 draws last; 8, additive, draws last too
+    pModelInfo->SetDrawLast(flags & 0xc);            // 4 draws last; 8, additive, draws last too
     pModelInfo->SetDrawAdditive(flags & 8);
     pModelInfo->SetDontWriteZBuffer(flags & 0x40);
     pModelInfo->SetDontCastShadowsOn(flags & 0x80);
@@ -616,7 +524,7 @@ int32 CFileLoader::LoadObject(const char* pLine)
     }
 
     CAtomicModelInfo* pModelInfo;
-    if (flags & 0x1000) // a damageable object: a second atomic for its damaged state
+    if (flags & 0x1000)            // a damageable object: a second atomic for its damaged state
         pModelInfo = CModelInfo::AddDamageAtomicModel(modelIndex);
     else
         pModelInfo = CModelInfo::AddAtomicModel(modelIndex);
@@ -798,26 +706,6 @@ void CFileLoader::LoadCullZone(const char* pLine)
     }
 }
 
-void CFileLoader::LoadOcclusionVolume(const char* pLine, const char* pFilename)
-{
-    CVector posn;
-    float width, length, height;
-    float zRot, yRot = 0.0f, xRot = 0.0f;
-    int32 flags = 0;
-
-    sscanf(pLine, "%f %f %f %f %f %f %f %f %f %d ", &posn.x, &posn.y, &posn.z, &width, &length, &height, &zRot, &yRot, &xRot, &flags);
-
-    posn.z += height * 0.5f;
-
-    bool bInterior = false;
-
-    int32 StrLength = (int32)strlen(pFilename);
-    if (pFilename[StrLength - 7] == 'i' && pFilename[StrLength - 6] == 'n' && pFilename[StrLength - 5] == 't')
-        bInterior = true;
-
-    COcclusion::AddOne(posn.x, posn.y, posn.z, width, length, height, zRot, yRot, xRot, flags, bInterior);
-}
-
 void CFileLoader::LoadAudioZone(const char* pLine)
 {
     char Name[16];
@@ -837,7 +725,8 @@ void CFileLoader::LoadAudioZone(const char* pLine)
     }
 }
 
-static CEntity* gpLoadedBuildings[4096];
+static std::vector<CEntity*> gLoadedBuildings;
+// how many of them are this file's own
 static int32 gNumLoadedBuildings;
 
 static void AddBuildingInstancesToWorld(uint32 extra)
@@ -849,11 +738,11 @@ static void AddBuildingInstancesToWorld(uint32 extra)
     // an instance's LOD index counts this file's instances
     for (i = 0; i < gNumLoadedBuildings; i++)
     {
-        pEntity = gpLoadedBuildings[i];
+        pEntity = gLoadedBuildings[i];
         // one whose model isn't there keeps its place, the LOD indices count it
         if (!pEntity)
             continue;
-        pLod = pEntity->GetLodIndex() != -1 ? gpLoadedBuildings[pEntity->GetLodIndex()] : NULL;
+        pLod = pEntity->GetLodIndex() >= 0 && pEntity->GetLodIndex() < gNumLoadedBuildings ? gLoadedBuildings[pEntity->GetLodIndex()] : NULL;
         pEntity->SetLod(pLod);
         if (pLod)
             pLod->AddLodChild();
@@ -862,7 +751,7 @@ static void AddBuildingInstancesToWorld(uint32 extra)
     // extra: the related IPLs' instances SetupRelatedIpls put after this file's
     for (i = 0; (uint32)i < gNumLoadedBuildings + extra; i++)
     {
-        pEntity = gpLoadedBuildings[i];
+        pEntity = gLoadedBuildings[i];
         if (!pEntity)
             continue;
 
@@ -899,7 +788,7 @@ static void AddBuildingInstancesToWorld(uint32 extra)
 
     for (i = 0; i < gNumLoadedBuildings; i++)
     {
-        pEntity = gpLoadedBuildings[i];
+        pEntity = gLoadedBuildings[i];
         if (pEntity)
             CWorld::Add(pEntity);
     }
@@ -915,8 +804,10 @@ int32 CFileLoader::LoadVehicleObject(const char* pLine)
     char animFileName[16];
     char gameName[32];
     CVehicleModelInfo* pModel;
-    int32 wheelId;
-    float wheelScale, wheelScaleRear;
+    // fix: the skimmer's line has none of these. the original took what the line before had left on the stack, any garbage there
+    // made its suspension so long that it was thrown away
+    int32 wheelId = -1;
+    float wheelScale = 0.7f, wheelScaleRear = 0.7f;
     int32 wheelClass = -1;
     char* pChar;
     int32 flags;
@@ -1024,7 +915,8 @@ int32 CFileLoader::LoadPedObject(const char* pLine)
     char pedtype[24];
     char pedstats[24];
     CPedModelInfo* pModel;
-    AssocGroupId animGrp = (AssocGroupId)CAnimManager::GetNumAnimAssocDefinitions();
+    // -1: none of that name
+    int32 animGrp = -1;
     uint32 bDrivesCars, Flags;
     int32 radio1, radio2;
     char audioPedType[20];
@@ -1050,12 +942,17 @@ int32 CFileLoader::LoadPedObject(const char* pLine)
     {
         if (!strcmp(animtype, CAnimManager::GetAnimGroupName((AssocGroupId)i)))
         {
-            animGrp = (AssocGroupId)i;
+            animGrp = i;
             break;
         }
     }
+    if (animGrp == -1)
+    {
+        CFileMgr::LogError("ped model %d: there's no animation group %s, the default one is used", id, animtype);
+        animGrp = 0;
+    }
 
-    pModel->SetMotionAnimGroup(animGrp);
+    pModel->SetMotionAnimGroup((AssocGroupId)animGrp);
     pModel->SetCanDriveCars(bDrivesCars);
     pModel->SetFlags(Flags);
     pModel->SetRadioStations(radio1 + 1, radio2 + 1);
@@ -1368,6 +1265,7 @@ void CFileLoader::LoadScene(const char* pFilename)
     CEntity* pEntity;
     FILE* id;
 
+    gLoadedBuildings.clear();
     gNumLoadedBuildings = 0;
 
     id = CFileMgr::OpenFile(CModData::GetPath(pFilename), "rb");
@@ -1417,7 +1315,8 @@ void CFileLoader::LoadScene(const char* pFilename)
                 {
                     case LOADING_INSTANCES:
                         pEntity = LoadObjectInstance(pLine);
-                        gpLoadedBuildings[gNumLoadedBuildings++] = pEntity;
+                        gLoadedBuildings.push_back(pEntity);
+                        gNumLoadedBuildings++;
                         break;
                     case LOADING_MULTIBUILDINGS:
                         break;
@@ -1427,8 +1326,8 @@ void CFileLoader::LoadScene(const char* pFilename)
                     case LOADING_CULLZONES:
                         LoadCullZone(pLine);
                         break;
+                    // the gpu's depth hides what the occluders did
                     case LOADING_OCCLUSION:
-                        LoadOcclusionVolume(pLine, pFilename);
                         break;
                     case LOADING_AUDIOZONES:
                         LoadAudioZone(pLine);
@@ -1470,11 +1369,11 @@ void CFileLoader::LoadScene(const char* pFilename)
             {
                 CEntity** pEntityArray = CIplStore::GetIplEntityIndexArray(iplIndex);
                 for (int32 i = 0; i < gNumLoadedBuildings; i++)
-                    pEntityArray[i] = gpLoadedBuildings[i];
+                    pEntityArray[i] = gLoadedBuildings[i];
             }
         }
 
-        int32 num = CIplStore::SetupRelatedIpls(pFilename, iplIndex, &gpLoadedBuildings[gNumLoadedBuildings]);
+        int32 num = CIplStore::SetupRelatedIpls(pFilename, iplIndex, gLoadedBuildings);
         AddBuildingInstancesToWorld(num);
         CIplStore::RemoveRelatedIpls(iplIndex);
     }
@@ -1493,7 +1392,6 @@ void CFileLoader::LoadEntryExit(const char* pLine)
     int32 numRandomPeds = 2;
     int32 openTime = 0;
     int32 shutTime = ENTRYEXIT_OPEN_ALL_DAY_SHUT_TIME;
-    // dead stores
     posX = posY = posZ = normX = normY = normZ = 0.0f;
 
     sscanf(pLine, "%f %f %f %f %f %f %f %f %f %f %f %d %d %31s %d %d %d %d", &px, &py, &pz, &prot, &wx, &wy, &wz, &spawnx, &spawny, &spawnz, &spawnrot, &areacode, &flags, cTemp,
@@ -1507,6 +1405,9 @@ void CFileLoader::LoadEntryExit(const char* pLine)
     }
 
     int32 index = CEntryExitManager::AddOne(px, py, pz, prot, wx, wy, wz, spawnx, spawny, spawnz, spawnrot, areacode, flags, extracol, openTime, shutTime, numRandomPeds, p_cIndex);
+
+    if (index == -1)
+        return;
 
     CEntryExit* pEE = CEntryExitManager::GetEntryExit(index);
 
@@ -1526,7 +1427,7 @@ void CFileLoader::LoadEntryExit(const char* pLine)
         pEE->SetFlag(EEFLAG_CARS_ALLOWED);
     if (flags & EEFLAG_BIKES_ALLOWED)
         pEE->SetFlag(EEFLAG_BIKES_ALLOWED);
-    if (flags & 0x80) // a bit nothing else tests
+    if (flags & 0x80)
         pEE->SetFlag(0x80);
 }
 
@@ -1586,8 +1487,7 @@ void CFileLoader::LoadLevel(const char* pDatFilename)
         else if (!strncmp("IMG", pLine, 3))
         {
             pFilename = pLine + 4;
-            if (strcmp(pFilename, "MODELS\\GTA_INT.IMG"))
-                CStreaming::AddImageToList(pFilename, true);
+            CStreaming::AddImageToList(pFilename, true);
         }
         else if (!strncmp("COLFILE", pLine, 7))
         {
@@ -1620,7 +1520,7 @@ void CFileLoader::LoadLevel(const char* pDatFilename)
                 CStreaming::Init();
                 CColStore::LoadAllBoundingBoxes();
 
-                for (int32 i = 0; i < NUM_MODEL_INFOS; i++)
+                for (int32 i = 0; i < NUM_STOCK_MODEL_INFOS; i++)
                 {
                     CBaseModelInfo* pModelInfo = CModelInfo::GetModelInfo(i);
                     if (pModelInfo)
@@ -1634,7 +1534,6 @@ void CFileLoader::LoadLevel(const char* pDatFilename)
         }
         else if (!strncmp("SPLASH", pLine, 6))
         {
-            // the PC version shows no splash screen here
         }
     }
 

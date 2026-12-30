@@ -5,38 +5,31 @@
 
 #include <stddef.h>
 
-// the path map's regions: 8 x 8 regions of 750 m over the 6000 m square map (from -3000, -3000), indexed X + Y * 8
+// 8 x 8 regions of 750 m, indexed X + Y * 8
 #define NUM_PATH_MAP_AREA_X 8
 #define NUM_PATH_MAP_AREA_Y 8
 #define NUM_PATH_MAP_AREAS (NUM_PATH_MAP_AREA_X * NUM_PATH_MAP_AREA_Y)
 #define PATH_MAP_AREA_SIZE 750.0f
-#define PATH_MAP_HALF_WIDTH 3000.0f // same as WORLD_HALF_SIZE (World.h)
+#define PATH_MAP_HALF_WIDTH 3000.0f            // same as WORLD_HALF_SIZE (World.h)
 
-// The two node graphs a search can use
 #define PFGRAPH_CARS 0
 #define PFGRAPH_PEDS 1
 
 #define EMPTY_NODE_REGION 0xffff
 
-// a closest-node search with no cutoff (larger than any distance found)
-#define PF_HUGE_DIST 999999.9f
+#define PF_HUGE_DIST 999999.9f            // a closest-node search with no cutoff (larger than any distance found)
 
-// The closest-node searches: the scale on a node's distance, the weight of its height difference and of its distance
-// to its links, and how far out (in rings of regions) FindNodeClosestToCoors looks
 #define PF_CLOSEST_NODE_DIST_SCALE 0.3f
 #define PF_NODE_SEARCH_Z_WEIGHT 3.0f
 #define PF_CLOSEST_NODE_LINK_WEIGHT 0.2f
-#define PF_NUM_SEARCH_RINGS 5 // rings 1 to 4 round the centre region
+#define PF_NUM_SEARCH_RINGS 5            // rings 1 to 4 round the centre region
 
-// UpdateStreaming: it runs when the time crosses a multiple of 512 ms, and loads the regions within these ranges of
-// the player (and of LoadSceneForPathNodes' centre), and of the extra position and mission vehicles
-#define PF_STREAMING_PERIOD_MASK 511
+#define PF_STREAMING_PERIOD_MASK 511            // it runs when the time crosses a multiple of 512 ms
 #define PF_PLAYER_STREAM_RANGE 350.0f
 #define PF_EXTRA_STREAM_RANGE 300.0f
 
-// nodes*.dat's car path links, skipped: 14 bytes each
-#define PF_FILE_CAR_PATH_LINK_SIZE 14
-#define PF_NUM_SPARE_ADJ_NODES (16 * 12) // dynamic link slots after each region's adjacent nodes
+#define PF_FILE_CAR_PATH_LINK_SIZE 14               // nodes*.dat's car path links are skipped
+#define PF_NUM_SPARE_ADJ_NODES (16 * 12)            // dynamic link slots after each region's adjacent nodes
 #define PF_SCRIPT_NODE_SIDE_OFFSET 2.7f
 #define PF_HALF_WIDTH_SCALE 16.0f
 
@@ -80,7 +73,7 @@ public:
     uint8 TrafficLightsCycle : 2;
     uint8 BridgeLights : 1;
 };
-static_assert(sizeof(CCarPathLink) == PF_FILE_CAR_PATH_LINK_SIZE, "nodes*.dat link size");
+VALIDATE_SIZE(CCarPathLink, PF_FILE_CAR_PATH_LINK_SIZE);
 
 class CNodeAddress
 {
@@ -123,7 +116,6 @@ public:
     }
 };
 
-// nodes*.dat's node, less its two list pointers
 class CPathNode
 {
 public:

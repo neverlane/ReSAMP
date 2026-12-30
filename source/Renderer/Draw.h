@@ -2,8 +2,8 @@
 
 #include "../Core/_types.h"
 
-// the field of view the screen scales of CSprite::CalcScreenCoors and the occlusion's are for (they're scaled by
-// DEFAULT_FOV / CDraw::GetFOV())
+// the field of view the screen scales of CSprite::CalcScreenCoors are for (they're scaled by DEFAULT_FOV /
+// CDraw::GetFOV())
 #define DEFAULT_FOV 70.0f
 // CGame::Initialise's and Init_overlay's starting field of view and LOD distance, before the camera sets its own
 #define INITIAL_FOV 120.0f
@@ -77,8 +77,7 @@ public:
     {
         return ms_nScreenHeight;
     }
-    // the setting is eAspectRatioSetting's
-    static float CalculateAspectRatio(uint8 setting, bool bCameraWideScreen);
+    static float CalculateAspectRatio(uint8 setting, bool bCameraWideScreen);            // the setting is eAspectRatioSetting's
     static uint8 ValidateAspectRatioSetting(uint8 setting);
     static uint8 CycleAspectRatioSetting(uint8 setting, int8 direction);
     static const char* GetAspectRatioSettingName(uint8 setting);

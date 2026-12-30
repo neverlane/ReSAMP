@@ -1,4 +1,3 @@
-// the plugin itself and what its files share
 #include "SampFuncs.h"
 
 #include <Core/_crt_extensions.h>
@@ -47,7 +46,6 @@ void RegisterCommands(const tCommand* commands, size_t count)
     }
 }
 
-// what isn't done reads its arguments and does nothing
 static int8 NotSupported(CScript* pScript)
 {
     int32 command = g_scripts->GetCommand();

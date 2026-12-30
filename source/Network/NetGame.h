@@ -1,12 +1,9 @@
 #pragma once
 
 #include "../Core/Maths/Vector.h"
-#include "RPCIDs.h"
-#include "Synchronization.h"
+#include "Transport/NetRecords.h"
 
-#include <BitStream.h>
-#include <NetworkTypes.h>
-#include <RakClientInterface.h>
+#include <memory>
 
 class CPlayerPool;
 class CNetVehiclePool;
@@ -17,27 +14,9 @@ class CLabelPool;
 class CGangZonePool;
 class CMenuPool;
 class CActorPool;
+class CCustomModels;
 class CEntity;
-
-#define NETGAME_VERSION 4057 // 0.3.7
-#define NETGAME_CLIENT_VERSION_STRING "0.3.7-R5"
-
-#define MAX_PLAYERS 1004
-#define MAX_VEHICLES 2000
-#define MAX_OBJECTS 1000
-#define MAX_PICKUPS 4096
-#define MAX_TEXT_DRAWS 2048
-#define MAX_PLAYER_TEXT_DRAWS 256
-#define MAX_LABELS 2048
-#define MAX_GANG_ZONES 1024
-#define MAX_MENUS 128
-#define MAX_ACTORS 1000
-#define MAX_MAP_ICONS 100
-#define MAX_PLAYER_NAME 24
-#define INVALID_PLAYER_ID 0xFFFF
-#define INVALID_VEHICLE_ID 0xFFFF
-#define INVALID_OBJECT_ID 0xFFFF
-#define INVALID_ACTOR_ID 0xFFFF
+struct CNetMessage;
 
 enum eNetGameState
 {
@@ -49,14 +28,13 @@ enum eNetGameState
     GAMESTATE_RESTARTING = 11,
 };
 
-// server settings received with InitGame
 struct NETGAME_SETTINGS
 {
     bool bUseCJWalk;
-    float fWorldBoundaries[4]; // max x, min x, max y, min y
+    float fWorldBoundaries[4];            // max x, min x, max y, min y
     float fGravity;
     bool bDisableEnterExits;
-    uint32 bVehicleFriendlyFire; // read as 4 bytes
+    uint32 bVehicleFriendlyFire;            // read as 4 bytes
     bool bHoldTime;
     float fNameTagDrawDistance;
     bool bManualVehicleEngineAndLight;
@@ -113,10 +91,6 @@ public:
     {
         return m_pActorPool;
     }
-    RakClientInterface* GetRakClient()
-    {
-        return m_pRakClient;
-    }
     NETGAME_SETTINGS* GetSettings()
     {
         return &m_Settings;
@@ -143,6 +117,22 @@ public:
         return m_iPort;
     }
     void Reconnect(const char* szHostOrIp, int iPort);
+    void Disconnect();            // stays off the server until Reconnect
+    void SetPassword(const char* szPass);
+    bool IsDL()
+    {
+        return m_bDL;
+    }
+    // 0.3.DL's: the server's own models, NULL if it has none
+    CCustomModels* GetCustomModels()
+    {
+        return m_pCustomModels.get();
+    }
+    CCustomModels* CreateCustomModels();
+    void FinishWithoutModels();
+    void RefreshCustomModels();            // what was made before its model came gets it
+    void SetVirtualWorld(int32 nWorld);
+    void SetPlayerControllable(bool bControllable);            // the server's word, the wait for the models is over it
     void SetHostName(const char* szName);
     bool GetLanMode()
     {
@@ -177,12 +167,11 @@ public:
 
     uint32 GetTime();
 
-    // shared settings toggled by rpcs
+    void ProcessSync(const CNetMessage& packet);            // what the players send, as it comes or once what it's for is there (CRpcQueue)
+
     bool m_bDisableVehicleCollisions;
-    // sa-mp's CGame::SetMaxStats: the skill stats stay as set at startup, also offline
-    static bool ms_bStatsLocked;
-    // PlayerPlaySound 1 silences the wind and city noise as an interior would, until sound 0
-    static bool ms_bOutdoorAmbienceDisabled;
+    static bool ms_bStatsLocked;                        // sa-mp's CGame::SetMaxStats: the skill stats stay as set at startup, also offline
+    static bool ms_bOutdoorAmbienceDisabled;            // PlayerPlaySound 1 silences the wind and city noise as an interior would, until sound 0
     bool m_bZoneNames;
     int m_iSpawnsAvailable;
     bool m_bUpdateCameraTarget;
@@ -193,20 +182,15 @@ private:
     void SpawnScreen();
     void ApplyHeldWorldTime();
 
-    void Packet_AuthKey(Packet* p);
-    void Packet_ConnectionSucceeded(Packet* p);
-    void Packet_ConnectionLost(Packet* p);
-    void Packet_DisconnectionNotification(Packet* p);
-    void Packet_PlayerSync(Packet* p);
-    void Packet_VehicleSync(Packet* p);
-    void Packet_PassengerSync(Packet* p);
-    void Packet_AimSync(Packet* p);
-    void Packet_BulletSync(Packet* p);
-    void Packet_UnoccupiedSync(Packet* p);
-    void Packet_TrailerSync(Packet* p);
-    void Packet_MarkersSync(Packet* p);
+    void OnAuthKey(const CNetMessage& packet);
+    void OnConnected(const CNetMessage& packet);
+    void OnConnectionLost();
+    void OnDisconnected();
+    void LeaveServer();
+    void ResetModels();
+    void ProcessCustomModelWait();
+    void EndCustomModelWait();
 
-    RakClientInterface* m_pRakClient;
     CPlayerPool* m_pPlayerPool;
     CNetVehiclePool* m_pVehiclePool;
     CNetObjectPool* m_pObjectPool;
@@ -221,30 +205,33 @@ private:
     int m_iGameState;
     uint32 m_dwLastConnectAttempt;
     uint32 m_dwLastScoreUpdate;
-    // utf-8
-    char m_szHostName[256 * 4 + 1];
+    char m_szHostName[256 * 4 + 1];            // utf-8
     char m_szHostOrIp[256];
     int m_iPort;
     bool m_bLanMode;
+    bool m_bDL;            // joins as 0.3.DL
+    std::unique_ptr<CCustomModels> m_pCustomModels;
+    int32 m_nVirtualWorld;
+    bool m_bModelWaitActive;            // the player stands still till the new virtual world's models are here
+    bool m_bModelWaitControllable;
+    uint32 m_dwModelWaitTick;
     bool m_bShowNameTagStatus;
-    int m_iMapIcons[MAX_MAP_ICONS]; // radar blip handles, 0 when unused
+    int m_iMapIcons[MAX_MAP_ICONS];            // radar blip handles, 0 when unused
 };
 
 extern CNetGame* pNetGame;
 
-// startup and per frame entry points called by the engine
+void NetInitCommands();
+
 void NetGameStartup();
-// -c -h -p -n [-z] on the command line
-bool NetIsNetworkLaunch();
-// false (after telling the user) when a file the client loads from the game folder is missing
-bool NetCheckClientFiles();
+bool NetIsNetworkLaunch();             // -c -h -p -n [-z] on the command line
+bool NetCheckClientFiles();            // false (after telling the user) when a file the client loads from the game folder is missing
 void NetGameProcess();
 void NetGameProcessFrame();
 void NetGameProcessPedsAfterPreRender();
 void NetGameShutdown();
 
-// raknet statistics text for the gui's net stats window
-bool NetGetStatsHeader(char* buffer, int size);
+bool NetGetStatsHeader(char* buffer, int size);            // raknet statistics text for the gui's net stats window
 void NetGetStatisticsString(char* buffer, int size);
 // the server's raknet statistics (SrvNetStats) for the gui's server stats window: asked for, then the last
 // ones with how many came since the start and the tick the last came at
@@ -252,17 +239,10 @@ struct RakNetStatisticsStruct;
 bool NetRequestServerStats();
 const RakNetStatisticsStruct& NetGetServerStats(uint32* serial, uint32* tick);
 
-// shared bitstream helpers for compressed sync values (sa-mp 0.3.7 encoding)
-void NetReadNormQuat(RakNet::BitStream* bs, CGameQuaternion* q);
-void NetReadVector(RakNet::BitStream* bs, CVector* v);
+float DistanceToCamera(CEntity* pEntity);            // sa-mp's FindInRay camera distance
 
-// sa-mp's FindInRay camera distance
-float DistanceToCamera(CEntity* pEntity);
-
-// chat entry points used by the gui input box
 void NetSendChat(const char* szText);
 void NetSendCommand(const char* szCommand);
 void NetSendRcon(const char* szCommand);
 
-// sa-mp's CAudio::Play: ambience tracks, one-off sounds and the mission audio slot by sound id
-void NetPlaySound(int iSound, const CVector& vecPos);
+void NetPlaySound(int iSound, const CVector& vecPos);            // sa-mp's CAudio::Play: ambience tracks, one-off sounds and the mission audio slot by sound id

@@ -1,11 +1,12 @@
-// the platform layer's macos only parts: mach, sysctl and fsevents
 #include "platform.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
+#include <malloc/malloc.h>
 #include <mutex>
+#include <pthread.h>
 #include <strings.h>
 #include <unistd.h>
 
@@ -48,13 +49,13 @@ void SetAppDefaults()
 struct DirectoryWatcher
 {
     FSEventStreamRef stream;
-    dispatch_queue_t queue; // the stream's callback runs there
-    std::string path;       // the real one, fsevents' paths start with it
+    dispatch_queue_t queue;            // the stream's callback runs there
+    std::string path;                  // the real one, fsevents' paths start with it
     std::mutex mutex;
     std::condition_variable changed;
-    std::vector<std::string> changes; // relative paths
-    bool lost;                        // there were too many to tell
-    bool gone;                        // the folder went
+    std::vector<std::string> changes;            // relative paths
+    bool lost;                                   // there were too many to tell
+    bool gone;
     bool stopped;
 };
 
@@ -80,7 +81,6 @@ static void OnFileEvents(ConstFSEventStreamRef stream, void* userdata, size_t co
             watcher->lost = any = true;
             continue;
         }
-        // a folder's own times
         if ((flags[i] & kFSEventStreamEventFlagItemIsDir) && !(flags[i] & EVENTS_ENTRY))
             continue;
 
@@ -95,7 +95,6 @@ static void OnFileEvents(ConstFSEventStreamRef stream, void* userdata, size_t co
         path += length;
         while (*path == '/')
             path++;
-        // the folder itself
         if (!*path)
             continue;
         watcher->changes.push_back(path);
@@ -212,6 +211,25 @@ static bool GetTaskMemory(task_vm_info_data_t* info)
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     memset(info, 0, sizeof(*info));
     return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)info, &count) == KERN_SUCCESS;
+}
+
+int32_t GetNumPhysicalCores()
+{
+    int32_t cores = 0;
+    size_t size = sizeof(cores);
+    if (sysctlbyname("hw.physicalcpu", &cores, &size, NULL, 0) != 0 || cores < 1)
+        return 1;
+    return cores;
+}
+
+void SetCurrentThreadName(const char* name)
+{
+    pthread_setname_np(name);
+}
+
+size_t GetMemoryBlockSize(void* memory)
+{
+    return malloc_size(memory);
 }
 
 bool GetProcessMemory(uint64_t* committed, uint64_t* resident)

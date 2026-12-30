@@ -13,7 +13,6 @@ class CVehicle;
 #define NUMPICKUPMESSAGES 16
 #define NUMCOLLECTEDPICKUPS 20
 
-// Pickup types (CPickup::Type) and states (CPickup::State)
 enum
 {
     PICKUP_NONE,
@@ -70,7 +69,7 @@ public:
     bool Update(CPlayerPed* pPlayerPed, CVehicle* pPlayerVehicle, int32 PlayerNum);
     void Remove();
     void GetRidOfObjects();
-    void GiveUsAPickUpObject(CObject** ppObject, int32 ForcedObjectIndex);
+    void GiveUsAPickUpObject(CObject** ppObject);
     void ExtractAmmoFromPickup(CPlayerPed* pPlayerPed);
     void SetCoors(CVector NewCoordinates)
     {
@@ -114,7 +113,7 @@ struct CPickupMessage
     uint8 bInsertAmountInString : 1;
     uint8 MessageNumber;
     uint32 Amount;
-    char* pGxtString; // text is 8-bit
+    char* pGxtString;
 };
 
 class CPickups

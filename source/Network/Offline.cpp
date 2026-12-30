@@ -96,7 +96,7 @@ static void CmdSkin(char* params)
         return;
     }
     pPed->SetSkin(iSkin);
-    if (pPed->GetModelIndex() == iSkin)
+    if ((int32)pPed->GetModelIndex() == iSkin)
         pChatWindow->AddInfoMessage("skin set to %d", iSkin);
     else
         pChatWindow->AddInfoMessage("skin %d couldn't be loaded", iSkin);
@@ -182,7 +182,7 @@ void OfflineStartup()
 // the waypoint set on the map takes the player there once the menu closes, then it goes
 static void TeleportToWaypoint()
 {
-    int32 hBlip = FrontEndMenuManager.m_field2c;
+    int32 hBlip = FrontEndMenuManager.waypoint_blip;
     if (!hBlip)
         return;
     int32 iIndex = CRadar::GetActualBlipArrayIndex(hBlip);
@@ -191,7 +191,7 @@ static void TeleportToWaypoint()
         return;
     CVector vecPos = CRadar::ms_RadarTrace[iIndex].position;
     CRadar::ClearBlip(hBlip);
-    FrontEndMenuManager.m_field2c = 0;
+    FrontEndMenuManager.waypoint_blip = 0;
 
     // the ground's collision is streamed in first, far away it isn't there yet
     vecPos.z = 0.0f;

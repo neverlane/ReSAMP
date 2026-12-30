@@ -1,4 +1,3 @@
-// the game natives that aren't script commands: quaternions, the pools' entities, the map's waypoint, line of sight
 #include "LuaNatives.h"
 #include "LuaScript.h"
 
@@ -24,15 +23,12 @@ static void CheckVector(lua_State* L, int index, float* vec)
         vec[i] = CheckFloat(L, index + i);
 }
 
-// a missing z is 0
 static void CheckPosition(lua_State* L, int index, float* pos)
 {
     pos[0] = CheckFloat(L, index);
     pos[1] = CheckFloat(L, index + 1);
     pos[2] = (float)luaL_optnumber(L, index + 2, 0.0);
 }
-
-// ---- quaternions ----
 
 // w, x, y, z of the rows right, front, up
 static int convertMatrixToQuaternion(lua_State* L)
@@ -82,8 +78,6 @@ static int SetQuaternion(lua_State* L)
     return 0;
 }
 
-// ---- the pools ----
-
 template <eReSAMPEntity TYPE>
 static int PushHandles(lua_State* L)
 {
@@ -94,7 +88,6 @@ static int PushHandles(lua_State* L)
     for (int32 i = 0; i < numSlots; i++)
     {
         int32 handle = pEntities->GetHandle(TYPE, i);
-        // what's fading out is left out
         if (handle == -1 || (pEntities->GetFlags(TYPE, handle) & RESAMP_ENTITY_FADING_OUT))
             continue;
         lua_pushinteger(L, handle);
@@ -103,7 +96,6 @@ static int PushHandles(lua_State* L)
     return 1;
 }
 
-// each script's next slot of each search
 enum
 {
     SEARCH_CHARS,
@@ -170,7 +162,6 @@ static int findAllRandomObjectsInSphere(lua_State* L)
     return FindInSphere(L, RESAMP_ENTITY_OBJECT, SEARCH_OBJECTS, 0);
 }
 
-// the first vehicle and other ped the ped's scanners have
 static int storeClosestEntities(lua_State* L)
 {
     int32 ped = (int32)luaL_checkinteger(L, 1);
@@ -178,8 +169,6 @@ static int storeClosestEntities(lua_State* L)
     lua_pushinteger(L, g_resamp->GetEntities()->GetClosest(ped, RESAMP_ENTITY_PED));
     return 2;
 }
-
-// ---- vehicles ----
 
 static int getCarCurrentGear(lua_State* L)
 {
@@ -205,8 +194,6 @@ static int switchCarEngine(lua_State* L)
     g_resamp->GetEntities()->SetEngineOn((int32)luaL_checkinteger(L, 1), lua_toboolean(L, 2) != 0);
     return 0;
 }
-
-// ---- the map's waypoint and blips ----
 
 // the ground under it, and whether it's anywhere
 static int getTargetBlipCoordinates(lua_State* L)
@@ -250,8 +237,6 @@ static int placeWaypoint(lua_State* L)
     lua_pushboolean(L, g_resamp->GetWorld()->SetWaypoint(pos));
     return 1;
 }
-
-// ---- line of sight ----
 
 static void PushVector(lua_State* L, const float* vec)
 {
@@ -302,8 +287,6 @@ static int processLineOfSight(lua_State* L)
     lua_setfield(L, -2, "entityType");
     return 2;
 }
-
-// ---- gxt ----
 
 static uint32 ms_nextGxtKey;
 

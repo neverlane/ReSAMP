@@ -21,57 +21,46 @@ class CPlayerPed;
 class CVector2D;
 class CVehicle;
 
-// the attack tasks' tuning, times in ms and distances in metres (a _SQR is a squared distance)
-// shared: an anim counts as blended in past ATTACK_ANIM_BLENDED_IN; a player aims through the camera to this range,
-// from a gun this high above the ped; the AI's burst length, pause, seek time and seek period; a melee attacker that has
-// paused this long gives up
+// times in ms, distances in metres (_SQR is squared)
 #define ATTACK_ANIM_BLENDED_IN 0.9f
 #define ATTACK_CAM_TARGET_RANGE 20.0f
 #define ATTACK_GUN_HEIGHT 0.7f
-// tMeleeComboSet's per-move arrays: one entry for each eMeleeAttacks move, MATTACK_1 to MATTACK_MOVING
-#define MELEE_NUM_ATTACKS 5
-// CTaskSimpleFight: the longest idle period, the chainsaw's step back from its fire time, the facing a block needs,
-// strike damage, the blocked hit's volume drop (dB) and a double hit's second delay, the hit and miss noise levels,
-// blood, sparks and punch impacts, the damage scales for cars and objects, the pushes on objects, the objects looked
-// for round a strike, a long strike's step forward, the player's attack 3 roll and the ground target's margins
+#define MELEE_NUM_ATTACKS 5            // one for each move, MATTACK_1 to MATTACK_MOVING
+// CTaskSimpleFight
 #define FIGHT_MAX_IDLE_PERIOD 60000
 #define FIGHT_CHAINSAW_REWIND_TIME 0.01f
-// the chainsaw's strike period at 30 fps (a rewind frame then a strike frame)
-#define FIGHT_CHAINSAW_STRIKE_PERIOD_MS 67
-#define FIGHT_BLOCK_MIN_FACING_DOT 0.3f // an attacker less in front breaks the block
+#define FIGHT_CHAINSAW_STRIKE_PERIOD_MS 67            // the chainsaw's strike period at 30 fps (a rewind frame then a strike frame)
+#define FIGHT_BLOCK_MIN_FACING_DOT 0.3f               // an attacker less in front breaks the block
 #define FIGHT_ADRENALINE_STRIKE_DAMAGE 50.0f
-#define FIGHT_PLAYER_MIN_MOVE 0.1f // the player's fight movement below this stops the move anims
+#define FIGHT_PLAYER_MIN_MOVE 0.1f            // the player's fight movement below this stops the move anims
 #define FIGHT_BLOCKED_HIT_VOLUME_DROP 9.0f
 #define FIGHT_DOUBLE_HIT_SECOND_DELAY_MULT 2.8f
 #define FIGHT_NUM_BLOOD 8
-#define FIGHT_NUM_BLOOD_WEAPON 16 // a bat's, knife's, club's, sword's or chainsaw's
+#define FIGHT_NUM_BLOOD_WEAPON 16            // a bat's, knife's, club's, sword's or chainsaw's
 #define FIGHT_BLOOD_WEAPON_SPEED_MULT 1.5f
 #define FIGHT_CHAINSAW_NUM_SPARKS 32
 #define FIGHT_CHAINSAW_SPARK_SPREAD 0.3f
-#define FIGHT_CHAINSAW_CAR_DAMAGE_MULT .00075f // per unit of the car's mass
-#define FIGHT_CAR_DAMAGE_MULT .01f             // per unit of the car's mass
+#define FIGHT_CHAINSAW_CAR_DAMAGE_MULT .00075f            // per unit of the car's mass
+#define FIGHT_CAR_DAMAGE_MULT .01f                        // per unit of the car's mass
 #define FIGHT_NUM_PUNCH_IMPACTS 4
 #define FIGHT_OBJECT_DAMAGE_MULT 10.0f
-#define FIGHT_OBJECT_UNPUSHABLE_DAMAGE_MULT 99.9f // an object this high isn't pushed
+#define FIGHT_OBJECT_UNPUSHABLE_DAMAGE_MULT 99.9f            // an object this high isn't pushed
 #define FIGHT_OBJECT_PUSH_FORCE 0.5f
 #define FIGHT_POOL_BALL_PUSH_FORCE 0.1f
 #define FIGHT_MAX_CLOSE_OBJECTS 16
 #define FIGHT_CLOSE_OBJECTS_RANGE 5.0f
-#define FIGHT_LONG_STRIKE_STEP 1.5f // times the move's radius
+#define FIGHT_LONG_STRIKE_STEP 1.5f            // times the move's radius
 #define FIGHT_GROUND_TARGET_SIDE_MARGIN 0.2f
 #define FIGHT_GROUND_TARGET_FWD_MARGIN 0.4f
-#define FIGHT_GROUND_TARGET_TORSO_DROP 0.2f // a torso this far below the attacker is on the ground
-// CTaskSimpleFightingControl: the collision events' abort test, the default shoot rate (as an int and as the float
-// rates are scaled by), the next attack's random time, the shuffle and side step rolls and the range tests
-// CTaskSimpleUseGun: no countdown running, the arms' ids for the IK, the pistol whip's fight idle period and head
-// height, the blend tests, the dead target's dot, the move control, the look time and the arm's cull distance
+#define FIGHT_GROUND_TARGET_TORSO_DROP 0.2f            // a torso this far below the attacker is on the ground
+// CTaskSimpleUseGun
 #define USE_GUN_NO_COUNTDOWN 0xff
 #define USE_GUN_RIGHT_ARM 0
 #define USE_GUN_LEFT_ARM 1
 #define USE_GUN_WHIP_IDLE_PERIOD 20000
 #define USE_GUN_FIRE_ANIM_BLENDED_IN 0.99f
 #define USE_GUN_DEAD_TARGET_BELOW_DOT 0.8f
-#define USE_GUN_MOVE_MAX_ACCEL 0.07f // per time step
+#define USE_GUN_MOVE_MAX_ACCEL 0.07f            // per time step
 #define USE_GUN_PISTOL_WHIP_MAX_HEAD_HEIGHT 1.5f
 #define USE_GUN_MIN_MOVE 0.1f
 #define USE_GUN_STANCE_BLENDED_IN 0.95f
@@ -80,12 +69,9 @@ class CVehicle;
 #define USE_GUN_IK_ANIM_BLENDED_IN 0.98f
 #define USE_GUN_LOOK_TIME 9999999
 #define USE_GUN_POINT_ARM_CULL_DIST 100.0f
-// CTaskSimpleGunControl: the use gun task's countdowns, no attack time set, the burst length from the shoot rate, the
-// next attack's random time and the range it backs off inside
 // CTaskSimpleThrowControl
 #define THROW_MAX_BUTTON_TIME 533
-#define THROW_HIGH_RANGE_SQR 100.0f // a target further away gets the high throw
-// CTaskSimpleBeHitWhileMoving, CTaskSimpleBeHit and CTaskSimpleChoking
+#define THROW_HIGH_RANGE_SQR 100.0f            // a target further away gets the high throw
 #define BE_HIT_HARD_HIT_POWER 5
 #define CHOKING_MIN_TIME 1000
 #define CHOKING_MAX_TIME 2000
@@ -94,19 +80,12 @@ class CVehicle;
 #define CHOKING_TIRED_MAX_TIME 12000
 #define CHOKING_RESTART_ANIM_MIN_SPEED 0.8f
 #define CHOKING_RESTART_ANIM_MAX_SPEED 1.1f
-// CTaskComplexReactToAttack
-// CTaskComplexKillPedOnFoot and its stealth and melee tasks
-// CTaskComplexKillPedOnFootArmed: cover, ducking, strafing, seeking, the leader's firing line and the line of sight
-// CTaskSimpleGangDriveBy
-#define GANG_DRIVEBY_LOS_CHECK_START_TIME 1000 // the first check's random delay
+#define GANG_DRIVEBY_LOS_CHECK_START_TIME 1000            // the first check's random delay
 #define GANG_DRIVEBY_RELOAD_ATTACK_TIME 2000
 #define GANG_DRIVEBY_MIN_ATTACK_TIME 200
 #define GANG_DRIVEBY_ATTACK_TIME_PER_PERCENT 100
-#define GANG_DRIVEBY_SHOT_CLEARANCE 0.2f // past the car's bounding box
+#define GANG_DRIVEBY_SHOT_CLEARANCE 0.2f            // past the car's bounding box
 #define GANG_DRIVEBY_MIN_SHOT_SIDE_FRAC 0.1f
-// CTaskComplexDestroyCarMelee and CTaskComplexDestroyCarArmed
-// CTaskComplexRoadRage: the weapon given (rolls out of 100), the cruise speed back in the car and the chase
-// CTaskComplexKillPedGroupOnFoot, CTaskSimpleStealthKill and CTaskComplexSeekCoverUntilTargetDead
 #define STEALTH_KILL_ANIM_WAIT_TIME 10000
 
 typedef struct
@@ -127,14 +106,14 @@ typedef struct
 } tMeleeComboSet;
 
 // tMeleeComboSet::nFlags, read as hex from melee.dat
-#define MCOMBO_FLAG_ATTACK_2 0x1 // the set has a second attack
-#define MCOMBO_FLAG_ATTACK_3 0x2 // and a third
+#define MCOMBO_FLAG_ATTACK_2 0x1            // the set has a second attack
+#define MCOMBO_FLAG_ATTACK_3 0x2            // and a third
 #define MCOMBO_FLAG_GROUND_ATTACK 0x4
 #define MCOMBO_FLAG_MOVING_ATTACK 0x8
-#define MCOMBO_FLAG_HIT_FALL 0x10      // << the move: that attack knocks the target down
-#define MCOMBO_FLAG_BLOCK 0x200        // the set has its own block anim (else UNARMED_1's)
-#define MCOMBO_FLAG_IDLE 0x400         // and its own idle
-#define MCOMBO_FLAG_NO_HIT_FALL 0x1000 // << the move (MATTACK_1-3)
+#define MCOMBO_FLAG_HIT_FALL 0x10                 // << the move: that attack knocks the target down
+#define MCOMBO_FLAG_BLOCK 0x200                   // the set has its own block anim (else UNARMED_1's)
+#define MCOMBO_FLAG_IDLE 0x400                    // and its own idle
+#define MCOMBO_FLAG_NO_HIT_FALL 0x1000            // << the move (MATTACK_1-3)
 
 enum eMeleeCombo
 {
@@ -205,7 +184,7 @@ enum eMeleeHitLevel
 
 class CTaskSimpleFight : public CTaskSimple
 {
-    friend class CTaskSimpleUseGun; // its ProcessPed strikes with a temporary fight task
+    friend class CTaskSimpleUseGun;            // its ProcessPed strikes with a temporary fight task
 public:
     static tMeleeComboSet m_aComboData[MCOMBO_NUM - MCOMBO_UNARMED_1];
     static CVector m_aHitOffset[MHIT_LEVEL_NUM];
@@ -231,8 +210,7 @@ public:
     int8 m_nCurrentMove;
     int8 m_nNextCommand;
     int8 m_nLastCommand;
-    // when the chainsaw may strike again, so it strikes at the 30 fps rate
-    uint32 m_nNextChainsawStrikeTime;
+    uint32 m_nNextChainsawStrikeTime;            // when the chainsaw may strike again, so it strikes at the 30 fps rate
     CTaskSimpleFight(CEntity*, int, uint32);
     virtual ~CTaskSimpleFight();
     static void Shutdown()
@@ -319,7 +297,6 @@ enum eGunCommand
     GCOMMAND_END_NOW,
 };
 
-// CTaskSimpleGunControl's firing tasks
 enum eFiringTasks
 {
     FTASK_AIM,
@@ -334,7 +311,7 @@ enum eFiringTasks
 class CTaskSimpleUseGun : public CTaskSimple
 {
 public:
-    static float WEAPON_RE_AIM_RATE;
+    static constexpr float WEAPON_RE_AIM_RATE = 0.96f;
 
 private:
     bool m_bIsFinished;
@@ -356,7 +333,7 @@ private:
     bool m_armIkInUse;
     bool m_lookIkInUse;
     bool m_bAimImmediate;
-    bool m_bLHandNext; // a twin's continuous fire's next shot from the left hand
+    bool m_bLHandNext;            // a twin's continuous fire's next shot from the left hand
     bool m_bBlockedLOS;
 
 public:
@@ -568,9 +545,9 @@ class CTaskSimpleGangDriveBy : public CTaskSimple
     AssocGroupId m_nRequiredAnimGroup;
     CAnimBlendAssociation* m_pAnim;
     CWeaponInfo* m_pWeaponInfo;
-    static float ANIM_LOOP_START;
-    static float ANIM_LOOP_END;
-    static float ANIM_LOOP_FIRE;
+    static constexpr float ANIM_LOOP_START = 0.2667f;
+    static constexpr float ANIM_LOOP_END = 0.4333f;
+    static constexpr float ANIM_LOOP_FIRE = 0.3f;
 
 public:
     CTaskSimpleGangDriveBy(float, int8, int8, bool);
@@ -651,7 +628,7 @@ class CTaskSimpleGunControl : public CTaskSimple
     bool m_bFirstTime;
     bool m_bBlockedLOS;
     bool m_bAimImmediate;
-    static uint32 DEFAULT_GUN_ATTACK_PERIOD;
+    static constexpr uint32 DEFAULT_GUN_ATTACK_PERIOD = 2000;
 
 public:
     CTaskSimpleGunControl(CEntity*, const CVector*, const CVector*, int8, int16, int32);
@@ -709,15 +686,15 @@ class CTaskSimpleThrowControl : public CTaskSimple
 
 public:
     CTaskSimpleThrowControl(CEntity*, const CVector*);
-    virtual ~CTaskSimpleThrowControl(); // vtable 0
+    virtual ~CTaskSimpleThrowControl();
     virtual CTask* Clone() const
     {
         return new CTaskSimpleThrowControl(m_pTargetEntity, &m_vecTargetPos);
-    } // vtable 2
+    }
     virtual int GetTaskType() const
     {
         return CTaskTypes::TASK_SIMPLE_THROW_CTRL;
-    } // vtable 5
-    virtual bool MakeAbortable(CPed* pPed, const int iPriority, const CEvent* pEvent); // vtable 7
-    virtual bool ProcessPed(CPed* pPed);                                               // vtable 9
+    }
+    virtual bool MakeAbortable(CPed* pPed, const int iPriority, const CEvent* pEvent);
+    virtual bool ProcessPed(CPed* pPed);
 };

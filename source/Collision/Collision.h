@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../Core/Maths/CompressedFloat.h"
-#include "../Core/Templates/LinkList.h"
 #include "../Core/_types.h"
 #include "../World/Game.h"
 
@@ -9,6 +8,7 @@ class CColLine;
 class CColPoint;
 class CMatrix;
 class CColModel;
+class CColModelView;
 class CColBox;
 class CColPoint;
 class CColSphere;
@@ -26,22 +26,18 @@ class CVehicle;
 // CColCacheEntry::type: which of the ids the entry holds (pEnt is set on every entry: NULL for one more volume of the
 // previous entry's entity)
 #define COL_CACHE_TYPE_NEWENT 0
-#define COL_CACHE_TYPE_TRI 1 // triId; a triangle hit from behind is stored as 0xffff - its index
+#define COL_CACHE_TYPE_TRI 1            // triId; a triangle hit from behind is stored as 0xffff - its index
 #define COL_CACHE_TYPE_SPHERE 2
 #define COL_CACHE_TYPE_BOX 3
 
-// the camera's caches (CCollision::CameraConeCastVsWorldCollision's two arrays)
-#define NUM_COL_CACHE_ENTRIES 100
+#define NUM_COL_CACHE_ENTRIES 100            // the camera's caches (CCollision::CameraConeCastVsWorldCollision's two arrays)
 // a COL_CACHE_TYPE_TRI entry's triId: below COL_CACHE_TRI_FRONT_END a triangle's index, and for one hit from behind
 // COL_CACHE_TRI_BACK minus its index
 #define COL_CACHE_TRI_BACK 0xffff
 #define COL_CACHE_TRI_FRONT_END 0x7fff
-// gpMadeInvisibleEntities' size: the peds (and what they hold) the camera hides
-#define MAX_MADE_INVISIBLE_ENTITIES 10
-// CCollision::ms_colModelCache's links
-#define COL_MODEL_CACHE_SIZE 50
+#define MAX_MADE_INVISIBLE_ENTITIES 10            // gpMadeInvisibleEntities' size: the peds (and what they hold) the camera hides
 
-// CCollision::ProcessColModels' static lists: model A's lines and spheres, and the volumes of each model that the
+// CCollision::ProcessColModels' lists: model A's lines and spheres, and the volumes of each model that the
 // other's bounding sphere touches (the triangle lists stop one short of their size)
 #define MAX_COLMODEL_TEST_SPHERES 128
 #define MAX_COLMODEL_TEST_LINES 16
@@ -91,10 +87,6 @@ public:
     static bool bCamCollideWithPeds;
     static float relVelCamCollisionVehiclesSqr;
 
-protected:
-    static CLinkList<CCollisionData*> ms_colModelCache;
-
-public:
     static void Init();
     static void Shutdown();
     static void CalculateTrianglePlanes(CColModel* pModel);
@@ -119,12 +111,15 @@ public:
     static float DistToLineSqr(const CVector* pVecStart, const CVector* pVecEnd, const CVector* pPoint);
     static bool CheckCameraCollisionBuildings(int32 X, int32 Y, CColBox* pBox, CColSphere* pSph, CColSphere* pA, CColSphere* pB);
     static bool TestLineOfSight(const CColLine& line, const CMatrix& mat, CColModel& colModel, bool bSeeThroughStuff, bool bShootThroughStuff);
+    // fGrowth widens the model's bound box and spheres for this test
     static bool ProcessLineOfSight(const CColLine& line, const CMatrix& mat, CColModel& colModel, CColPoint& colPoint, float& fCollisionRatio, bool bSeeThroughStuff,
-                                   bool bShootThroughStuff);
+                                   bool bShootThroughStuff, float fGrowth = 0.0f);
     static bool ProcessVerticalLine(const CColLine& Line, const CMatrix& mat, CColModel& colModel, CColPoint& colPoint, float& fCollisionRatio, bool bSeeThroughStuff,
                                     bool bShootThroughStuff, CStoredCollPoly* pStoredPoly);
-    static int32 ProcessColModels(const CMatrix& matA, CColModel& colModelA, const CMatrix& matB, CColModel& colModelB, CColPoint* aColPoints, CColPoint* aLineColPoints,
-                                  float* aLineRatios, bool bReturnAllCollisions);
+    static bool IsAnythingNear(CColModel& colModel, const CColSphere& sphere);
+    // changes neither model, but for the disks of a monster truck as A, which are moved to their ratios
+    static int32 ProcessColModels(const CMatrix& matA, const CColModelView& colModelA, const CMatrix& matB, const CColModelView& colModelB, CColPoint* aColPoints,
+                                  CColPoint* aLineColPoints, float* aLineRatios, bool bReturnAllCollisions);
     static bool CameraConeCastVsWorldCollision(CColSphere* pA, CColSphere* pB, float* pDist, float minDist);
     static bool CheckCameraCollisionObjects(int32 X, int32 Y, CColBox* pBox, CColSphere* pSph, CColSphere* pA, CColSphere* pB);
     static bool CheckCameraCollisionVehicles(int32 X, int32 Y, CColBox* pBox, CColSphere* pSph, CColSphere* pA, CColSphere* pB, CVector* pMyVel);
@@ -142,6 +137,5 @@ public:
     static bool IsThisVehicleSittingOnMe(CVehicle* pVehicleMe, CVehicle* pVehicleTest);
 };
 
-// Collision.cpp's: the camera's sphere cast test flag, and the objects the camera made invisible shown again
 extern bool gTopSphereCastTest;
 void ResetMadeInvisibleObjects();

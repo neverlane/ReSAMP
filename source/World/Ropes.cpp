@@ -21,6 +21,7 @@
 #include "Camera/Camera.h"
 #include "Objects/Object.h"
 #include "Pools.h"
+#include "Scene/FrameView.h"
 #include "World.h"
 
 #include <tracy/Tracy.hpp>
@@ -211,9 +212,9 @@ void CRope::Render()
 {
     int32 C;
 
-    if (TheCamera.IsSphereVisible(aCoors[ROPE_NUM_POINTS / 2], 20.0f))
+    if (g_view.IsSphereVisible(aCoors[ROPE_NUM_POINTS / 2], 20.0f))
     {
-        float Dist = (TheCamera.GetPosition() - aCoors[0]).Magnitude2D();
+        float Dist = (g_view.GetCamPosition() - aCoors[0]).Magnitude2D();
         if (Dist < 120.0f)
         {
             DefinedState();

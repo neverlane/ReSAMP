@@ -1,6 +1,7 @@
 #include "ModFiles.h"
 
 #include "../Core/CdStream.h"
+#include "../Core/Charset.h"
 #include "../Core/Directory.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Platform/platform.h"
@@ -19,7 +20,6 @@
 bool CModFiles::ms_bActive;
 bool CModFiles::ms_bHasTexts;
 
-// every mod's files in load order
 static std::vector<std::unique_ptr<CModFile>> s_files;
 static std::vector<const CModFile*> s_streamFiles;
 // file name -> the replacing file's path, the last mod's
@@ -124,11 +124,17 @@ bool CModFiles::IsPacked(const std::string& absPath)
 
 SDL_IOStream* CModFiles::OpenStream(const std::string& absPath)
 {
-    return IsPacked(absPath) ? ZstdIOFromFile(absPath.c_str()) : SDL_IOFromFile(absPath.c_str(), "rb");
+    if (IsPacked(absPath))
+        return ZstdIOFromFile(absPath.c_str());
+#ifdef PLATFORM_WINDOWS
+    // fix: sdl takes utf-8, the paths are in the system's charset. A user or game folder with other letters wasn't opened
+    std::string utf8(absPath.size() * UTF8_MAX_CHAR + 1, '\0');
+    SystemToUtf8(absPath.c_str(), utf8.data(), utf8.size());
+    return SDL_IOFromFile(utf8.c_str(), "rb");
+#else
+    return SDL_IOFromFile(absPath.c_str(), "rb");
+#endif
 }
-
-//------------------------------------
-// classification
 
 // the files std.fx loads by name, wherever they are
 static const char* const s_fxFiles[] = {
@@ -178,7 +184,6 @@ static eModFileType ClassifyFile(const CModFile& file)
     if (strcmp(ext, "img") == 0)
         return MODFILE_ARCHIVE;
 
-    // the folder the file is in
     std::string folder;
     if (file.nameOffset != 0)
     {
@@ -261,9 +266,6 @@ static eModFileType Classify(const CModFile& file)
         return MODFILE_IGNORED;
     return type;
 }
-
-//------------------------------------
-// the index
 
 static void AddFile(const CMod& mod, const std::string& relPath, const std::string& absPath, const DirectoryEntry& entry)
 {
@@ -594,9 +596,6 @@ void CModFiles::RegisterOverride(const char* gamePath, const char* realPath)
     UpdateState();
     SDL_UnlockRWLock(s_pLock);
 }
-
-//------------------------------------
-// lookups
 
 template <class T>
 static const char* FindIn(const T& map, const char* key)

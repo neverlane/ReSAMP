@@ -8,9 +8,7 @@
 #include "TaskTimer.h"
 #include "TaskTypes.h"
 
-// CTaskComplexEnterCar's tuning: the aim-stick push that holds the camera still, the pedal travel that counts as
-// floored, the get-up time after falling off, a bike passenger's delay behind the jacked driver, and how long the
-// people inside look at whoever gets in (friends briefly, strangers longer). Times in ms.
+// CTaskComplexEnterCar, times in ms
 #define ENTER_CAR_CAM_AIM_STICK_THRESHOLD 20.0f
 #define ENTER_CAR_FULL_PEDAL 255.0f
 #define ENTER_CAR_KNOCKED_DOWN_TIME 2000
@@ -20,26 +18,15 @@
 #define ENTER_CAR_LOOK_AT_STRANGER_MIN_TIME 6000
 #define ENTER_CAR_LOOK_AT_STRANGER_MAX_TIME 8000
 
-// CTaskComplexLeaveCar::MakeAbortable's fall-out tests: a plane moving this fast, the ground test's lowest z for a
-// parachutist, and a sinking speed in water. CTaskComplexStealCar's and CTaskComplexScreamInCarThenLeave's cruise speed
-// and time (ms)
+// CTaskComplexLeaveCar::MakeAbortable's fall-out tests
 #define LEAVE_CAR_PLANE_MOVING_SPEED 0.2f
 #define LEAVE_CAR_PARACHUTE_GROUND_TEST_Z (-10.0f)
 #define LEAVE_CAR_IN_WATER_SINK_SPEED 0.3f
 
-// CTaskSimpleCarDrive: a driver's glances at its chase target (percent chance a frame, and ms), aTestAnimList's size,
-// the upside-down time before the event, the stolen cop car broadcast's period, the gang drive-by's abort range and
-// frequency (percent), the one-in-60 smoking anim, a driverless passenger's wait and wander speed, and the passenger's
-// remarks: every 16384 frames, on these speeds
-#define CAR_DRIVE_NUM_TEST_ANIMS 12 // aTestAnimList's size
+// CTaskSimpleCarDrive, times in ms
+#define CAR_DRIVE_NUM_TEST_ANIMS 12            // aTestAnimList's size
 #define CAR_DRIVE_UPSIDE_DOWN_TIME 2000
 #define CAR_DRIVE_SMOKE_ODDS 60
-
-// CTaskSimpleCarDrive's bopping to the radio: the passengers whose beat a ped joins, the tempo range (beats a minute),
-// the roll above which (of 1000, each frame) a bop starts or stops, its shortest run (ms), the camera range (squared)
-// it's drawn within, the head nod's types (1 and 2, below this), depth range (degrees) and blend step, and the arm
-// tap's window seat-to-arm heights (trucks and others), start in the beat and wrist angle (degrees)
-#define CAR_DRIVE_BOP_TOGGLE_ROLL 995
 
 class CPointRoute;
 class CTaskUtilityLineUpPedWithCar;
@@ -315,7 +302,6 @@ public:
     virtual CTask* CreateNextSubTask(CPed* pPed);
     virtual CTask* CreateFirstSubTask(CPed* pPed);
     virtual CTask* ControlSubTask(CPed* pPed);
-    // CTaskComplexLeaveCar::CreateSubTask constructs it
     CTaskComplexLeaveBoat(CVehicle*, const int);
 
 private:

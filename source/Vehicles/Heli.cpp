@@ -18,21 +18,22 @@
 #include "../Peds/Tasks/TaskGoTo.h"
 #include "../Renderer/Pipes/CustomBuildingDNPipeline.h"
 #include "../Renderer/Sprite.h"
-#include "../Renderer/World/Coronas.h"
-#include "../Renderer/World/Effects/FxManager.h"
-#include "../Renderer/World/Effects/FxSystem.h"
-#include "../Renderer/World/RtShadows.h"
-#include "../Renderer/World/Shadows.h"
-#include "../Renderer/World/VisibilityPlugins.h"
+#include "../Scripts/Script.h"
 #include "../Weapons/Explosion.h"
 #include "../Weapons/Weapon.h"
 #include "../World/Camera/Camera.h"
 #include "../World/Fire.h"
 #include "../World/Game.h"
+#include "../World/Scene/Coronas.h"
+#include "../World/Scene/Effects/FxManager.h"
+#include "../World/Scene/Effects/FxSystem.h"
+#include "../World/Scene/FrameView.h"
+#include "../World/Scene/RtShadows.h"
+#include "../World/Scene/Shadows.h"
+#include "../World/Scene/VisibilityPlugins.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/Water/WaterLevel.h"
 #include "../World/Weather/Clock.h"
-#include "../World/Weather/Weather.h"
 #include "../World/Weather/WindModifiers.h"
 #include "../World/World.h"
 #include "../World/ZoneCull.h"
@@ -40,6 +41,7 @@
 #include <tracy/Tracy.hpp>
 
 #include <new>
+#include <vector>
 
 bool CHeli::bHeliControlsCheat = false;
 uint32 CHeli::NumberOfSearchLights;
@@ -119,7 +121,7 @@ void CHeli::ProcessControl()
         }
     }
 
-    CPad* pPad = CPad::GetPad(0);
+    CPad* pPad = GetDriverPad();
 
     if (pPad->HornJustDown())
         m_bSearchLightOn = !m_bSearchLightOn;
@@ -190,25 +192,22 @@ static const float HELI_MOUSE_CONTROL_MULT = 0.0025f;
 static const float HELI_MOUSE_CONTROL_RETURN_LIMIT = 0.5f;
 static const float HELI_MOUSE_CONTROL_RETURN_RATE = 0.98f;
 
-// flies with the mouse, as CPlane::ProcessControlInputs does, and turns with the look buttons
-void CHeli::ProcessControlInputs(uint8 CtrlNum)
+void CHeli::ProcessControlInputs(CPad* pPad)
 {
-    CPad* pPad = CPad::GetPad(CtrlNum);
-
     m_fThrottleControl = (pPad->GetAccelerate() - pPad->GetBrake()) / 255.0f;
 
-    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseFlying)
+    if (CCamera::m_bUseMouse3rdPerson && CVehicle::m_bEnableMouseFlying && !HasRemoteDriver())
     {
-        if (CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x != 0.0f || CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y != 0.0f ||
-            ((CMaths::Abs(m_fRollControl) > 0.0f || CMaths::Abs(m_fPitchControl) > 0.0f) && CVehicle::m_nLastControlInput == 2 &&
-             CPad::GetPad(CtrlNum)->GetSteeringLeftRight() == 0 && CPad::GetPad(CtrlNum)->GetSteeringUpDown() == 0))
+        if (pPad->GetAmountMouseMoved().x != 0.0f || pPad->GetAmountMouseMoved().y != 0.0f ||
+            ((CMaths::Abs(m_fRollControl) > 0.0f || CMaths::Abs(m_fPitchControl) > 0.0f) && CVehicle::m_nLastControlInput == 2 && pPad->GetSteeringLeftRight() == 0 &&
+             pPad->GetSteeringUpDown() == 0))
         {
             CVehicle::m_nLastControlInput = 2;
 
-            if (!CPad::GetPad(CtrlNum)->NewState.m_bVehicleMouseLook)
+            if (!pPad->NewState.m_bVehicleMouseLook)
             {
-                m_fRollControl -= CPad::GetPad(CtrlNum)->GetAmountMouseMoved().x * HELI_MOUSE_CONTROL_MULT;
-                m_fPitchControl += CPad::GetPad(CtrlNum)->GetAmountMouseMoved().y * HELI_MOUSE_CONTROL_MULT;
+                m_fRollControl -= pPad->GetAmountMouseMoved().x * HELI_MOUSE_CONTROL_MULT;
+                m_fPitchControl += pPad->GetAmountMouseMoved().y * HELI_MOUSE_CONTROL_MULT;
             }
 
             if (CMaths::Abs(m_fRollControl) < HELI_MOUSE_CONTROL_RETURN_LIMIT)
@@ -226,7 +225,8 @@ void CHeli::ProcessControlInputs(uint8 CtrlNum)
     }
     else
     {
-        CVehicle::m_nLastControlInput = 0;
+        if (!HasRemoteDriver())
+            CVehicle::m_nLastControlInput = 0;
         m_fPitchControl = pPad->GetSteeringUpDown() / PAD_STICK_RANGE;
         m_fRollControl = -pPad->GetSteeringLeftRight() / PAD_STICK_RANGE;
     }
@@ -267,7 +267,6 @@ void CHeli::ProcessControlInputs(uint8 CtrlNum)
         }
     }
 
-    // badly damaged: it sinks and spins
     if (m_nHealth < VEHICLE_HEALTH_ON_FIRE)
     {
         m_fThrottleControl = -0.1f;
@@ -283,10 +282,11 @@ void CHeli::ProcessFlyingCarStuff()
     {
         if (m_aWheelAngularVelocity[1] < HELI_ROTOR_MAX_SPEED && !m_nPhysicalFlags.bIsInWater)
         {
+            // per second as at 30 fps: a step a frame had the rotor ready in half a second at 300 fps
             if (GetModelIndex() == MODEL_RCRAIDER || GetModelIndex() == MODEL_RCGOBLIN)
-                m_aWheelAngularVelocity[1] += HELI_RC_ROTOR_SPIN_UP;
+                m_aWheelAngularVelocity[1] += HELI_RC_ROTOR_SPIN_UP * CTimer::GetTimeStepRatio30();
             else
-                m_aWheelAngularVelocity[1] += HELI_ROTOR_SPIN_UP;
+                m_aWheelAngularVelocity[1] += HELI_ROTOR_SPIN_UP * CTimer::GetTimeStepRatio30();
         }
 
         if (m_aWheelAngularVelocity[1] > HELI_ROTOR_FLYING_SPEED)
@@ -329,15 +329,13 @@ void CHeli::ProcessFlyingCarStuff()
                     else if (GetModelIndex() == MODEL_HUNTER)
                         fRotorImpactMult = 0.5f;
 
-                    if (GetStatus() == STATUS_PLAYER)
+                    // it hits as many times a second as at 30 fps
+                    if (GetStatus() == STATUS_PLAYER && CTimer::GetTicks30())
                     {
                         DoBladeCollision(matRotor.GetTranslate(), GetMatrix(), -3, fRotorRadius, fRotorImpactMult);
                     }
                 }
             }
-
-            if ((GetStatus() == STATUS_PLAYER || GetStatus() == STATUS_PHYSICS) && m_aWheelAngularVelocity[1] > HELI_ROTOR_FLYING_SPEED * 0.05f)
-                CWindModifiers::RegisterOne(GetPosition(), CWindModifier::HELI, CMaths::Min(1.0f, m_aWheelAngularVelocity[1] / HELI_ROTOR_FLYING_SPEED));
         }
 
         if (GetModelIndex() != MODEL_RCRAIDER && GetModelIndex() != MODEL_RCGOBLIN && m_aWheelAngularVelocity[1] < HELI_ROTOR_WOOOP_MAX &&
@@ -535,7 +533,12 @@ void CHeli::InitHelis()
     NumberOfSearchLights = 0;
 }
 
-// random police/news helis removed, only the per-frame search light reset is left
+void CHeli::RegisterWind()
+{
+    if ((GetStatus() == STATUS_PLAYER || GetStatus() == STATUS_PHYSICS) && m_aWheelAngularVelocity[1] > HELI_ROTOR_FLYING_SPEED * 0.1f && m_aCarNodes[HELI_STATIC_ROTOR])
+        CWindModifiers::RegisterOne(GetPosition(), CWindModifier::HELI, CMaths::Min(1.0f, m_aWheelAngularVelocity[1] / HELI_ROTOR_FLYING_SPEED));
+}
+
 void CHeli::UpdateHelis()
 {
     ZoneScopedN("CHeli::UpdateHelis");
@@ -545,6 +548,9 @@ void CHeli::UpdateHelis()
 void CHeli::AddHeliSearchLight(const CVector& vecSource, const CVector& vecDest, const float radius, const float brightness, uint32 UniqueID, bool clipIfColliding,
                                bool bRenderGroundLight)
 {
+    if (NumberOfSearchLights >= MAX_HELI_SEARCHLIGHTS)
+        return;
+
     HeliSearchLights[NumberOfSearchLights].vecSourcePosition.Set(vecSource.x, vecSource.y, vecSource.z);
     HeliSearchLights[NumberOfSearchLights].vecTargetPosition.Set(vecDest.x, vecDest.y, vecDest.z);
     HeliSearchLights[NumberOfSearchLights].radius = radius;
@@ -560,200 +566,212 @@ void CHeli::AddHeliSearchLight(const CVector& vecSource, const CVector& vecDest,
     NumberOfSearchLights++;
 }
 
-void CHeli::RenderAllHeliSearchLights()
+// a cone as it's drawn, by StoreSearchLightCone
+struct SSearchLightCone
 {
-    uint8 loop;
+    CVector Position;
+    CVector Direction;
+    float TargetZ;
+    float Radius;
+    float TopRadius;
+};
+static std::vector<SSearchLightCone> s_aSearchLightCones;
 
-    for (loop = 0; loop < NumberOfSearchLights; loop++)
+// a cone's edge, the angle in 40ths of a turn: from its top down to its target's height
+static void GetSearchLightConeEdge(const SSearchLightCone& cone, int32 angle, CVector& posTop, CVector& posBot)
+{
+    CVector vecZ(0.0f, 0.0f, 1.0f);
+    CVector vecRight = CrossProduct(cone.Direction, vecZ);
+    vecRight.Normalise();
+    CVector vecUp = CrossProduct(vecRight, cone.Direction);
+    vecUp.Normalise();
+
+    float offsetRight = CMaths::Sin(angle * (PI / 20.0f));
+    float offsetUp = CMaths::Cos(angle * (PI / 20.0f));
+
+    posTop = cone.Position + vecRight * offsetRight * cone.TopRadius;
+    posTop += vecUp * offsetUp * cone.TopRadius;
+
+    posBot = cone.Position + cone.Direction * 100.0f + vecRight * offsetRight * cone.Radius;
+    posBot += vecUp * offsetUp * cone.Radius;
+
+    float ratio = (posTop.z - cone.TargetZ) / (posTop.z - posBot.z);
+    CVector topToBot = posBot - posTop;
+    posBot = posTop + topToBot * ratio;
+}
+
+void CHeli::BeforeRender()
+{
+    ZoneScopedN("CHeli::BeforeRender");
+    s_aSearchLightCones.clear();
+
+    for (uint32 loop = 0; loop < NumberOfSearchLights; loop++)
     {
-        SearchLightCone(HeliSearchLights[loop].UniqueID, HeliSearchLights[loop].vecSourcePosition, HeliSearchLights[loop].vecTargetPosition, HeliSearchLights[loop].radius,
-                        HeliSearchLights[loop].brightness, HeliSearchLights[loop].ClipIfColliding, HeliSearchLights[loop].bRenderGroundLight,
-                        &HeliSearchLights[loop].vecEllipseCentre, &HeliSearchLights[loop].vecEllipseForward, &HeliSearchLights[loop].vecEllipseSide, false, 0.05f, 0.0f, 0.0f,
-                        1.0f);
+        HeliSearchLight& light = HeliSearchLights[loop];
+        StoreSearchLightCone(light.UniqueID, light.vecSourcePosition, light.vecTargetPosition, light.radius, light.brightness, light.bRenderGroundLight, &light.vecEllipseCentre,
+                             &light.vecEllipseForward, &light.vecEllipseSide, 0.05f);
+    }
+
+    CTheScripts::StoreAllSearchLights();
+}
+
+void CHeli::StoreSearchLightCone(int32 UniqueID, CVector position, CVector targetPos, float radius, float brightness, bool doGroundLight, CVector* pVecEllipseCentre,
+                                 CVector* pVecEllipseForward, CVector* pVecEllipseSide, float topRadius)
+{
+    CVector targetVec;
+    targetVec = targetPos - position;
+    targetVec.Normalise();
+    targetPos += targetVec * 3.0f;
+
+    CVector lightToCam = g_view.GetCamPosition() - position;
+    lightToCam.Normalise();
+
+    float dotBrightness = DotProduct(targetVec, lightToCam);
+    if (dotBrightness < 0.0f)
+        dotBrightness = 0.0f;
+    dotBrightness = dotBrightness * dotBrightness * dotBrightness * dotBrightness * dotBrightness * dotBrightness;
+
+    CCoronas::RegisterCorona(UniqueID, NULL, 200, 200, 255, (uint8)(dotBrightness * 255.0f), position, dotBrightness * 20.0f, 100.0f, CCoronas::CORONATYPE_SHINYSTAR,
+                             CCoronas::FLARETYPE_NONE, CCoronas::CORREFL_SIMPLE, CCoronas::LOSCHECK_OFF, CCoronas::TRAIL_OFF, 0.0f, false, CORONA_DEFAULT_PULL_TOWARDS_CAM, false,
+                             CORONA_DEFAULT_FADE_SPEED, false, false);
+
+    // optimisation: no cone, its ground light or its line of sight when they're off the screen. the cone ends 100
+    // from its top at most, the ground light at the target, as wide as 120 at most
+    const float length = (targetPos - position).Magnitude();
+    if (!g_view.IsSphereVisible(position, MAX(100.0f + topRadius, length + 120.0f)))
+        return;
+
+    CColPoint colPoint;
+    CEntity* pEntity;
+    if (CWorld::ProcessLineOfSight(position, targetPos, colPoint, pEntity, true, false, false, false, false, false, false, false))
+        targetPos = colPoint.GetPosition();
+
+    const SSearchLightCone cone = {position, targetVec, targetPos.z, radius, topRadius};
+    s_aSearchLightCones.push_back(cone);
+
+    CVector shadowPos = targetPos;
+    CVector posTop, forward, side;
+    GetSearchLightConeEdge(cone, 20, posTop, forward);
+    GetSearchLightConeEdge(cone, 30, posTop, side);
+    forward -= shadowPos;
+    side -= shadowPos;
+
+    *pVecEllipseCentre = shadowPos;
+    *pVecEllipseForward = forward;
+    *pVecEllipseSide = side;
+
+    // ray traced lights light the ground themselves, added with the light before the frame's build
+    if (doGroundLight && !AreRtLightsEnabled())
+    {
+        shadowPos.z += 5.0f;
+        forward *= 1.2f;
+        side *= 1.2f;
+
+        if (forward.Magnitude2D() < 100.0f && side.Magnitude2D() < 100.0f)
+        {
+            CVector camToLight = targetPos - g_view.GetCamPosition();
+            camToLight.z = 0.0f;
+            float distToCam = camToLight.Magnitude();
+
+            if (distToCam > 25.0f)
+                return;
+
+            brightness *= 1.0f - distToCam * 0.04f;
+            brightness *= 0.5f;
+            CShadows::StoreShadowToBeRendered(SHAD_TYPE_ADDITIVE, gpShadowExplosionTex, &shadowPos, forward.x, forward.y, side.x, side.y, (int16)(brightness * 128.0f),
+                                              (uint8)(brightness * 200.0f), (uint8)(brightness * 200.0f), (uint8)(brightness * 255.0f), SHADOW_DEFAULT_DEPTH, true, 1.0f, NULL,
+                                              false);
+        }
     }
 }
 
-void CHeli::SearchLightCone(int32 UniqueID, CVector position, CVector targetPos, float radius, float brightness, bool clipIfColliding, bool doGroundLight,
-                            CVector* pVecEllipseCentre, CVector* pVecEllipseForward, CVector* pVecEllipseSide, bool bFromScript, float topRadius, float normalX, float normalY,
-                            float normalZ)
+static void RenderSearchLightCone(const SSearchLightCone& cone)
 {
-    CVector cornerVertices[4];
     float vertexAlphas[82];
     float vertexAlphaMults[82];
 
+    CVector lightToCam = g_view.GetCamPosition() - cone.Position;
+    lightToCam.Normalise();
+
+    float maxAlphaMult = 0.0f;
+
+    TempBufferIndicesStored = 0;
+    TempBufferVerticesStored = 0;
+
+    for (int32 i = 0; i <= 40; i++)
     {
-        CVector targetVec;
-        targetVec = targetPos - position;
-        targetVec.Normalise();
-        targetPos += targetVec * 3.0f;
+        CVector posTop, posBot;
+        GetSearchLightConeEdge(cone, i, posTop, posBot);
 
-        CVector fakePos = position + targetVec * 100.0f;
-
-        CVector lightToCam = TheCamera.GetPosition() - position;
-        lightToCam.Normalise();
-
-        float dotBrightness = DotProduct(targetVec, lightToCam);
-        if (dotBrightness < 0.0f)
-            dotBrightness = 0.0f;
-        dotBrightness = dotBrightness * dotBrightness * dotBrightness * dotBrightness * dotBrightness * dotBrightness;
-
-        // the corona is at the light itself
-        CCoronas::RegisterCorona(UniqueID, NULL, 200, 200, 255, (uint8)(dotBrightness * 255.0f), position, dotBrightness * 20.0f, 100.0f, CCoronas::CORONATYPE_SHINYSTAR,
-                                 CCoronas::FLARETYPE_NONE, CCoronas::CORREFL_SIMPLE, CCoronas::LOSCHECK_OFF, CCoronas::TRAIL_OFF, 0.0f, false, CORONA_DEFAULT_PULL_TOWARDS_CAM,
-                                 false, CORONA_DEFAULT_FADE_SPEED, false, false);
-
-        // optimisation: no cone, its ground light or its line of sight when they're off the screen. the cone ends 100
-        // from its top at most, the ground light at the target, as wide as 120 at most
-        const float length = (targetPos - position).Magnitude();
-        if (!TheCamera.IsSphereVisible(position, MAX(100.0f + topRadius, length + 120.0f)))
-            return;
-
-        CColPoint colPoint;
-        CEntity* pEntity;
-        if (CWorld::ProcessLineOfSight(position, targetPos, colPoint, pEntity, true, false, false, false, false, false, false, false))
-            targetPos = colPoint.GetPosition();
-
-        float maxAlphaMult = 0.0f;
-
-        TempBufferIndicesStored = 0;
-        TempBufferVerticesStored = 0;
-
-        for (int32 i = 0; i <= 40; i++)
+        float lightLength = (posBot - posTop).Magnitude();
+        if (lightLength > 100.0f)
         {
-            CVector vecZ(0.0f, 0.0f, 1.0f);
-            CVector vecRight = CrossProduct(targetVec, vecZ);
-            vecRight.Normalise();
-            CVector vecUp = CrossProduct(vecRight, targetVec);
-            vecUp.Normalise();
-
-            float offsetRight = CMaths::Sin(i * (PI / 20.0f));
-            float offsetUp = CMaths::Cos(i * (PI / 20.0f));
-
-            CVector posTop = position + vecRight * offsetRight * topRadius;
-            posTop += vecUp * offsetUp * topRadius;
-
-            CVector posBot = fakePos + vecRight * offsetRight * radius;
-            posBot += vecUp * offsetUp * radius;
-
-            float ratio = (posTop.z - targetPos.z) / (posTop.z - posBot.z);
             CVector topToBot = posBot - posTop;
-            posBot = posTop + topToBot * ratio;
+            topToBot.Normalise();
+            posBot = posTop + topToBot * 100.0f;
+        }
 
-            if (i == 0)
-                cornerVertices[0] = posBot;
-            else if (i == 10)
-                cornerVertices[1] = posBot;
-            else if (i == 20)
-                cornerVertices[2] = posBot;
-            else if (i == 30)
-                cornerVertices[3] = posBot;
+        TempVertexBuffer.m_3d[TempBufferVerticesStored].setX(posTop.x);
+        TempVertexBuffer.m_3d[TempBufferVerticesStored].setY(posTop.y);
+        TempVertexBuffer.m_3d[TempBufferVerticesStored].setZ(posTop.z);
+        TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setX(posBot.x);
+        TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setY(posBot.y);
+        TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setZ(posBot.z);
 
-            float lightLength = (posBot - posTop).Magnitude();
-            if (lightLength > 100.0f)
-            {
-                CVector topToBot = posBot - posTop;
-                topToBot.Normalise();
-                posBot = posTop + topToBot * 100.0f;
-            }
+        float alphaTop = (0.1f + CCustomBuildingDNPipeline::GetDNBalanceParam() * 0.15f);
+        float alphaBot = 0.0f;
 
-            TempVertexBuffer.m_3d[TempBufferVerticesStored].setX(posTop.x);
-            TempVertexBuffer.m_3d[TempBufferVerticesStored].setY(posTop.y);
-            TempVertexBuffer.m_3d[TempBufferVerticesStored].setZ(posTop.z);
-            TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setX(posBot.x);
-            TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setY(posBot.y);
-            TempVertexBuffer.m_3d[TempBufferVerticesStored + 1].setZ(posBot.z);
+        CVector stripVec = posTop - cone.Position;
+        stripVec.Normalise();
 
-            float alphaTop = (0.1f + CCustomBuildingDNPipeline::GetDNBalanceParam() * 0.15f);
-            float alphaBot = 0.0f;
+        float dotProd = DotProduct(lightToCam, stripVec);
+        dotProd = ABS(dotProd);
+        dotProd = dotProd * dotProd;
 
-            CVector stripVec = posTop - position;
-            stripVec.Normalise();
+        maxAlphaMult = MAX(dotProd, maxAlphaMult);
 
-            float dotProd = DotProduct(lightToCam, stripVec);
-            dotProd = ABS(dotProd);
-            dotProd = dotProd * dotProd;
+        vertexAlphas[TempBufferVerticesStored] = alphaTop;
+        vertexAlphaMults[TempBufferVerticesStored] = dotProd;
+        vertexAlphas[TempBufferVerticesStored + 1] = alphaBot;
+        vertexAlphaMults[TempBufferVerticesStored + 1] = dotProd;
 
-            maxAlphaMult = MAX(dotProd, maxAlphaMult);
+        if (i != 40)
+        {
+            TempBufferRenderIndexList[TempBufferIndicesStored] = TempBufferVerticesStored;
+            TempBufferRenderIndexList[TempBufferIndicesStored + 1] = TempBufferVerticesStored + 3;
+            TempBufferRenderIndexList[TempBufferIndicesStored + 2] = TempBufferVerticesStored + 1;
 
-            vertexAlphas[TempBufferVerticesStored] = alphaTop;
-            vertexAlphaMults[TempBufferVerticesStored] = dotProd;
-            vertexAlphas[TempBufferVerticesStored + 1] = alphaBot;
-            vertexAlphaMults[TempBufferVerticesStored + 1] = dotProd;
+            TempBufferIndicesStored += 3;
 
-            if (i != 40)
+            if (cone.TopRadius > 0.0f)
             {
                 TempBufferRenderIndexList[TempBufferIndicesStored] = TempBufferVerticesStored;
-                TempBufferRenderIndexList[TempBufferIndicesStored + 1] = TempBufferVerticesStored + 3;
-                TempBufferRenderIndexList[TempBufferIndicesStored + 2] = TempBufferVerticesStored + 1;
+                TempBufferRenderIndexList[TempBufferIndicesStored + 1] = TempBufferVerticesStored + 2;
+                TempBufferRenderIndexList[TempBufferIndicesStored + 2] = TempBufferVerticesStored + 3;
 
                 TempBufferIndicesStored += 3;
-
-                if (topRadius > 0.0f)
-                {
-                    TempBufferRenderIndexList[TempBufferIndicesStored] = TempBufferVerticesStored;
-                    TempBufferRenderIndexList[TempBufferIndicesStored + 1] = TempBufferVerticesStored + 2;
-                    TempBufferRenderIndexList[TempBufferIndicesStored + 2] = TempBufferVerticesStored + 3;
-
-                    TempBufferIndicesStored += 3;
-                }
-            }
-
-            TempBufferVerticesStored += 2;
-        }
-
-        for (int32 i = 0; i < TempBufferVerticesStored; i++)
-        {
-            float colMult = vertexAlphas[i] * vertexAlphaMults[i] / maxAlphaMult;
-            TempVertexBuffer.m_3d[i].setColor((uint8)(colMult * 200.0f), (uint8)(colMult * 200.0f), (uint8)(colMult * 255.0f), 0);
-        }
-
-        if (TempBufferIndicesStored > 0)
-        {
-            rw::im3d::Transform(TempVertexBuffer.m_3d, TempBufferVerticesStored, NULL, rw::im3d::VERTEXXYZ | rw::im3d::VERTEXRGBA);
-            {
-                rw::im3d::RenderIndexedPrimitive(rw::PRIMTYPETRILIST, TempBufferRenderIndexList, TempBufferIndicesStored);
-                rw::im3d::End();
             }
         }
 
-        CVector shadowPos = targetPos;
-        CVector forward = cornerVertices[2] - shadowPos;
-        CVector side = cornerVertices[3] - shadowPos;
-
-        *pVecEllipseCentre = shadowPos;
-        *pVecEllipseForward = forward;
-        *pVecEllipseSide = side;
-
-        // ray traced lights light the ground themselves, added with the light before the frame's build
-        if (doGroundLight && !AreRtLightsEnabled())
-        {
-            shadowPos.z += 5.0f;
-            forward *= 1.2f;
-            side *= 1.2f;
-
-            if (forward.Magnitude2D() < 100.0f && side.Magnitude2D() < 100.0f)
-            {
-                CVector camToLight = targetPos - TheCamera.GetPosition();
-                camToLight.z = 0.0f;
-                float distToCam = camToLight.Magnitude();
-
-                if (distToCam > 25.0f)
-                    return;
-                else
-                {
-                    brightness *= 1.0f - distToCam * 0.04f;
-                    brightness *= 0.5f;
-                    CShadows::StoreShadowToBeRendered(SHAD_TYPE_ADDITIVE, gpShadowExplosionTex, &shadowPos, forward.x, forward.y, side.x, side.y, (int16)(brightness * 128.0f),
-                                                      (uint8)(brightness * 200.0f), (uint8)(brightness * 200.0f), (uint8)(brightness * 255.0f), SHADOW_DEFAULT_DEPTH, true, 1.0f,
-                                                      NULL, false);
-                }
-            }
-        }
+        TempBufferVerticesStored += 2;
     }
+
+    for (int32 i = 0; i < TempBufferVerticesStored; i++)
+    {
+        float colMult = vertexAlphas[i] * vertexAlphaMults[i] / maxAlphaMult;
+        TempVertexBuffer.m_3d[i].setColor((uint8)(colMult * 200.0f), (uint8)(colMult * 200.0f), (uint8)(colMult * 255.0f), 0);
+    }
+
+    rw::im3d::Transform(TempVertexBuffer.m_3d, TempBufferVerticesStored, NULL, rw::im3d::VERTEXXYZ | rw::im3d::VERTEXRGBA);
+    rw::im3d::RenderIndexedPrimitive(rw::PRIMTYPETRILIST, TempBufferRenderIndexList, TempBufferIndicesStored);
+    rw::im3d::End();
 }
 
-void CHeli::Pre_SearchLightCone()
+void CHeli::RenderSearchLightCones()
 {
+    if (s_aSearchLightCones.empty())
+        return;
+
     rw::SetRenderState(rw::ZWRITEENABLE, FALSE);
     rw::SetRenderState(rw::ZTESTENABLE, TRUE);
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDONE);
@@ -764,10 +782,10 @@ void CHeli::Pre_SearchLightCone()
 
     rw::SetRenderState(rw::ALPHATESTFUNC, rw::ALPHAGREATEREQUAL);
     rw::SetRenderState(rw::ALPHATESTREF, 0);
-}
 
-void CHeli::Post_SearchLightCone()
-{
+    for (const SSearchLightCone& cone : s_aSearchLightCones)
+        RenderSearchLightCone(cone);
+
     rw::SetRenderState(rw::ZWRITEENABLE, TRUE);
     rw::SetRenderState(rw::ZTESTENABLE, TRUE);
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDSRCALPHA);
@@ -829,7 +847,7 @@ void CHeli::BlowUpCar(CEntity* pCulprit, bool bInACutscene)
 
     TheCamera.CamShake(0.4f, GetPosition().x, GetPosition().y, GetPosition().z);
 
-    CVector Temp; // unused
+    CVector Temp;            // unused
 
     KillPedsInVehicle();
 

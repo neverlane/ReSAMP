@@ -12,7 +12,7 @@
 #include "../Renderer/Sprite.h"
 #include "../Vehicles/HandlingMgr.h"
 #include "../Vehicles/Vehicle.h"
-#include "../World/Camera/Camera.h"
+#include "../World/Scene/FrameView.h"
 #include "../World/World.h"
 #include "Weapon.h"
 #include "WeaponInfo.h"
@@ -73,7 +73,7 @@ void CWeaponEffects::MarkTarget(int32 Index, CVector vecTargetPos, uint8 red, ui
     gCrossHair[Index].m_blue = blue;
     gCrossHair[Index].m_alpha = alpha;
     gCrossHair[Index].m_fScale = fScale;
-    gCrossHair[Index].clearTargetTimer = -1;
+    gCrossHair[Index].clearTargetTimer = (uint32)-1;
     gCrossHair[Index].m_type = type;
 }
 
@@ -97,7 +97,7 @@ void CWeaponEffects::ClearCrossHairImmediately(int32 Index)
 void CWeaponEffects::Render()
 {
     CRenderZone zone("CWeaponEffects::Render");
-    if (TheCamera.m_WideScreenOn)
+    if (g_view.bWideScreen)
         return;
 
     rw::V3d ScreenCoords;
@@ -109,7 +109,7 @@ void CWeaponEffects::Render()
 
     for (int32 C = 0; C < NUM_CROSSHAIRS; C++)
     {
-        if (gCrossHair[C].clearTargetTimer && gCrossHair[C].clearTargetTimer < CTimer::GetTimeInMilliseconds())
+        if (gCrossHair[C].clearTargetTimer && gCrossHair[C].clearTargetTimer < g_view.time)
         {
             gCrossHair[C].m_bRender = false;
             gCrossHair[C].clearTargetTimer = 0;
@@ -154,7 +154,7 @@ void CWeaponEffects::Render()
 
                     rw::SetRenderStatePtr(rw::TEXTURERASTER, gpCrossHairTexFlight[1]->raster);
                     static float newx, newy;
-                    float rotate = (CTimer::GetTimeInMilliseconds() % 1024) * (TWOPI / 1024.0f);
+                    float rotate = (g_view.time % 1024) * (TWOPI / 1024.0f);
                     gCrossHair[C].m_fRadius -= rotate * 20.0f;
                     if (gCrossHair[C].m_fRadius < 0.0f)
                         gCrossHair[C].m_fRadius = 0.0f;
@@ -234,27 +234,28 @@ void CWeaponEffects::Render()
                         CSprite::RenderOneXLUSprite_Triangle(triPts[0].x, triPts[0].y, triPts[1].x, triPts[1].y, triPts[2].x, triPts[2].y, ScreenCoords.z, gCrossHair[C].m_red,
                                                              gCrossHair[C].m_green, gCrossHair[C].m_blue, 255, 1.0f, gCrossHair[C].m_alpha);
                     }
+                    const float fRatio30 = CTimer::GetTimeStepRatio30();
                     if (gCrossHair[C].clearTargetTimer > 0 && gCrossHair[C].clearTargetTimer != (uint32)-1)
                     {
-                        gCrossHair[C].m_fRotate += 0.75f;
-                        increment[C] += 2.0f;
-                        gCrossHair[C].m_fScale *= 0.9f;
+                        gCrossHair[C].m_fRotate += 0.75f * fRatio30;
+                        increment[C] += 2.0f * fRatio30;
+                        gCrossHair[C].m_fScale *= CMaths::Pow(0.9f, fRatio30);
                     }
                     else
-                        gCrossHair[C].m_fRotate += 0.05f;
+                        gCrossHair[C].m_fRotate += 0.05f * fRatio30;
                     if (gCrossHair[C].m_fRotate > TWOPI)
                         gCrossHair[C].m_fRotate = 0.0f;
                     if (gCrossHair[C].clearTargetTimer == 0)
                     {
                         if (increFlag[C])
                         {
-                            increment[C] += 2.0f * gCrossHair[C].m_fScale;
+                            increment[C] += 2.0f * gCrossHair[C].m_fScale * fRatio30;
                             if (increment[C] > gCrossHair[C].m_fScale * 20.0f)
                                 increFlag[C] = false;
                         }
                         else
                         {
-                            increment[C] -= 2.0f;
+                            increment[C] -= 2.0f * fRatio30;
                             if (increment[C] < 0.0f)
                                 increFlag[C] = true;
                         }

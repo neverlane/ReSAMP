@@ -2,8 +2,7 @@
 
 #include "../WinTypes.h"
 
-// RPC_ClickTextDraw, 0xffff when the player cancels, set by the netcode
-typedef void (*TextDrawClickProc)(uint16 textDrawId);
+typedef void (*TextDrawClickProc)(uint16 textDrawId);            // RPC_ClickTextDraw, 0xffff when the player cancels, set by the netcode
 
 class CTextDrawSelection
 {
@@ -15,8 +14,7 @@ public:
 
     CTextDrawSelection();
 
-    // color is rgba as sent by SelectTextDraw
-    void Enable(uint32 color);
+    void Enable(uint32 color);            // color is rgba as sent by SelectTextDraw
     void Disable();
     bool IsActive()
     {

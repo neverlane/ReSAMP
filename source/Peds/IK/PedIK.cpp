@@ -3,7 +3,6 @@
 #include "../../Animation/AnimBlendClumpData.h"
 #include "../../Animation/AnimManagerData.h"
 #include "../../Animation/RpAnimBlend.h"
-#include "../../Core/General.h"
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Matrix.h"
 #include "../../ModelInfo/HierarchyIds.h"
@@ -125,7 +124,7 @@ bool CPedIK::PointGunInDirection(float yaw, float pitch, bool bRollPitch, float 
     MoveLimbResult bodyRt;
 
     yaw = yaw - m_pPed->GetCurrentHeading();
-    yaw = CGeneral::LimitRadianAngle(yaw);
+    yaw = CMaths::LimitRadianAngle(yaw);
 
     ClearFlag(PEDIK_GUN_REACHED_TARGET);
     SetFlag(PEDIK_TORSO_USED);
@@ -159,7 +158,7 @@ bool CPedIK::PointGunInDirection(float yaw, float pitch, bool bRollPitch, float 
     float fHipX = -pMatrix->at.x;
     fHipYaw = CMaths::ATan2(fHipY, fHipX);
     fHipYaw = fHipYaw - m_pPed->GetCurrentHeading();
-    fHipYaw = CGeneral::LimitRadianAngle(fHipYaw);
+    fHipYaw = CMaths::LimitRadianAngle(fHipYaw);
     fHipYaw = -fHipYaw;
 
     rw::V3d PitchAxis;
@@ -205,12 +204,12 @@ bool CPedIK::PointGunAtPosition(const CVector& pos, float fBlendAmount)
     vecAimFrom += pWeaponInfo->GetAimOffsetX(m_pPed->m_nPedFlags.bIsDucking) * m_pPed->GetMatrix().GetRight();
     vecAimFrom += pWeaponInfo->GetAimOffsetZ(m_pPed->m_nPedFlags.bIsDucking) * m_pPed->GetMatrix().GetUp();
 
-    desiredYaw = CGeneral::GetRadianAngleBetweenPoints(pos.x, pos.y, vecAimFrom.x, vecAimFrom.y);
+    desiredYaw = CMaths::GetRadianAngleBetweenPoints(pos.x, pos.y, vecAimFrom.x, vecAimFrom.y);
 
     xD = vecAimFrom.x - pos.x;
     yD = vecAimFrom.y - pos.y;
     xyMag = CMaths::Sqrt(xD * xD + yD * yD);
-    desiredPitch = CGeneral::GetRadianAngleBetweenPoints(pos.z, xyMag, vecAimFrom.z, 0.0f);
+    desiredPitch = CMaths::GetRadianAngleBetweenPoints(pos.z, xyMag, vecAimFrom.z, 0.0f);
 
     return PointGunInDirection(desiredYaw, desiredPitch, false, fBlendAmount);
 }
@@ -412,7 +411,7 @@ void CPedIK::PitchForSlope()
             float fFootX = pMatrix->at.x;
             float fFootYaw = CMaths::ATan2(fFootY, fFootX);
             fFootYaw = fFootYaw - m_pPed->GetCurrentHeading();
-            fFootYaw = CGeneral::LimitRadianAngle(fFootYaw);
+            fFootYaw = CMaths::LimitRadianAngle(fFootYaw);
 
             rw::V3d PitchAxis = {0.0f, CMaths::Cos(fFootYaw), CMaths::Sin(fFootYaw)};
             QuatRotate(&iFrame->q, &PitchAxis, RADTODEG(m_fSlopeRoll), rw::COMBINEPRECONCAT);
@@ -424,7 +423,7 @@ void CPedIK::PitchForSlope()
             fFootX = pMatrix->at.x;
             fFootYaw = CMaths::ATan2(fFootY, fFootX);
             fFootYaw = fFootYaw - m_pPed->GetCurrentHeading();
-            fFootYaw = CGeneral::LimitRadianAngle(fFootYaw);
+            fFootYaw = CMaths::LimitRadianAngle(fFootYaw);
 
             PitchAxis.y = CMaths::Cos(fFootYaw);
             PitchAxis.z = CMaths::Sin(fFootYaw);

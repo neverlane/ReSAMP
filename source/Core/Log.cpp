@@ -16,17 +16,14 @@ static FILE* s_pFile;
 static LogListener s_pListener;
 static std::atomic<bool> s_bDebug;
 
-void CLog::Open(const char* path, bool bNew)
+void CLog::Open(const char* path)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
     if (s_pFile)
         return;
     // emptied, then written in append mode: every line goes to the end, after what the crash report wrote meanwhile
-    if (bNew)
-    {
-        if (FILE* file = fopen(path, "w"))
-            fclose(file);
-    }
+    if (FILE* file = fopen(path, "w"))
+        fclose(file);
     s_pFile = fopen(path, "a");
 }
 

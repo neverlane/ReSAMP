@@ -12,18 +12,14 @@ class CPed;
 #define STUFF_SPRUNK 3
 #define STUFF_CIGAR 4
 
-// sa-mp's CPlayerPool::ProcessPlayerPosesAndAccessories: bone pose overrides while cuffed or carrying
-void ProcessPedPoses();
+void ProcessPedPoses();            // sa-mp's CPlayerPool::ProcessPlayerPosesAndAccessories: bone pose overrides while cuffed or carrying
 
-// sa-mp's 0..50000 drunk level of the local player, beer/wine add 1250
-uint32 GetDrunkLevel();
+uint32 GetDrunkLevel();            // sa-mp's 0..50000 drunk level of the local player, beer/wine add 1250
 void SetDrunkLevel(uint32 dwLevel);
-// per frame while spawned: decays the level, drives the engine's drunkenness and drunk steering
-void ProcessDrunk(CPed* pPed);
+void ProcessDrunk(CPed* pPed);            // per frame while spawned: decays the level, drives the engine's drunkenness and drunk steering
 
 // weapon skill stats 0..10 (pistol .. sniper), as SetPlayerSkillLevel; the local ped's go to CStats, remote
 // player peds keep their own (sa-mp's per player skill swap), read back by CPed::GetWeaponSkill
 #define NUM_WEAPON_SKILLS 11
 
-// CPed::GetWeaponSkill: a remote player ped's own skill stat, false uses CStats
-bool GetPedWeaponSkillStat(CPed* pPed, int iStatIndex, float* pfValue);
+bool GetPedWeaponSkillStat(CPed* pPed, int iStatIndex, float* pfValue);            // CPed::GetWeaponSkill: a remote player ped's own skill stat, false uses CStats

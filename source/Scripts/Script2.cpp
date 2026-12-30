@@ -13,7 +13,6 @@
 #include "../Peds/Tasks/TaskCarAccessories.h"
 #include "../Peds/Tasks/TaskCarUtils.h"
 #include "../Peds/Wanted.h"
-#include "../Renderer/World/Shadows.h"
 #include "../Vehicles/Heli.h"
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponInfo.h"
@@ -21,6 +20,7 @@
 #include "../World/Objects/Object.h"
 #include "../World/PathFind.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Shadows.h"
 #include "../World/Weather/Weather.h"
 #include "../World/World.h"
 #include "../World/Zones.h"
@@ -473,13 +473,6 @@ int8 CRunningScript::ProcessCommands400To499(int32 CurrCommand)
     uint32 loop;
     uint32 CurrentTime;
     int32 WeaponSlot;
-    float MaxX;
-    float MaxY;
-    float MaxZ;
-    float MinX;
-    float MinY;
-    float MinZ;
-    float temp_float;
 
     switch (CurrCommand)
     {

@@ -1,20 +1,22 @@
-// windows
 #include <windows.h>
 
 #include "../Charset.h"
 #include "../_crt_extensions.h"
+#include "CrashWindow.h"
 #include "platform.h"
 
 #include <SDL3/SDL.h>
 // psapi.h and shellapi.h need windows.h first
 #include <fcntl.h>
 #include <io.h>
+#include <malloc.h>
 #include <shellapi.h>
 
 #include <psapi.h>
 #include <stdio.h>
 #include <string.h>
 #include <tlhelp32.h>
+#include <vector>
 // after windows.h
 #include <dbghelp.h>
 
@@ -43,6 +45,35 @@ const char* GetSystemCharset()
     return charset;
 }
 
+int32_t GetNumPhysicalCores()
+{
+    DWORD size = 0;
+    GetLogicalProcessorInformation(NULL, &size);
+    std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> infos(size / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
+    if (infos.empty() || !GetLogicalProcessorInformation(infos.data(), &size))
+        return SDL_GetNumLogicalCPUCores();
+
+    DWORD_PTR processMask, systemMask;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) || !processMask)
+        processMask = ~(DWORD_PTR)0;
+    int32_t cores = 0;
+    for (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION& info : infos)
+    {
+        if (info.Relationship == RelationProcessorCore && (info.ProcessorMask & processMask))
+            cores++;
+    }
+    return cores > 0 ? cores : 1;
+}
+
+void SetCurrentThreadName(const char* name)
+{
+    typedef HRESULT(WINAPI * SetThreadDescriptionProc)(HANDLE, PCWSTR);
+    static SetThreadDescriptionProc proc = (SetThreadDescriptionProc)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetThreadDescription");
+    WCHAR wide[64];
+    if (proc && MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 64))
+        proc(GetCurrentThread(), wide);
+}
+
 void DebugOutput(const char* text)
 {
     OutputDebugStringA(text);
@@ -55,6 +86,8 @@ void ShowMessageBox(const char* title, const char* text, eMessageBox type)
         icon = MB_ICONERROR;
     else if (type == MESSAGEBOX_WARNING)
         icon = MB_ICONWARNING;
+    // the game may still hold the cursor in its window
+    ClipCursor(NULL);
     MessageBoxA(NULL, text, title, MB_OK | icon | MB_TOPMOST | MB_TASKMODAL | MB_SETFOREGROUND);
 }
 
@@ -78,7 +111,6 @@ bool MakeDirectory(const char* path)
         return true;
     if (GetLastError() == ERROR_PATH_NOT_FOUND)
     {
-        // the parents first
         char parent[GAME_MAX_PATH];
         size_t length = StrCopy(parent, path);
         while (length > 0 && (parent[length - 1] == '\\' || parent[length - 1] == '/'))
@@ -104,6 +136,15 @@ bool AcquireSingleInstance(const char* name)
     // a named event, as the original: it lives as long as the process
     CreateEventA(NULL, FALSE, TRUE, name);
     return GetLastError() != ERROR_ALREADY_EXISTS;
+}
+
+bool AcquireName(const char* name)
+{
+    HANDLE event = CreateEventA(NULL, FALSE, TRUE, name);
+    if (GetLastError() != ERROR_ALREADY_EXISTS)
+        return true;
+    CloseHandle(event);
+    return false;
 }
 
 bool GetUserDataDirectory(char* buffer, size_t size)
@@ -220,10 +261,9 @@ bool GetFileInfo(const char* path, uint64_t* size, uint64_t* writeTime)
 struct DirectoryWatcher
 {
     HANDLE directory;
-    HANDLE stop; // manual reset: once set, every wait stops
+    HANDLE stop;            // manual reset: once set, every wait stops
     OVERLAPPED overlapped;
-    bool reading; // a ReadDirectoryChangesW is pending
-    // the folder's, to tell a folder's own changes
+    bool reading;
     wchar_t path[GAME_MAX_PATH * 2];
     size_t pathLength;
     // FILE_NOTIFY_INFORMATION records, dword aligned; 64 kb at most for a folder on the network
@@ -365,7 +405,6 @@ static char** s_argv;
 
 char** GetCommandLineArgs(int* argc)
 {
-    // built once from the wide command line, kept for the process's life
     if (!s_argv)
     {
         int count = 0;
@@ -418,6 +457,11 @@ bool GetProcessMemory(uint64_t* committed, uint64_t* resident)
     return true;
 }
 
+size_t GetMemoryBlockSize(void* memory)
+{
+    return _msize(memory);
+}
+
 bool IsMemoryReadable(const void* memory, size_t size)
 {
     if (size == 0)
@@ -425,16 +469,14 @@ bool IsMemoryReadable(const void* memory, size_t size)
     return !IsBadReadPtr(memory, size);
 }
 
-// the crash report
-
 static char s_crashPath[GAME_MAX_PATH];
 static LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter;
 static CrashReportProc s_crashProc;
+static EXCEPTION_POINTERS* s_crashPointers;
 static bool s_bSymbols;
 
 // RaiseFatalError's, an application code (bit 29) no system exception has
 #define EXCEPTION_FATAL_ERROR 0xE0464154
-// msvc's throw
 #define EXCEPTION_CPP 0xE06D7363
 
 static const struct
@@ -535,23 +577,6 @@ static void CrashWriteStack(FILE* file, const CONTEXT* faultContext)
             context.Rsp += sizeof(DWORD64);
         }
     }
-#elif defined(ARCH_X86)
-    // the ebp chain, as far as the frames keep one
-    CrashFormatAddress(address, sizeof(address), faultContext->Eip);
-    fprintf(file, "%s, %08lx\n", address, faultContext->Esp);
-    DWORD frame = faultContext->Ebp;
-    for (int i = 0; i < 64 && IsMemoryReadable((void*)frame, 2 * sizeof(DWORD)); i++)
-    {
-        DWORD next = ((DWORD*)frame)[0];
-        DWORD returnAddress = ((DWORD*)frame)[1];
-        if (!returnAddress)
-            break;
-        CrashFormatAddress(address, sizeof(address), returnAddress);
-        fprintf(file, "%s, %08lx\n", address, frame);
-        if (next <= frame)
-            break;
-        frame = next;
-    }
 #endif
 }
 
@@ -626,12 +651,6 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* pointers)
     fprintf(file, "R8:  %016llx    R9:  %016llx    R10: %016llx\n", context->R8, context->R9, context->R10);
     fprintf(file, "R11: %016llx    R12: %016llx    R13: %016llx\n", context->R11, context->R12, context->R13);
     fprintf(file, "R14: %016llx    R15: %016llx    EFlags: %08lx\n", context->R14, context->R15, context->EFlags);
-#elif defined(ARCH_X86)
-    fprintf(file, "EAX: %08lx    ESI: %08lx\n", context->Eax, context->Esi);
-    fprintf(file, "EBX: %08lx    EDX: %08lx\n", context->Ebx, context->Edx);
-    fprintf(file, "ECX: %08lx    EDI: %08lx\n", context->Ecx, context->Edi);
-    fprintf(file, "EBP: %08lx    ESP: %08lx\n", context->Ebp, context->Esp);
-    fprintf(file, "EIP: %08lx    EFlags: %08lx\n", context->Eip, context->EFlags);
 #endif
     CrashWriteStack(file, context);
 
@@ -639,20 +658,83 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* pointers)
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
     if (snapshot != INVALID_HANDLE_VALUE)
     {
-        MODULEENTRY32 entry;
+        MODULEENTRY32W entry;
         entry.dwSize = sizeof(entry);
-        for (BOOL more = Module32First(snapshot, &entry); more; more = Module32Next(snapshot, &entry))
-            fprintf(file, "%s    %p    %08lx    %s\n", entry.szModule, (void*)entry.modBaseAddr, entry.modBaseSize, entry.szExePath);
+        for (BOOL more = Module32FirstW(snapshot, &entry); more; more = Module32NextW(snapshot, &entry))
+        {
+            // the log is utf-8
+            char name[SDL_arraysize(entry.szModule) * 3];
+            char modulePath[SDL_arraysize(entry.szExePath) * 3];
+            if (!WideCharToMultiByte(CP_UTF8, 0, entry.szModule, -1, name, sizeof(name), NULL, NULL))
+                name[0] = '\0';
+            if (!WideCharToMultiByte(CP_UTF8, 0, entry.szExePath, -1, modulePath, sizeof(modulePath), NULL, NULL))
+                modulePath[0] = '\0';
+            fprintf(file, "%s    %p    %08lx    %s\n", name, (void*)entry.modBaseAddr, entry.modBaseSize, modulePath);
+        }
         CloseHandle(snapshot);
     }
     fclose(file);
 
+    // bugtrap can't have the symbols while anyone holds them, tracy does too in its build
+    for (int i = 0; i < 4 && SymCleanup(GetCurrentProcess()); i++)
+        ;
+    s_crashPointers = pointers;
     if (s_crashProc)
         s_crashProc(cause, location);
 
     return s_previousFilter ? s_previousFilter(pointers) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+#if defined(COMPILER_MINGW)
+// gcc has no __try: an access violation inside proc goes to this thread's jump. the vectored handler resumes at
+// GuardEscape, which jumps back to RunGuarded's frame (no unwinding)
+static thread_local void* s_guardJump[5];
+static thread_local bool s_bGuardActive;
+
+static void GuardEscape()
+{
+    __builtin_longjmp(s_guardJump, 1);
+}
+
+static LONG CALLBACK GuardHandler(PEXCEPTION_POINTERS pointers)
+{
+    if (!s_bGuardActive || pointers->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+        return EXCEPTION_CONTINUE_SEARCH;
+    s_bGuardActive = false;
+    pointers->ContextRecord->Rsp = ((pointers->ContextRecord->Rsp - 256) & ~(DWORD64)15) - 8;
+    pointers->ContextRecord->Rip = (DWORD64)(uintptr_t)&GuardEscape;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+static void RunGuardedBody(void (*proc)(void*), void* data, bool* pbOk)
+{
+    if (__builtin_setjmp(s_guardJump) == 0)
+    {
+        s_bGuardActive = true;
+        proc(data);
+        *pbOk = true;
+    }
+    else
+        *pbOk = false;
+}
+
+bool RunGuarded(void (*proc)(void*), void* data)
+{
+    static PVOID s_handler = AddVectoredExceptionHandler(1, GuardHandler);
+    (void)s_handler;
+
+    void* oldJump[5];
+    memcpy(oldJump, s_guardJump, sizeof(oldJump));
+    bool bOldActive = s_bGuardActive;
+
+    bool bOk = false;
+    RunGuardedBody(proc, data, &bOk);
+
+    memcpy(s_guardJump, oldJump, sizeof(oldJump));
+    s_bGuardActive = bOldActive;
+    return bOk;
+}
+#else
 bool RunGuarded(void (*proc)(void*), void* data)
 {
     __try
@@ -665,6 +747,12 @@ bool RunGuarded(void (*proc)(void*), void* data)
     }
     return true;
 }
+#endif
+
+bool ShowCrashReport(const char* title, const char* reason)
+{
+    return s_crashPointers && ShowCrashWindow(s_crashPointers, title, reason, s_crashPath);
+}
 
 void InstallCrashHandler(const char* path, CrashReportProc proc)
 {
@@ -672,16 +760,22 @@ void InstallCrashHandler(const char* path, CrashReportProc proc)
         return;
     SDL_strlcpy(s_crashPath, path, sizeof(s_crashPath));
     s_crashProc = proc;
+    InitCrashWindow();
     // now, the symbols can't be loaded in the filter; the pdb next to the exe gives the functions and lines
     SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS);
-    s_bSymbols = SymInitialize(GetCurrentProcess(), NULL, TRUE) != FALSE;
+    // the exe's folder by name, the search is in the working one otherwise
+    wchar_t folder[MAX_PATH];
+    DWORD length = GetModuleFileNameW(NULL, folder, MAX_PATH);
+    wchar_t* name = length && length < MAX_PATH ? wcsrchr(folder, L'\\') : NULL;
+    if (name)
+        *name = L'\0';
+    s_bSymbols = SymInitializeW(GetCurrentProcess(), name ? folder : NULL, TRUE) != FALSE;
     s_previousFilter = SetUnhandledExceptionFilter(CrashFilter);
 }
 
 void RaiseFatalError()
 {
     RaiseException(EXCEPTION_FATAL_ERROR, EXCEPTION_NONCONTINUABLE, 0, NULL);
-    // a debugger's continue on it
     TerminateProcess(GetCurrentProcess(), 3);
     for (;;)
         ;
@@ -702,6 +796,14 @@ static LONG CALLBACK DebugOutputFilter(EXCEPTION_POINTERS* pointers)
         proc(text, strnlen(text, (size_t)record->ExceptionInformation[0]));
     }
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void SetPathVariable(const char* name, const char* path)
+{
+    WCHAR wideName[64], widePath[GAME_MAX_PATH * 2];
+    // wide: the narrow one goes through the crt's locale, not the system's charset
+    if (MultiByteToWideChar(CP_ACP, 0, name, -1, wideName, 64) && MultiByteToWideChar(CP_ACP, 0, path, -1, widePath, GAME_MAX_PATH * 2) && !_wgetenv(wideName))
+        _wputenv_s(wideName, widePath);
 }
 
 void SetDebugOutputHandler(DebugOutputProc proc)

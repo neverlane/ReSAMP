@@ -5,10 +5,10 @@
 #include "../../Core/Maths/Maths.h"
 #include "../../Core/Maths/Vector.h"
 #include "../../Renderer/RwStuff/Handy.h"
-#include "../../Renderer/World/Effects/FxManager.h"
 #include "../../Vehicles/HandlingMgr.h"
 #include "../../World/Camera/Camera.h"
 #include "../../World/Entity/Entity.h"
+#include "../../World/Scene/Effects/FxManager.h"
 #include "../../World/World.h"
 #include "../Ped.h"
 #include "../PedIntelligence.h"
@@ -36,6 +36,15 @@ bool IKChain_c::Init(const char* idString, int32 slotId, CPed* pPed, int32 effec
         return false;
 
     rw::HAnimHierarchy* pHierarchy = GetAnimHierarchyFromSkinClump((rw::Clump*)m_pPed->GetRwObject());
+    // a modded skin may lack a bone of the chain
+    for (int32 boneTag = effectorBoneTag;; boneTag = BoneNodeManager_c::ms_boneInfos[BoneNode_c::GetIdFromBoneTag(boneTag)].parentBoneTag)
+    {
+        if (pHierarchy->getIndex(boneTag) < 0 || BoneNode_c::GetIdFromBoneTag(boneTag) < 0)
+            return false;
+        if (boneTag == pivotBoneTag)
+            break;
+    }
+
     int32 boneId = pHierarchy->getIndex(effectorBoneTag);
     if (frameData[boneId].pStdKeyFrame->t.x == 0.0f && frameData[boneId].pStdKeyFrame->t.y == 0.0f && frameData[boneId].pStdKeyFrame->t.z == 0.0f)
         return false;

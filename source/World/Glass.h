@@ -10,35 +10,25 @@ class CPtrList;
 class CVector;
 class CVehicle;
 
-// the falling panes (CGlass::aGlassPanes) and the entities AskForObjectToBeRenderedInGlass can hold
 #define NUM_GLASS_PANES 45
 #define NUM_GLASS_ENTITIES 32
-// a window breaks into this many triangles (CoorsWithTriangle, CentersWithTriangle)
 #define NUM_GLASS_PANE_TRIANGLES 5
-// CGlass::Render shares the temporary buffers out: the highlights from vertex 0 (index 0), the shattered panes from
-// these and the reflections from these
+// the highlights are from vertex 0, the shattered panes and the reflections from these
 #define GLASS_SHATTERED_FIRST_VERTEX 1024
 #define GLASS_SHATTERED_FIRST_INDEX 2048
 #define GLASS_REFLECTION_FIRST_VERTEX 1536
 #define GLASS_REFLECTION_FIRST_INDEX 3072
-// a falling pane's fall per time step: a car's windscreen and any other pane
+// per time step
 #define GLASS_WINDSCREEN_PANE_GRAVITY 0.01f
 #define GLASS_PANE_GRAVITY 0.02f
-// GeneratePanesForWindow makes no more than this many rows and columns of panes
 #define GLASS_MAX_PANE_REPETITIONS 3
-// SLOWLY_FROM_POINT: a pane falls this many ms per unit away from the point
-#define GLASS_PANE_DELAY_PER_UNIT 100.0f
-// WindowRespondsToSoftCollision shatters a window hit harder than GLASS_SHATTER_SOFT_IMPULSE, and
-// WindowRespondsToCollision breaks one hit harder than GLASS_BREAK_ALL_AT_ONCE_IMPULSE all at once (otherwise slowly
-// from the point)
-#define GLASS_SHATTER_SOFT_IMPULSE 50.0f
+#define GLASS_PANE_DELAY_PER_UNIT 100.0f            // ms per unit away from the point
+#define GLASS_SHATTER_SOFT_IMPULSE 50.0f            // a soft hit harder than this shatters a window
 #define GLASS_BREAK_ALL_AT_ONCE_IMPULSE 300.0f
-// WindowRespondsToExplosion: within BREAK_DIST the window breaks (with BREAK_IMPULSE), within SHATTER_DIST it shatters
 #define GLASS_EXPLOSION_BREAK_DIST 10.0f
 #define GLASS_EXPLOSION_BREAK_IMPULSE 10000.0f
 #define GLASS_EXPLOSION_SHATTER_DIST 30.0f
-// BreakGlassPhysically breaks a window at most once every this many ms
-#define GLASS_BREAK_PHYSICALLY_INTERVAL 1000
+#define GLASS_BREAK_PHYSICALLY_INTERVAL 1000            // ms
 
 class CFallingGlassPane
 {
@@ -60,7 +50,6 @@ public:
 class CGlass
 {
 public:
-    // GeneratePanesForWindow's TypeOfAccident
     enum
     {
         ALL_AT_ONCE,

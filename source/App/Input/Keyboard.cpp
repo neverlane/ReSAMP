@@ -1,4 +1,3 @@
-// the keyboard's and the mouse buttons' state by windows virtual-key code, kept from sdl's events
 #include "Keyboard.h"
 
 #include <SDL3/SDL.h>
@@ -133,9 +132,7 @@ static const VirtualKeyScancode s_keypadNoNumLock[] = {
 
 // bit 0 of AsyncKeyState
 static bool s_pressed[256];
-// EmulateVirtualKey's
 static bool s_emulated[256];
-// SetInputBlocked's
 static bool s_keysBlocked;
 static bool s_mouseButtonsBlocked;
 
@@ -251,7 +248,6 @@ bool IsKeyDown(int vk)
 
 void GetKeysDown(bool down[256])
 {
-    // optimisation: one pass over the table, not one per code
     const bool* keys = SDL_GetKeyboardState(NULL);
     SDL_memset(down, 0, 256 * sizeof(bool));
     for (size_t i = 0; i < SDL_arraysize(s_keys); i++)
@@ -283,7 +279,6 @@ void EmulateVirtualKey(int vk, bool down)
         s_pressed[vk] = true;
     s_emulated[vk] = down;
 
-    // the generic modifiers as their left keys
     int key = vk == VK_SHIFT ? VK_LSHIFT : vk == VK_CONTROL ? VK_LCONTROL : vk == VK_MENU ? VK_LMENU : vk;
     SDL_Scancode scancode = SDL_SCANCODE_UNKNOWN;
     for (size_t i = 0; i < SDL_arraysize(s_keys); i++)
@@ -311,7 +306,6 @@ void EmulateVirtualKey(int vk, bool down)
 
 void SetInputBlocked(bool keys, bool mouseButtons)
 {
-    // nothing pressed before a change carries over
     if (keys != s_keysBlocked || mouseButtons != s_mouseButtonsBlocked)
     {
         for (int vk = 0; vk < (int)SDL_arraysize(s_pressed); vk++)
@@ -333,7 +327,7 @@ int16_t AsyncKeyState(int vk)
 
     // sdl's state is the window's, GetAsyncKeyState's was the whole system's
     if (IsVirtualKeyDown(vk))
-        state |= (int16_t)0x8000;
+        state |= INT16_MIN;
     if (vk > 0 && vk < 256 && s_pressed[vk])
     {
         state |= 1;

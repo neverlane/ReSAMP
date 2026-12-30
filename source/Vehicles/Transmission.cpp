@@ -7,12 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 
-float TRANSMISSION_FREE_ACCELERATION = 0.1f;
-float TRANSMISSION_SMOOTHER_FRAC = 0.85f;
-float TRANSMISSION_AI_CHEAT_MULT = 1.2f;
-float TRANSMISSION_NITROS_MULT = 2.0f;
-float TRANSMISSION_AI_CHEAT_INERTIA_MULT = 0.75f;
-float TRANSMISSION_NITROS_INERTIA_MULT = 0.5f;
+static const float TRANSMISSION_FREE_ACCELERATION = 0.1f;
+static const float TRANSMISSION_SMOOTHER_FRAC = 0.85f;
+static const float TRANSMISSION_AI_CHEAT_MULT = 1.2f;
+static const float TRANSMISSION_NITROS_MULT = 2.0f;
+static const float TRANSMISSION_AI_CHEAT_INERTIA_MULT = 0.75f;
+static const float TRANSMISSION_NITROS_INERTIA_MULT = 0.5f;
 
 // where between two gears' top speeds the box changes down and up
 const float CHANGE_DOWN_RATIO = 0.42f;
@@ -160,7 +160,11 @@ float cTransmission::CalculateDriveAcceleration(const float& fThrottleSetting, u
                     (fVelocity - m_GearRatio[nCurrentGear].fChangeDownVelocity) / (m_GearRatio[nCurrentGear].fChangeUpVelocity - m_GearRatio[nCurrentGear].fChangeDownVelocity);
             }
 
-            fVal = fNewRevs - *pEngineRevs;
+            // the change since the last frame and the smoothing are both a frame's: worked out per 30 fps frame, else the
+            // engine's inertia holds a car back less the shorter the frames are
+            const float fFrames30 = MAX(0.01f, CTimer::GetTimeStepRatio30());
+            const float fSmoother = CMaths::Pow(TRANSMISSION_SMOOTHER_FRAC, fFrames30);
+            fVal = (fNewRevs - *pEngineRevs) / fFrames30;
 
             if (nFasterCheat == 1)
                 fVal *= TRANSMISSION_AI_CHEAT_INERTIA_MULT;
@@ -169,7 +173,7 @@ float cTransmission::CalculateDriveAcceleration(const float& fThrottleSetting, u
 
             fVal = CLAMP(1.0f - fVal * m_fEngineInertia, 0.1f, 1.0f);
 
-            fVal = (1.0f - TRANSMISSION_SMOOTHER_FRAC) * fVal + TRANSMISSION_SMOOTHER_FRAC * *pEngineForce;
+            fVal = (1.0f - fSmoother) * fVal + fSmoother * *pEngineForce;
 
             fAcceleration *= fVal;
 

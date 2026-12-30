@@ -85,30 +85,6 @@ void TransformPoint(rw::V3d& result, const CSimpleTransform& t, const rw::V3d& v
 }
 
 // optimisation: straight from the matrix, no copy into an rw matrix first
-void TransformVectors(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource)
-{
-    while (num--)
-    {
-        const rw::V3d v = *pSource++;
-        pResult->x = m.xx * v.x + m.xy * v.y + m.xz * v.z;
-        pResult->y = m.yx * v.x + m.yy * v.y + m.yz * v.z;
-        pResult->z = m.zx * v.x + m.zy * v.y + m.zz * v.z;
-        pResult++;
-    }
-}
-
-void TransformPoints(rw::V3d* pResult, int32 num, const CMatrix& m, const rw::V3d* pSource)
-{
-    while (num--)
-    {
-        const rw::V3d v = *pSource++;
-        pResult->x = m.xx * v.x + m.xy * v.y + m.xz * v.z + m.tx;
-        pResult->y = m.yx * v.x + m.yy * v.y + m.yz * v.z + m.ty;
-        pResult->z = m.zx * v.x + m.zy * v.y + m.zz * v.z + m.tz;
-        pResult++;
-    }
-}
-
 void CSimpleTransform::UpdateRwMatrix(rw::Matrix* pMatrix) const
 {
     float c = CMaths::Cos(m_heading);
@@ -243,6 +219,7 @@ void CPlaceable::AllocateMatrix()
 {
     if (m_pMat)
         return;
+    ASSERT_NOT_IN_JOB();
 
     CMatrixLink* pLink = gMatrixList.AddToList1();
     if (!pLink)

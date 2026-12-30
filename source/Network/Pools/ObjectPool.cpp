@@ -10,7 +10,9 @@
 #include "../../World/Objects/Object.h"
 #include "../../World/Objects/ObjectMaterial.h"
 #include "../../World/Pools.h"
+#include "../../World/Weather/Clock.h"
 #include "../../World/World.h"
+#include "../CustomModels/CustomModels.h"
 #include "../LocalPlayer.h"
 #include "../NetGame.h"
 #include "PlayerPool.h"
@@ -31,10 +33,12 @@ bool CNetObjectPool::New(uint16 wObjectID, int iModel, CVector vecPos, CVector v
         return false;
     if (GetSlotState(wObjectID))
         Delete(wObjectID);
-    // sa-mp creates a question mark (18631) for models without model info
-    if (iModel < 0 || iModel >= 20000 || !CModelInfo::GetModelInfo(iModel))
-        iModel = 18631;
-    if (!LoadModel(iModel))
+    uint8 nHourOn = 0, nHourOff = 0;
+    if (const CCustomModels* pModels = pNetGame->GetCustomModels())
+        pModels->GetObjectHours(iModel, nHourOn, nHourOff);
+    const int iServerModel = iModel;
+    iModel = LoadObjectModel(iModel);
+    if (iModel < 0)
         return false;
 
     CObject* pObject = CObject::CreateScriptObject(iModel, vecPos, vecRot, fDrawDistance);
@@ -48,10 +52,14 @@ bool CNetObjectPool::New(uint16 wObjectID, int iModel, CVector vecPos, CVector v
     pNet->pObject = pObject;
     pObject->m_wNetPoolID = wObjectID;
     pNet->iModel = iModel;
+    pNet->iServerModel = iServerModel;
     pNet->fDrawDistance = fDrawDistance;
     pNet->wAttachedVehicleID = INVALID_VEHICLE_ID;
     pNet->wAttachedObjectID = INVALID_OBJECT_ID;
     pNet->vecTargetRot = vecRot;
+    pNet->nHourOn = nHourOn;
+    pNet->nHourOff = nHourOff;
+    ProcessHours(pNet);
     return true;
 }
 
@@ -77,6 +85,28 @@ bool CNetObjectPool::Delete(uint16 wObjectID)
     return true;
 }
 
+void CNetObjectPool::RefreshCustomModels()
+{
+    for (int i = 0; i <= GetLastId(); i++)
+    {
+        NetObject* pNet = GetSlot(i);
+        const int iModel = pNet && pNet->pObject ? LoadLateObjectModel(pNet->iServerModel, pNet->iModel) : -1;
+        if (iModel < 0)
+            continue;
+        if (pNet->fDrawDistance != 0.0f)
+            CModelInfo::GetModelInfo(iModel)->SetLodDistance(pNet->fDrawDistance);
+        const bool bNoCameraCol = pNet->pObject->m_pObjectInfo == &pNet->ObjectInfo;
+        CVehicle::WakeOnObject(pNet->pObject);
+        pNet->pObject->ChangeModel(iModel);
+        pNet->iModel = iModel;
+        if (bNoCameraCol)
+            SetNoCameraCol((uint16)i);
+        if (const CCustomModels* pModels = pNetGame->GetCustomModels())
+            pModels->GetObjectHours(pNet->iServerModel, pNet->nHourOn, pNet->nHourOff);
+        ProcessHours(pNet);
+    }
+}
+
 uint16 CNetObjectPool::FindIDFromGtaPtr(CEntity* pGtaObject)
 {
     // optimisation: the id the pool gave the object, not a search of the pool
@@ -91,9 +121,16 @@ void CNetObjectPool::SetPosition(uint16 wObjectID, CVector vecPos)
     NetObject* pNet = GetSlot(wObjectID);
     if (!pNet || !pNet->pObject)
         return;
+    CVehicle::WakeOnObject(pNet->pObject);
     // COMMAND_SET_OBJECT_COORDINATES
     pNet->pObject->Teleport(vecPos, false);
-    CVehicle::WakeOnObject(pNet->pObject);
+    // a move still running goes on to its target from here
+    if (pNet->bIsMoving)
+    {
+        pNet->vecStart = vecPos;
+        pNet->qwMoveStartCounter = SDL_GetPerformanceCounter();
+        pNet->fMoveDistance = (pNet->vecTarget - vecPos).Magnitude();
+    }
 }
 
 void CNetObjectPool::SetRotation(uint16 wObjectID, CVector vecRot)
@@ -102,11 +139,10 @@ void CNetObjectPool::SetRotation(uint16 wObjectID, CVector vecRot)
     if (!pNet || !pNet->pObject)
         return;
     pNet->vecTargetRot = vecRot;
-    pNet->pObject->PlaceAt(pNet->pObject->GetPosition(), vecRot);
     CVehicle::WakeOnObject(pNet->pObject);
+    pNet->pObject->PlaceAt(pNet->pObject->GetPosition(), vecRot);
 }
 
-// as sa-mp's CObject::Stop
 static void StopMotion(NetObject* pNet)
 {
     if (CObject* pObject = pNet->pObject)
@@ -114,25 +150,6 @@ static void StopMotion(NetObject* pNet)
     pNet->bIsMoving = false;
 }
 
-float NormalizeAngle(float fAngle)
-{
-    double dAngle = fAngle;
-    if (dAngle > 180.0)
-        dAngle -= 360.0;
-    if (dAngle < -180.0)
-        dAngle += 360.0;
-    return (float)dAngle;
-}
-
-// sa-mp's CObject::GetAngleDifference
-static float GetAngleDifference(float fFrom, float fTo)
-{
-    fTo = NormalizeAngle(fTo);
-    fTo -= fFrom;
-    return NormalizeAngle(fTo);
-}
-
-// as sa-mp's CObject::Move
 void CNetObjectPool::MoveObject(uint16 wObjectID, CVector vecTarget, float fSpeed, CVector vecTargetRot)
 {
     NetObject* pNet = GetSlot(wObjectID);
@@ -162,12 +179,12 @@ void CNetObjectPool::MoveObject(uint16 wObjectID, CVector vecTarget, float fSpee
         pNet->vecTargetRot = vecTargetRot;
         float fX, fY, fZ;
         pObject->GetEulerInverted(&fX, &fY, &fZ);
-        pNet->vecTargetEuler.x = NormalizeAngle(vecTargetRot.y);
-        pNet->vecTargetEuler.y = NormalizeAngle(vecTargetRot.x);
-        pNet->vecTargetEuler.z = NormalizeAngle(vecTargetRot.z);
-        pNet->vecEulerDelta.x = GetAngleDifference(fX, pNet->vecTargetEuler.x);
-        pNet->vecEulerDelta.y = GetAngleDifference(fY, pNet->vecTargetEuler.y);
-        pNet->vecEulerDelta.z = GetAngleDifference(fZ, pNet->vecTargetEuler.z);
+        pNet->vecTargetEuler.x = CMaths::NormalizeAngle(vecTargetRot.y);
+        pNet->vecTargetEuler.y = CMaths::NormalizeAngle(vecTargetRot.x);
+        pNet->vecTargetEuler.z = CMaths::NormalizeAngle(vecTargetRot.z);
+        pNet->vecEulerDelta.x = CMaths::GetAngleDifference(fX, pNet->vecTargetEuler.x);
+        pNet->vecEulerDelta.y = CMaths::GetAngleDifference(fY, pNet->vecTargetEuler.y);
+        pNet->vecEulerDelta.z = CMaths::GetAngleDifference(fZ, pNet->vecTargetEuler.z);
         CMatrix rot;
         rot.SetRotate(DEGTORAD(vecTargetRot.x), DEGTORAD(vecTargetRot.y), DEGTORAD(vecTargetRot.z));
         pNet->quatStart.Set(pObject->GetMatrix());
@@ -177,7 +194,7 @@ void CNetObjectPool::MoveObject(uint16 wObjectID, CVector vecTarget, float fSpee
     }
     else
         pNet->bRotationEnabled = false;
-    pNet->fMoveDistance = (vecTarget - pObject->GetPosition()).Magnitude();
+    pNet->fMoveDistance = pNet->fTurnDistance = (vecTarget - pObject->GetPosition()).Magnitude();
     if (CPlayerPool* pPlayers = pNetGame->GetPlayerPool())
         if (CLocalPlayer* pLocal = pPlayers->GetLocalPlayer())
             pLocal->ProcessSurfing();
@@ -249,7 +266,9 @@ void CNetObjectPool::SetMaterialText(uint16 wObjectID, uint8 byteIndex, uint8 by
     if (!pNet || byteIndex >= MAX_OBJECT_MATERIALS)
         return;
     NetObjectMaterial* pMat = &pNet->Materials[byteIndex];
-    ObjectMaterialRelease(pNet, pMat);
+    const bool bKeepsText = ObjectMaterialKeepsText(pMat);
+    if (!bKeepsText)
+        ObjectMaterialRelease(pNet, pMat);
     delete[] pMat->szText;
     size_t len = szText ? strlen(szText) : 0;
     pMat->szText = new char[len + 1];
@@ -262,7 +281,10 @@ void CNetObjectPool::SetMaterialText(uint16 wObjectID, uint8 byteIndex, uint8 by
     pMat->dwFontColor = dwFontColor;
     pMat->dwBackgroundColor = dwBackgroundColor;
     pMat->byteAlignment = byteAlignment;
-    ObjectMaterialApply(pNet, pMat);
+    if (bKeepsText)
+        pMat->bTextDrawn = false;
+    else
+        ObjectMaterialApply(pNet, pMat);
 }
 
 void CNetObjectPool::SetNoCameraCol(uint16 wObjectID)
@@ -330,10 +352,12 @@ void CNetObjectPool::ProcessMovement(NetObject* pNetObject)
     mat.GetTranslate() = pNetObject->vecStart + vecDelta * fProgress;
     if (pNetObject->bRotationEnabled)
     {
+        // put further away than it began it waits with the turn, sa-mp's went past the start
+        fProgress = CMaths::Max(0.0f, 1.0f - pNetObject->fMoveDistance * (1.0f - fProgress) / pNetObject->fTurnDistance);
         float fX, fY, fZ;
         pObject->GetEulerInverted(&fX, &fY, &fZ);
         float fDesired = pNetObject->vecTargetEuler.z - (1.0f - fProgress) * pNetObject->vecEulerDelta.z;
-        float fTurn = GetAngleDifference(fZ, fDesired) * 0.01f;
+        float fTurn = CMaths::GetAngleDifference(fZ, fDesired) * 0.01f;
         if (fTurn > 0.001f)
             fTurn = 0.001f;
         else if (fTurn < -0.001f)
@@ -347,7 +371,21 @@ void CNetObjectPool::ProcessMovement(NetObject* pNetObject)
     pObject->ApplyScriptMatrix(mat);
 }
 
-// as sa-mp's CObjectPool::Process and CObject::Process
+// one off its hours isn't drawn, what stands on it still does
+void CNetObjectPool::ProcessHours(NetObject* pNetObject)
+{
+    CObject* pObject = pNetObject->pObject;
+    if ((!pNetObject->nHourOn && !pNetObject->nHourOff) || !pObject)
+        return;
+    const bool bHidden = !CClock::GetIsTimeInRange(pNetObject->nHourOn, pNetObject->nHourOff);
+    // it may be broken, that's hidden too and stays so
+    if (bHidden != pNetObject->bHidden && (pNetObject->bHidden || pObject->m_nFlags.bIsVisible))
+    {
+        pNetObject->bHidden = bHidden;
+        pObject->m_nFlags.bIsVisible = !bHidden;
+    }
+}
+
 void CNetObjectPool::Process()
 {
     for (int i = 0; i <= GetLastId(); i++)
@@ -355,6 +393,7 @@ void CNetObjectPool::Process()
         NetObject* pNet = GetSlot(i);
         if (!pNet)
             continue;
+        ProcessHours(pNet);
         // an attached object only follows its parent
         if (pNet->wAttachedVehicleID != INVALID_VEHICLE_ID || pNet->wAttachedObjectID != INVALID_OBJECT_ID)
         {

@@ -131,8 +131,8 @@ void WaterCreature_c::Update(float deltaTime)
 
         if (dist > 0.0f)
         {
-            float heading = CGeneral::GetRadianAngleBetweenPoints(currToTarget.x, currToTarget.y, 0.0f, 0.0f);
-            heading = CGeneral::LimitRadianAngle(heading);
+            float heading = CMaths::GetRadianAngleBetweenPoints(currToTarget.x, currToTarget.y, 0.0f, 0.0f);
+            heading = CMaths::LimitRadianAngle(heading);
             m_pObject->SetHeading(heading);
         }
 
@@ -177,8 +177,8 @@ void WaterCreature_c::Update(float deltaTime)
             if (CWorld::ProcessLineOfSight(currPos, collCheckPos, colPoint, pEntity, true, false, false, false, false, false, false, false))
             {
                 CVector targetDir = colPoint.GetNormal();
-                float heading = CGeneral::GetRadianAngleBetweenPoints(targetDir.x, targetDir.y, 0.0f, 0.0f);
-                heading = CGeneral::LimitRadianAngle(heading);
+                float heading = CMaths::GetRadianAngleBetweenPoints(targetDir.x, targetDir.y, 0.0f, 0.0f);
+                heading = CMaths::LimitRadianAngle(heading);
                 m_targetHeading = heading;
                 m_processingCollision = true;
             }
@@ -215,8 +215,8 @@ void WaterCreature_c::Update(float deltaTime)
                 m_speedBurstMult = CGeneral::GetRandomNumberInRange(35, 50);
                 m_speedBurstTime = 0;
                 m_speedBurstLength = CGeneral::GetRandomNumberInRange(WATER_CREATURE_SCARED_BURST_MIN_TIME, WATER_CREATURE_SCARED_BURST_MAX_TIME);
-                float heading = CGeneral::GetRadianAngleBetweenPoints(vec.x, vec.y, 0.0f, 0.0f);
-                m_targetHeading = CGeneral::LimitRadianAngle(heading);
+                float heading = CMaths::GetRadianAngleBetweenPoints(vec.x, vec.y, 0.0f, 0.0f);
+                m_targetHeading = CMaths::LimitRadianAngle(heading);
                 if (m_id == WC_FISH1 || m_id == WC_FISH2 || m_id == WC_FISH3)
                     m_pObject->SetHeading(m_targetHeading);
             }

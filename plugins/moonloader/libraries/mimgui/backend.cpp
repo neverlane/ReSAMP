@@ -183,10 +183,9 @@ MIMGUI_EXPORT int32_t ImGui_ImplWin32_WndProcHandler(void* hwnd, uint32_t msg, u
     return 0;
 }
 
+// dx9.lua makes imgui's context after this
 MIMGUI_EXPORT MimguiContext* ImGui_ImplDX9_Init(void* device)
 {
-    ImGuiIO& io = ImGui::GetIO();
-    io.BackendRendererName = "moonloader";
     return new MimguiContext{};
 }
 

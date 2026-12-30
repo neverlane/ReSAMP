@@ -1,7 +1,8 @@
-// the audio output on openal soft in DirectSound's place (AEAudioMixer.h)
 #include "AEAudioMixer.h"
 
+#include "../../Core/FileMgr.h"
 #include "../../Core/Log.h"
+#include "../../Core/Platform/platform.h"
 
 #define AL_ALEXT_PROTOTYPES
 #include <AL/al.h>
@@ -14,6 +15,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 CAEAudioMixer AEAudioMixer;
 
@@ -381,6 +383,11 @@ int32 CAESoundBuffer::Callback(void* pUser, void* pOut, int32 numBytes) noexcept
 static std::atomic<bool> s_bDefaultDeviceChanged;
 static const ALCenum s_aDeviceEvents[] = {ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT};
 
+// openal's dll doesn't export these
+static LPALCEVENTCALLBACKSOFT s_pEventCallback;
+static LPALCEVENTCONTROLSOFT s_pEventControl;
+static LPALCREOPENDEVICESOFT s_pReopenDevice;
+
 static void ALC_APIENTRY DeviceEventCallback(ALCenum eventType, ALCenum deviceType, ALCdevice* pDevice, ALCsizei length, const ALCchar* pMessage, void* pUser) noexcept
 {
     if (eventType == ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT && deviceType == ALC_PLAYBACK_DEVICE_SOFT)
@@ -428,6 +435,8 @@ bool CAEAudioMixer::Initialise(uint32 sampleRate)
     if (m_pDevice)
         return true;
 
+    // openal soft's options from the user's files too, over those next to the exe
+    SetPathVariable("ALSOFT_CONF", (std::string(CFileMgr::GetUserDirectory()) + PATH_SEPARATOR_STRING "alsoft.ini").c_str());
     ALCdevice* pDevice = alcOpenDevice(NULL);
     if (!pDevice)
         return false;
@@ -451,7 +460,6 @@ bool CAEAudioMixer::Initialise(uint32 sampleRate)
     alDistanceModel(AL_NONE);
     alDopplerFactor(0.0f);
 
-    // silent until the game sets its reverb
     alGetError();
     alGenEffects(1, &m_nReverbEffect);
     alGenAuxiliaryEffectSlots(1, &m_nReverbSlot);
@@ -486,8 +494,14 @@ bool CAEAudioMixer::Initialise(uint32 sampleRate)
     }
 
     s_bDefaultDeviceChanged = false;
-    alcEventCallbackSOFT(DeviceEventCallback, NULL);
-    alcEventControlSOFT(1, s_aDeviceEvents, ALC_TRUE);
+    s_pEventCallback = (LPALCEVENTCALLBACKSOFT)alcGetProcAddress(pDevice, "alcEventCallbackSOFT");
+    s_pEventControl = (LPALCEVENTCONTROLSOFT)alcGetProcAddress(pDevice, "alcEventControlSOFT");
+    s_pReopenDevice = (LPALCREOPENDEVICESOFT)alcGetProcAddress(pDevice, "alcReopenDeviceSOFT");
+    if (s_pEventCallback && s_pEventControl)
+    {
+        s_pEventCallback(DeviceEventCallback, NULL);
+        s_pEventControl(1, s_aDeviceEvents, ALC_TRUE);
+    }
 
     PrintDevice(pDevice);
     return true;
@@ -508,7 +522,7 @@ void CAEAudioMixer::Service()
 
     if (!m_pDevice || !s_bDefaultDeviceChanged.exchange(false))
         return;
-    if (alcReopenDeviceSOFT((ALCdevice*)m_pDevice, NULL, (const ALCint*)m_aAttributes))
+    if (s_pReopenDevice && s_pReopenDevice((ALCdevice*)m_pDevice, NULL, (const ALCint*)m_aAttributes))
         PrintDevice((ALCdevice*)m_pDevice);
 }
 
@@ -532,8 +546,11 @@ void CAEAudioMixer::Shutdown()
         m_nReverbSlot = m_nReverbEffect = m_nLowPassFilter = m_nEchoEffect = m_nEchoSlot = 0;
     }
 
-    alcEventControlSOFT(1, s_aDeviceEvents, ALC_FALSE);
-    alcEventCallbackSOFT(NULL, NULL);
+    if (s_pEventCallback && s_pEventControl)
+    {
+        s_pEventControl(1, s_aDeviceEvents, ALC_FALSE);
+        s_pEventCallback(NULL, NULL);
+    }
 
     alcMakeContextCurrent(NULL);
     alcDestroyContext((ALCcontext*)m_pContext);
@@ -595,7 +612,6 @@ void CAEAudioMixer::SetReverb(const tAEReverb& reverb)
     alAuxiliaryEffectSlotf(m_nEchoSlot, AL_EFFECTSLOT_GAIN, m_bMuted ? 0.0f : m_fEchoGain);
 }
 
-// the game's underwater room level, -12 db
 void CAEAudioMixer::SetUnderwaterReverb()
 {
     if (!m_nReverbSlot)

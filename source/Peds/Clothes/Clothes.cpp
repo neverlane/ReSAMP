@@ -17,7 +17,6 @@
 
 #include <string.h>
 
-// stat indices
 #define STAT_FAT 21
 #define STAT_MUSCLE 23
 
@@ -149,6 +148,8 @@ void CClothes::LoadClothesFile()
                     rule = EXCLUSIVE_ADD;
                 else if (!StrICmp(pToken1, "endexclusive"))
                     rule = EXCLUSIVE_REMOVE;
+                else
+                    continue;
 
                 ms_clothesRules[ms_numRuleTags++] = rule;
 

@@ -44,14 +44,13 @@ protected:
 
 public:
     CPtrNodeSingleLink(void* pVoid) : CPtrNode(pVoid) {}
-    // the nodes all come from one pool, made before the first list is used
-    static void InitPool(int32 nSize);
+    static void InitPool(int32 nSize);            // the nodes all come from one pool, made before the first list is used
     static void ShutdownPool();
     static void* operator new(size_t nSize);
     static void operator delete(void* pVoid);
     void Add(CPtrListSingleLink& list);
     void Remove(CPtrListSingleLink& list);
-    void Remove(CPtrListSingleLink& list, CPtrNodeSingleLink* pPrev); // these three are defined after the lists
+    void Remove(CPtrListSingleLink& list, CPtrNodeSingleLink* pPrev);
 };
 
 class CPtrNodeDoubleLink : public CPtrNode
@@ -68,7 +67,7 @@ public:
     static void* operator new(size_t nSize);
     static void operator delete(void* pVoid);
     void Add(CPtrListDoubleLink& list);
-    void Remove(CPtrListDoubleLink& list); // these two are defined after the lists
+    void Remove(CPtrListDoubleLink& list);
 };
 
 class CPtrList
@@ -102,7 +101,7 @@ public:
         return (CPtrNodeSingleLink*)m_pHead;
     }
     CPtrNodeSingleLink* Add(void* pPtr);
-    void Remove(void* pPtr); // these two are defined after the lists, ahead of the nodes' functions
+    void Remove(void* pPtr);
 };
 
 class CPtrListDoubleLink : public CPtrList
@@ -118,7 +117,7 @@ public:
         return (CPtrNodeDoubleLink*)m_pHead;
     }
     CPtrNodeDoubleLink* Add(void* pPtr);
-    void Remove(void* pPtr); // these two are defined after the lists, ahead of the nodes' functions
+    void Remove(void* pPtr);
 };
 
 inline CPtrNodeSingleLink* CPtrListSingleLink::Add(void* pPtr)

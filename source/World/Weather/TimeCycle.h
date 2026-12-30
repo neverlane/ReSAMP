@@ -76,11 +76,9 @@ public:
     void Interpolate(CColourSet* pSet1, CColourSet* pSet2, float Mult1, float Mult2, bool bSkipSky);
 };
 
-// timecyc.dat's tables: a colour set for each of the day's time samples (aTimeSamples: midnight, 5, 6, 7, midday, 19,
-// 20 and 22) and each weather type, eWeatherType's up to WEATHER_LAST (the extra colour sets', a time sample each,
-// included)
-#define NUM_TIMECYCLE_HOURS 8
+#define NUM_TIMECYCLE_HOURS 8            // midnight, 5, 6, 7, midday, 19, 20 and 22
 #define NUM_TIMECYCLE_WEATHERS 23
+#define NUM_TIMECYCLE_BOXES 32
 
 // the tables as the original lays them out, lowest address first: weathers past the last one read on into the
 // tables after (CColourSet::CColourSet)
@@ -137,8 +135,7 @@ struct CTimeCycleTables
     uint8 m_nAmbientRed[NUM_TIMECYCLE_HOURS][NUM_TIMECYCLE_WEATHERS];
 };
 
-// the riots dimmed the ambient light with it
-extern float gfLaRiotsLightMult;
+extern float gfLaRiotsLightMult;            // the riots dimmed the ambient light with it
 
 class CTimeCycle
 {
@@ -214,7 +211,7 @@ public:
     {
         return m_CurrentColours.m_fWaterAlpha;
     }
-    static CTimeCycleBox m_aBoxes[32];
+    static CTimeCycleBox m_aBoxes[NUM_TIMECYCLE_BOXES];
     static int32 m_NumBoxes;
     static int32 m_FogReduction;
     static int32 m_ExtraColour;
@@ -437,17 +434,5 @@ public:
     static float GetFogStart()
     {
         return m_CurrentColours.m_fFogStart;
-    }
-    static void SetFogRed(uint16 Fog)
-    {
-        m_CurrentColours.m_nSkyBottomRed = Fog;
-    }
-    static void SetFogGreen(uint16 Fog)
-    {
-        m_CurrentColours.m_nSkyBottomGreen = Fog;
-    }
-    static void SetFogBlue(uint16 Fog)
-    {
-        m_CurrentColours.m_nSkyBottomBlue = Fog;
     }
 };

@@ -1,5 +1,4 @@
-// kept: the pay 'n' spray, the mod shops, the bomb shops, the hideouts' and impounds' doors and the script garages;
-// gone: mission garages and the stored cars (sa-mp's cars are server vehicles)
+// gone: mission garages and the stored cars, sa-mp's cars are server vehicles
 #pragma once
 
 #include "../Audio/Entities/AEDoorAudioEntity.h"
@@ -13,35 +12,29 @@ class CPed;
 class CVector;
 class CVehicle;
 
-// the garages' array size, a garage's name (7 characters and the terminator) and the message's text key
 #define MAX_NUM_GARAGES 50
 #define GARAGE_NAME_SIZE 8
 #define GARAGE_NAME_MAX_LENGTH 7
 #define GARAGE_MESSAGE_ID_SIZE 8
 
-// AddOne's FlagsFromMax bits
-#define GARAGE_FLAG_ROTATING_DOOR 1      // flags.bRotatyDoor
-#define GARAGE_FLAG_INVERT_ROTATION 2    // flags.bInvertRotation
-#define GARAGE_FLAG_LEAVE_CAMERA_ALONE 4 // flags.bLeaveCameraAlone
+#define GARAGE_FLAG_ROTATING_DOOR 1
+#define GARAGE_FLAG_INVERT_ROTATION 2
+#define GARAGE_FLAG_LEAVE_CAMERA_ALONE 4
 
-// the doors: Openness per time step, the openness a rotating door loses its collision above and the one the controls
-// come back at, how a door moves with Openness (a rotating door rises by this share of its height, the others rise by
-// their height over 1.1), the height's margin, and how far outside a garage a door may be to belong to it
+// openness per time step
 #define GARAGE_DOOR_OPEN_SPEED 0.011f
 #define GARAGE_DOOR_CLOSE_SPEED 0.013f
-#define GARAGE_DOOR_SLOW_OPEN_SPEED 0.0011f // the 17th and 18th hideouts'
+#define GARAGE_DOOR_SLOW_OPEN_SPEED 0.0011f            // the 17th and 18th hideouts'
 #define GARAGE_DOOR_SLOW_CLOSE_SPEED 0.0013f
 #define GARAGE_ROTATING_DOOR_NO_COLLISION_OPENNESS 0.4f
 #define GARAGE_CONTROLS_BACK_OPENNESS 0.5f
 #define GARAGE_ROTATING_DOOR_RISE 0.48f
 #define GARAGE_DOOR_RISE_DIVISOR 1.1f
-#define GARAGE_SLIDING_DOOR_DISTANCE 14.0f // the 18th hideout's door slides this far sideways
+#define GARAGE_SLIDING_DOOR_DISTANCE 14.0f            // the 18th hideout's door slides this far sideways
 #define GARAGE_DOOR_HEIGHT_MARGIN 0.1f
 #define GARAGE_DOOR_SEARCH_MARGIN 7.0f
 
-// CGarages::Update tidies one garage every 16 frames, closely when the camera is near it; the camera's margins; the
-// height above which the player is in an interior; the messages' time and the wait before a closed garage reopens (ms)
-#define GARAGE_TIDY_FRAME_MASK 0xf
+#define GARAGE_TIDY_FRAME_MASK 0xf            // CGarages::Update tidies one garage every 16 frames
 #define GARAGE_TIDY_FRAME 12
 #define GARAGE_TIDY_CLOSE_RANGE 40.0f
 #define GARAGE_CAMERA_INSIDE_MARGIN 0.25f
@@ -49,26 +42,21 @@ class CVehicle;
 #define GARAGE_MESSAGE_TIME 4000
 #define GARAGE_REOPEN_DELAY 2000
 
-// CGarage::Update's distances (from the garage's centre or, as squares, its rectangle), the frames it tests on and
-// the margins
-#define GARAGE_CLOSE_DISTANCE 30.0f // a garage closes once the player is further away
+#define GARAGE_CLOSE_DISTANCE 30.0f            // a garage closes once the player is further away
 #define GARAGE_CLOSE_CHECK_FRAME_MASK 31
 #define GARAGE_OPEN_FOR_CAR_DIST_SQR 64.0f
 #define HIDEOUT_CLOSE_DISTANCE 15.0f
-#define HIDEOUT_CLOSE_DISTANCE_ON_FOOT 4.0f // on foot or on a bmx
+#define HIDEOUT_CLOSE_DISTANCE_ON_FOOT 4.0f            // on foot or on a bmx
 #define HIDEOUT_FAR_CLOSE_DISTANCE 70.0f
 #define HIDEOUT_PLAYER_OUTSIDE_MARGIN 0.25f
 #define HIDEOUT_OPEN_DISTANCE_ON_FOOT 3.5f
-#define HIDEOUT_OPEN_DISTANCE 10.0f // in a vehicle but a bmx
-#define HIDEOUT_MAX_CARS 4          // a hideout's door closes once this many cars are in it
+#define HIDEOUT_OPEN_DISTANCE 10.0f            // in a vehicle but a bmx
+#define HIDEOUT_MAX_CARS 4                     // a hideout's door closes once this many cars are in it
 #define HIDEOUT_ONE_MAX_CARS 2
 #define IMPOUND_CEILING_MARGIN 2.0f
 #define IMPOUND_CLOSE_DISTANCE 65.0f
 #define IMPOUND_OPEN_DISTANCE 60.0f
 
-// the respray's price (and its stat), the health below which a respray is charged for, the
-// respray's smoke (FxPrtMult_c's alpha, size and life, the particles, their spread and
-// rise)
 #define RESPRAY_COST 100
 #define RESPRAY_CHARGE_HEALTH 970.0f
 #define RESPRAY_SMOKE_ALPHA 0.6f
@@ -79,7 +67,6 @@ class CVehicle;
 #define RESPRAY_SMOKE_MAX_RISE 0.05f
 #define BOMB_COST 500
 
-// the car checks: a static car's speed, the push out of a closing garage and an upside-down car's up.z
 #define GARAGE_STATIC_CAR_MAX_SPEED 0.01f
 #define GARAGE_STATIC_CAR_MAX_SPEED_SQR 0.0001f
 #define GARAGE_THROW_OUT_ACCEL 0.02f
@@ -229,7 +216,6 @@ public:
     }
 };
 
-// what a save keeps of a CGarage
 class CSaveGarage
 {
 public:

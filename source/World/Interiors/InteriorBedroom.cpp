@@ -8,7 +8,7 @@ void Interior_c::FurnishBedroom()
 
     SetTilesStatus(m_box->m_door - 1, 0, 2, 2, TILE_DOORWAY, false);
 
-    int32 wallId, pos, w, d;
+    int32 wallId = -1, pos = -1, w, d;            // -1: the bed didn't fit, no tables then
     PlaceFurnitureOnWall(IT_BEDROOM, BEDROOM_BEDS, -1, 0.0f, 1, -1, -1, 0, &wallId, &pos, NULL, NULL, NULL, NULL);
 
     if (pos > 0)
@@ -31,7 +31,7 @@ void Interior_c::FurnishBedroom()
                 tileX = pos - 1;
                 tileY = m_box->m_depth - 3;
             }
-            else if (wallId == 2)
+            else
             {
                 tileX = pos - 1;
                 tileY = 2;
@@ -41,7 +41,7 @@ void Interior_c::FurnishBedroom()
         }
     }
 
-    if (PlaceFurnitureOnWall(IT_BEDROOM, BEDROOM_TABLES, m_style, 0.0f, 1, wallId, pos + 2, 0, NULL, NULL, NULL, NULL, NULL, NULL))
+    if (pos >= 0 && PlaceFurnitureOnWall(IT_BEDROOM, BEDROOM_TABLES, m_style, 0.0f, 1, wallId, pos + 2, 0, NULL, NULL, NULL, NULL, NULL, NULL))
     {
         int32 tileX, tileY;
         if (wallId == 1)
@@ -59,7 +59,7 @@ void Interior_c::FurnishBedroom()
             tileX = pos + 2;
             tileY = m_box->m_depth - 3;
         }
-        else if (wallId == 2)
+        else
         {
             tileX = pos + 2;
             tileY = 2;
@@ -97,7 +97,7 @@ void Interior_c::FurnishBedroom()
         randChance = CGeneral::GetRandomNumberInRange(0, 20);
     else if (m_box->m_status >= 50)
         randChance = CGeneral::GetRandomNumberInRange(20, 50);
-    else if (m_box->m_status < 50)
+    else
         randChance = CGeneral::GetRandomNumberInRange(50, 100);
 
     if (CGeneral::GetRandomNumberInRange(0, 60) < randChance)

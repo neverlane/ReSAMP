@@ -9,23 +9,22 @@ class CEntity;
 class CVector;
 class InteriorGroup_c;
 
-// an interior's tile grid (m_tiles: 30 by 30 at most), and its goto points and exit points
 #define MAX_INTERIOR_TILES 30
 #define MAX_INTERIOR_GOTO_PTS 16
 #define MAX_INTERIOR_EXIT_PTS 8
 
-// the statuses of Interior_c::m_tiles (SetTilesStatus, GetTileStatus); nothing sets 1
+// m_tiles' statuses, nothing sets 1
 #define TILE_EMPTY 0
-#define TILE_RESERVED 2             // kept free of furniture: corners, beside beds, rugs and the items left on the floor
-#define TILE_ROUTE 3                // the walkway the furnishing leaves, where the goto points go
-#define TILE_GOTO_PT 4              // a goto point's tile (AddGotoPt)
-#define TILE_FURNITURE 5            // under a piece of furniture
-#define TILE_TALL_FURNITURE 6       // under a tall one (Furniture_c::m_isTall)
-#define TILE_DOORWAY 7              // in front of the door
-#define TILE_DOOR 8                 // a door in a side wall (CInteriorAttr's door ranges)
-#define TILE_WINDOW 9               // a window (CInteriorAttr's window ranges): furniture that fits may stand there
-#define TILE_FURNITURE_ON_WINDOW 10 // furniture placed on a window tile
-#define TILE_NOGO 11                // CInteriorAttr's no-go areas
+#define TILE_RESERVED 2                        // kept free of furniture: corners, beside beds, rugs and the items left on the floor
+#define TILE_ROUTE 3                           // the walkway the furnishing leaves, where the goto points go
+#define TILE_GOTO_PT 4                         // a goto point's tile (AddGotoPt)
+#define TILE_FURNITURE 5                       // under a piece of furniture
+#define TILE_TALL_FURNITURE 6                  // under a tall one (Furniture_c::m_isTall)
+#define TILE_DOORWAY 7                         // in front of the door
+#define TILE_DOOR 8                            // a door in a side wall (CInteriorAttr's door ranges)
+#define TILE_WINDOW 9                          // a window (CInteriorAttr's window ranges): furniture that fits may stand there
+#define TILE_FURNITURE_ON_WINDOW 10            // furniture placed on a window tile
+#define TILE_NOGO 11                           // CInteriorAttr's no-go areas
 
 typedef struct
 {
@@ -44,7 +43,6 @@ typedef struct
 
 class Interior_c : public ListItem_c
 {
-    // the group reads the private tile helpers
     friend class InteriorGroup_c;
 
 public:

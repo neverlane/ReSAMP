@@ -28,6 +28,8 @@ static void* NodeNameDestructor(void* frame, int32 offset, int32 size)
 static void* NodeNameCopy(void* pDst, void* pSrc, int32 offset, int32 size)
 {
     strncpy((char*)pDst + gPluginOffset, (const char*)pSrc + gPluginOffset, NODE_NAME_SIZE - 1);
+    // fix: a name of full length had no end
+    ((char*)pDst + gPluginOffset)[NODE_NAME_SIZE - 1] = '\0';
     return pDst;
 }
 
@@ -44,9 +46,12 @@ static rw::Stream* NodeNameStreamRead(rw::Stream* pStream, int32 len, void* pDat
 {
     char* pExtData = (char*)pData + gPluginOffset;
 
-    pStream->read8(pExtData, len);
+    // a model's longer name is cut
+    int32 nRead = len < NODE_NAME_SIZE ? len : NODE_NAME_SIZE - 1;
+    pStream->read8(pExtData, nRead);
+    pStream->seek(len - nRead);
 
-    pExtData[len] = '\0';
+    pExtData[nRead] = '\0';
 
     return pStream;
 }
@@ -79,4 +84,12 @@ const char* GetFrameNodeName(rw::Frame* pFrame)
     if (gPluginOffset > 0)
         return pExtData;
     return NULL;
+}
+
+void SetFrameNodeName(rw::Frame* pFrame, const char* pName)
+{
+    char* pExtData = PLUGINOFFSET(char, pFrame, gPluginOffset);
+
+    strncpy(pExtData, pName, NODE_NAME_SIZE - 1);
+    pExtData[NODE_NAME_SIZE - 1] = '\0';
 }

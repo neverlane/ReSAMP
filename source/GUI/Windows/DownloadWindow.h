@@ -7,43 +7,48 @@
 class CDXUTDialog;
 class CDXUTListBox;
 
-// custom model / texture download progress (artwork downloads)
 struct DownloadRecord
 {
-    uint32 row;
-    uint8 type; // 1 model, else texture
     uint32 id;
-    uint8 status; // 0 queued, 1 downloading, 3 failed, 4 done
     uint32 downloaded, total;
 };
 
-// samp's download window: a caption with the rate and a type / id / progress list
+// 0.3.DL's: how the server's models download
 class CDownloadWindow
 {
 public:
-    std::vector<DownloadRecord> m_records;
-    int m_nX, m_nY, m_nWidth, m_nHeight, m_nListHeight;
-    CDXUTDialog* m_pDialog;
-    CDXUTListBox* m_pList;
-    bool m_bVisible;
-    int m_nColumnCount;
-    char m_szColumnTitles[3][129];
-    int m_nColumnWidths[3];
-    uint32 m_dwCompleted;
-    uint32 m_dwMode;
-    uint32 m_dwRateTick, m_dwRateBytes;
-    float m_fRate;
+    enum
+    {
+        STATUS_BEGIN = 0,
+        STATUS_PROGRESS = 1,
+        STATUS_ERROR = 3,
+        STATUS_DONE = 4,
+    };
 
     CDownloadWindow();
-    ~CDownloadWindow();
 
     void ResetDialogControls(CDXUTDialog* dialog);
-    void ResetFonts();
-    void ClearRecords();
-    void Show(uint32 mode);
+    void Recalc();
+    bool IsShown() const
+    {
+        return m_bShown;
+    }
+    void Show(int count);
     void Hide();
-    void GetRect(RECT* out);
+    void UpdateRecord(uint8 type, uint32 id, uint8 status, uint32 downloaded, uint32 total, int error, const char* detail);
     void Draw();
+
+private:
+    int FindRecord(uint32 id) const;
+
+    std::vector<DownloadRecord> m_records;            // a list's row each
+    CDXUTDialog* m_pDialog;
+    CDXUTListBox* m_pList;
+    bool m_bShown;
+    int m_nX, m_nY;
+    int m_nCompleted, m_nRequested;
+    uint32 m_dwSpeedTick, m_dwSpeedBytes;
+    float m_fSpeed;            // KB/s
 };
 
 extern CDownloadWindow* pDownloadWindow;

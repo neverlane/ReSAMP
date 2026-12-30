@@ -1,4 +1,3 @@
-// the plugins' side of sa-mp's screen, and windows and fonts of their own
 #include "../GUI/DXUT/DXUTGui.h"
 #include "../GUI/DXUT/FontRender.h"
 #include "../GUI/DXUT/GuiBase.h"
@@ -252,18 +251,18 @@ public:
     bool GetLabel(int32_t id, ReSAMPLabel* label) override
     {
         CLabelPool* pPool = GetLabelPool();
-        TEXT_LABELS* pLabel = pPool && id >= 0 && id < MAX_LABELS ? pPool->GetSlot((uint16)id) : NULL;
-        if (!pLabel)
+        TEXT_LABELS* pTextLabel = pPool && id >= 0 && id < MAX_LABELS ? pPool->GetSlot((uint16)id) : NULL;
+        if (!pTextLabel)
             return false;
-        label->text = Return(pLabel->text);
-        label->argb = pLabel->color;
-        label->position[0] = pLabel->pos.x;
-        label->position[1] = pLabel->pos.y;
-        label->position[2] = pLabel->pos.z;
-        label->distance = pLabel->drawDistance;
-        label->throughWalls = !pLabel->useLineOfSight;
-        label->player = pLabel->attachedToPlayerID;
-        label->vehicle = pLabel->attachedToVehicleID;
+        label->text = Return(pTextLabel->text);
+        label->argb = pTextLabel->color;
+        label->position[0] = pTextLabel->pos.x;
+        label->position[1] = pTextLabel->pos.y;
+        label->position[2] = pTextLabel->pos.z;
+        label->distance = pTextLabel->drawDistance;
+        label->throughWalls = !pTextLabel->useLineOfSight;
+        label->player = pTextLabel->attachedToPlayerID;
+        label->vehicle = pTextLabel->attachedToVehicleID;
         return true;
     }
 

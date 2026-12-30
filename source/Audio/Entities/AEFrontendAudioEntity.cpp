@@ -591,7 +591,6 @@ void CAEFrontendAudioEntity::AddAudioEvent(tAudioEvent AudioEvent, float fVolume
             }
             break;
         case AUDIO_EVENT_FRONTEND_LOADING_TUNE_START:
-            // the loading tune's left and right halves, loaded into the collision and weapon slots while the game loads
             if (AEAudioHardware.IsSoundLoaded(SND_BANK_GENRL_LOADING, m_nLoadingTrackIndex * 2, SND_BANK_SLOT_COLLISIONS) &&
                 AEAudioHardware.IsSoundLoaded(SND_BANK_GENRL_LOADING, m_nLoadingTrackIndex * 2 + 1, SND_BANK_SLOT_WEAPON_GEN))
             {

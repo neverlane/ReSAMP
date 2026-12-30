@@ -7,15 +7,14 @@
 
 // a channel's play time when no track is playing
 #define STREAM_STATUS_STARTING (-1)
-#define STREAM_STATUS_READY (-2) // a stream is prepared (PrepareStream, SetReady)
+#define STREAM_STATUS_READY (-2)            // a stream is prepared (PrepareStream, SetReady)
 #define STREAM_STATUS_PLAYING (-3)
 #define STREAM_STATUS_STARVED (-4)
 #define STREAM_STATUS_STOPPING (-5)
 #define STREAM_STATUS_STOPPED (-6)
-#define STREAM_STATUS_PAUSED (-7) // Pause, a zero frequency scale, a stream switch
+#define STREAM_STATUS_PAUSED (-7)            // Pause, a zero frequency scale, a stream switch
 #define STREAM_STATUS_NO_TRACK (-8)
 
-// SetBassEQ's setting
 enum BassEQMode
 {
     BASS_EQ_NORMAL,
@@ -36,8 +35,7 @@ class CAEStreamingChannel : public CAEAudioChannel
     uint8 m_lastSlot;
     char m_lastWrittenSlot;
     void* m_pReadBuffer;
-    // two slots, the whole buffer: PrepareStream decodes into it, then writes it under the mixer's lock
-    char m_ReadBuffer[0xc0000];
+    char m_ReadBuffer[0xc0000];            // two slots, the whole buffer: PrepareStream decodes into it, then writes it under the mixer's lock
     CAEStreamingDecoder* m_pCurrentStream;
     CAEStreamingDecoder* m_pNextStream;
     int m_trackStatus;

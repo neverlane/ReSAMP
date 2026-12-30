@@ -41,8 +41,7 @@ enum ePedType
     PEDTYPE_LAST_PEDTYPE,
 };
 
-// the gangs, PEDTYPE_GANG1 to PEDTYPE_GANG10
-#define NUM_GANGS 10
+#define NUM_GANGS 10            // the gangs, PEDTYPE_GANG1 to PEDTYPE_GANG10
 
 enum ePedStats
 {
@@ -177,6 +176,11 @@ public:
     {
         return MI_TYPE_PED;
     }
+    virtual void InitCopy(const char* pName)
+    {
+        CClumpModelInfo::InitCopy(pName);
+        m_pHitColModel = NULL;
+    }
     virtual void SetClump(rw::Clump* pClump);
     virtual void DeleteRwObject();
     void SetMotionAnimGroup(AssocGroupId grp)
@@ -215,8 +219,7 @@ public:
     {
         return m_flags & (1 << type);
     }
-    // was CPedType's: peds.ide's ped type names
-    static ePedType FindPedType(char* pString);
+    static ePedType FindPedType(char* pString);            // was CPedType's: peds.ide's ped type names
     static bool IsFemaleType(const int32 PedTypeIndex)
     {
         return PedTypeIndex == PEDTYPE_PROSTITUTE || PedTypeIndex == PEDTYPE_CIVFEMALE;
@@ -240,6 +243,8 @@ public:
     }
     void CreateHitColModelSkinned(rw::Clump* pClump);
     CColModel* AnimatePedColModelSkinned(rw::Clump* pClump);
+    // for a line test: NULL when the line misses the model's box, grown by fGrowth. mat is the ped's
+    CColModel* AnimatePedColModelSkinned(rw::Clump* pClump, const CMatrix& mat, const CColLine& line, float fGrowth);
     CColModel* AnimatePedColModelSkinnedWorld(rw::Clump* pClump);
     void SetAudioPedType(int16 apt)
     {

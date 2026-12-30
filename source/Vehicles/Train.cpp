@@ -10,6 +10,8 @@
 #include "../Core/Maths/Matrix.h"
 #include "../Core/Templates/PtrList.h"
 #include "../Core/Timer.h"
+#include "../FrontEnd/Frontend.h"
+#include "../ModLoader/DataMerge.h"
 #include "../ModelInfo/ClumpModelInfo.h"
 #include "../ModelInfo/HierarchyIds.h"
 #include "../ModelInfo/ModelIds.h"
@@ -44,10 +46,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// gbModelViewer
-#include "../FrontEnd/Frontend.h"
-#include "../ModLoader/DataMerge.h"
-
 CTrainNode* pTrackNodes[TTYPE_NUMBEROFTHEM];
 int32 NumTrackNodes[TTYPE_NUMBEROFTHEM];
 
@@ -55,9 +53,7 @@ static float TotalLengthOfTrack[TTYPE_NUMBEROFTHEM];
 
 void TrainHitStuff(CPtrList& list, CEntity* pException);
 
-// Each configuration's model indices, engine first, zero-terminated: the random trains on the main track take
-// configurations 0-7 in turn, San Fierro's tram tracks 8 or 9 (the tram); MODEL_STREAK is the passenger engine (with
-// MODEL_STREAKC's carriages), MODEL_FREIGHT the freight one (MODEL_FREIFLAT's).
+// engine first, zero-terminated; configurations 0-7 take turns on the main track, 8 and 9 are the tram
 static int32 TrainConfigs[NUM_TRAIN_CONFIGS][MAX_TRAIN_CARRIAGES] = {
     {MODEL_FREIGHT, MODEL_FREIFLAT, MODEL_FREIFLAT, MODEL_FREIFLAT, MODEL_FREIFLAT},
     {MODEL_STREAK, MODEL_STREAKC, MODEL_STREAKC},
@@ -193,14 +189,12 @@ void CTrain::ReadAndInterpretTrackFile(const char* pFileName, CTrainNode** ppTra
     if (*ppTrackNodes == NULL)
     {
         bFreshFile = true;
-        // Give LoadFile room for its terminating NUL. The original parser assumed every
-        // line ended in '\n'; the intentionally empty optional track files contain just "0".
+        // room for LoadFile's terminating NUL
         pFileBuffer = new uint8[TRAIN_TRACK_FILE_BUFFER_SIZE + 1];
         nFileSize = CFileMgr::LoadFile(CModData::GetPath(pFileName), pFileBuffer, TRAIN_TRACK_FILE_BUFFER_SIZE, "rb");
         *pNumTrackNodes = 0;
         *pTotalLengthOfTrack = 0.0f;
 
-        // Read a bounded line, accepting EOF as the end of the final unterminated line.
         char line[352];
         auto ReadLine = [&]() -> bool {
             pos = 0;
@@ -243,7 +237,7 @@ void CTrain::ReadAndInterpretTrackFile(const char* pFileName, CTrainNode** ppTra
         }
         *pNumTrackNodes = (int32)numNodes;
 
-        // A zero-node track is valid and is represented by a null node array.
+        // the optional track files have no nodes
         if (*pNumTrackNodes == 0)
         {
             delete[] pFileBuffer;
@@ -279,7 +273,6 @@ void CTrain::ReadAndInterpretTrackFile(const char* pFileName, CTrainNode** ppTra
         delete[] pFileBuffer;
     }
 
-    // Missing/empty optional track files have no array to compute a cyclic length from.
     if (*pNumTrackNodes <= 0 || *ppTrackNodes == NULL)
         return;
 
@@ -747,9 +740,7 @@ void CTrain::ProcessControl()
     {
         if (m_nTrainFlags.bEngine)
         {
-            CPad* pPad = CPad::GetPad(0);
-            if (pDriver && pDriver->IsPlayer())
-                pPad = ((CPlayerPed*)pDriver)->GetPadFromPlayer();
+            CPad* pPad = GetDriverPad();
 
             int32 NumWagons = FindNumCarriagesPulled();
 
@@ -779,8 +770,6 @@ void CTrain::ProcessControl()
             else
             {
                 float DesiredSpeed = CruiseSpeed;
-                // no station stops, the timer that held unmanned engines for the first 22 s of game
-                // time is gone with them
                 float SpeedDiff = (DesiredSpeed / 50.0f) - LinearSpeed;
                 if (SpeedDiff > 0.0f)
                 {
@@ -821,7 +810,7 @@ void CTrain::ProcessControl()
                 static const float DerailSpeed = 1.0f;
                 if (ABS(LinearSpeed) > DerailSpeed * 0.95f)
                 {
-                    CPad::GetPad(0)->StartShake(300, 70, 0);
+                    GetDriverPad()->StartShake(300, 70, 0);
                     TheCamera.CamShake(0.1f, GetPosition().x, GetPosition().y, GetPosition().z);
                 }
                 // sa-mp: no derailing, the speed is clamped to the derail speed's sign
@@ -1022,7 +1011,7 @@ void CTrain::ProcessControl()
                 if (m_nNoOfStaticFrames > 10)
                 {
                     if (m_nNoOfStaticFrames > 10)
-                        m_nNoOfStaticFrames = 10 + 1; // capped one past the limit, the counter grows by 30fps ticks and a frame with none has to stay static
+                        m_nNoOfStaticFrames = 10 + 1;            // capped one past the limit, the counter grows by 30fps ticks and a frame with none has to stay static
                     m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
                     m_vecTurnSpeed = CVector(0.0f, 0.0f, 0.0f);
                     bSkipPhysics = true;

@@ -8,5 +8,4 @@ struct GlobalSceneTag
 
 typedef struct GlobalSceneTag GlobalScene;
 
-// defined in App/Skeleton.cpp
 extern GlobalScene Scene;

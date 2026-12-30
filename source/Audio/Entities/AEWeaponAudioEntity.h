@@ -21,7 +21,7 @@ class CAEWeaponAudioEntity : public CAEAudioEntity
     uint32 m_nLastMiniGunFireTimeMs;
     uint32 m_nLastChainsawEventTimeMs;
     uint32 m_nLastGunFireTimeMs;
-    CPhysical* m_pLastGunFirePhysical; // only compared: the global entity plays every plane's guns
+    CPhysical* m_pLastGunFirePhysical;            // only compared: the global entity plays every plane's guns
     CAESound* m_pFlameThrowerIdleGasLoopSound;
 
 public:

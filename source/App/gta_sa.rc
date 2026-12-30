@@ -5,7 +5,8 @@
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_UK
 
 // deviation: silentpatch's dialog, with "remember this choice"
-104 DIALOGEX 0, 0, 186, 95
+// 101 to 149 are bugtrap's
+1104 DIALOGEX 0, 0, 186, 95
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | DS_CENTERMOUSE | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Device Selection"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
@@ -19,3 +20,8 @@ BEGIN
 END
 
 100 ICON "gta_sa.ico"
+
+#if defined(BUGTRAP_STATIC)
+// here and not a file of its own: each file's pictures are numbered from 1, the game's icon was taken for the bug's
+#include "bugtrap.rc"
+#endif

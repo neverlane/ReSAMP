@@ -1,5 +1,7 @@
 // packs .img archives into .img.zst, which the game reads when the .img isn't there, and back.
-// the format is zstd's seekable one, a frame for each of the image's files, so "zstd -d" unpacks it as well
+// the format is zstd's seekable one, with frames of its own for each of the image's files, so "zstd -d" unpacks it as well
+#include "rdo.h"
+
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +24,8 @@ static const uint32_t SEEK_TABLE_FRAME_MAGIC = 0x184D2A5E;
 static const uint32_t SEEK_TABLE_MAGIC = 0x8F92EAB1;
 // what the files on their way take at once
 static const uint64_t BATCH_SIZE = 64 << 20;
+// a larger file is cut into frames of that size, the game unpacks them on several cores at once
+static const uint64_t MAX_FRAME_SIZE = 128 << 10;
 
 struct DirEntry
 {
@@ -35,6 +39,7 @@ struct Frame
 {
     uint64_t posn, packedPosn;
     uint32_t size, packedSize;
+    bool bContinued = false;            // the frame before is of the same file
 };
 
 typedef std::vector<char> Buffer;
@@ -68,6 +73,9 @@ static size_t GetBatchEnd(const std::vector<Frame>& frames, size_t first)
     size_t end = first;
     for (uint64_t size = 0; end < frames.size() && size < BATCH_SIZE; end++)
         size += frames[end].size;
+    // with a file as a whole
+    while (end < frames.size() && frames[end].bContinued)
+        end++;
     return end;
 }
 
@@ -88,15 +96,13 @@ static bool GetFrames(std::ifstream& file, uint64_t fileSize, std::vector<Frame>
         cuts.push_back(std::min(entry.posn * SECTOR_SIZE, fileSize));
         cuts.push_back(std::min((entry.posn + (uint64_t)entry.size) * SECTOR_SIZE, fileSize));
     }
-    // a gap of any size, in pieces the game takes
-    const uint64_t maxFrame = 0xFFFF * SECTOR_SIZE;
     std::sort(cuts.begin(), cuts.end());
     for (size_t i = 1; i < cuts.size(); i++)
     {
         for (uint64_t posn = cuts[i - 1]; posn < cuts[i];)
         {
-            uint32_t size = (uint32_t)std::min(cuts[i] - posn, maxFrame);
-            frames.push_back({posn, 0, size, 0});
+            uint32_t size = (uint32_t)std::min(cuts[i] - posn, MAX_FRAME_SIZE);
+            frames.push_back({posn, 0, size, 0, posn != cuts[i - 1]});
             posn += size;
         }
     }
@@ -115,7 +121,7 @@ static uint32_t ReadLE32(const char* pData)
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-static bool Pack(std::ifstream& in, uint64_t fileSize, const fs::path& outPath, int level, int numThreads)
+static bool Pack(std::ifstream& in, uint64_t fileSize, const fs::path& outPath, int level, float rdoLevel, int numThreads)
 {
     std::vector<Frame> frames;
     if (!GetFrames(in, fileSize, frames))
@@ -128,23 +134,36 @@ static bool Pack(std::ifstream& in, uint64_t fileSize, const fs::path& outPath, 
     for (size_t first = 0; first < frames.size();)
     {
         size_t end = GetBatchEnd(frames, first);
-        std::vector<Buffer> data(end - first), packed(end - first);
-        for (size_t i = 0; i < data.size(); i++)
+        std::vector<Buffer> packed(end - first);
+        // the frames go one after another
+        const uint64_t batchPosn = frames[first].posn;
+        Buffer data((size_t)(frames[end - 1].posn + frames[end - 1].size - batchPosn));
+        if (!ReadAt(in, batchPosn, data.data(), data.size()))
         {
-            data[i].resize(frames[first + i].size);
-            if (!ReadAt(in, frames[first + i].posn, data[i].data(), data[i].size()))
+            printf("\n  it couldn't be read\n");
+            return false;
+        }
+        if (rdoLevel > 0.0f)
+        {
+            std::vector<RdoPart> parts;
+            for (size_t i = first; i < end;)
             {
-                printf("\n  it couldn't be read\n");
-                return false;
+                uint8_t* pFile = (uint8_t*)&data[(size_t)(frames[i].posn - batchPosn)];
+                size_t size = frames[i].size;
+                while (++i < end && frames[i].bContinued)
+                    size += frames[i].size;
+                RdoFindParts(pFile, size, MAX_FRAME_SIZE, parts);
             }
+            ForEach(parts.size(), numThreads, [&](size_t i) { RdoProcess(parts[i], rdoLevel); });
         }
         std::atomic<bool> bOk{true};
-        ForEach(data.size(), numThreads, [&](size_t i) {
+        ForEach(packed.size(), numThreads, [&](size_t i) {
+            const Frame& frame = frames[first + i];
             ZSTD_CCtx* pContext = ZSTD_createCCtx();
             ZSTD_CCtx_setParameter(pContext, ZSTD_c_compressionLevel, level);
             ZSTD_CCtx_setParameter(pContext, ZSTD_c_checksumFlag, 1);
-            packed[i].resize(ZSTD_compressBound(data[i].size()));
-            size_t size = ZSTD_compress2(pContext, packed[i].data(), packed[i].size(), data[i].data(), data[i].size());
+            packed[i].resize(ZSTD_compressBound(frame.size));
+            size_t size = ZSTD_compress2(pContext, packed[i].data(), packed[i].size(), &data[(size_t)(frame.posn - batchPosn)], frame.size);
             if (ZSTD_isError(size))
                 bOk = false;
             else
@@ -162,7 +181,7 @@ static bool Pack(std::ifstream& in, uint64_t fileSize, const fs::path& outPath, 
             out.write(packed[i].data(), (std::streamsize)packed[i].size());
         }
         first = end;
-        printf("\r  packed %zu of %zu files", first, frames.size());
+        printf("\r  packed %zu of %zu frames", first, frames.size());
         fflush(stdout);
     }
 
@@ -242,19 +261,22 @@ static bool Unpack(const fs::path& path, int numThreads, uint64_t& size, const s
     return true;
 }
 
-static bool Verify(std::ifstream& original, uint64_t originalSize, const fs::path& path, int numThreads)
+// with rdo it isn't the original anymore, then only zstd's checksums are checked
+static bool Verify(std::ifstream& original, uint64_t originalSize, const fs::path& path, bool bRdo, int numThreads)
 {
     uint64_t size = 0;
     Buffer expected;
     return Unpack(path, numThreads, size,
                   [&](const Frame& frame, const Buffer& data) {
+                      if (bRdo)
+                          return true;
                       expected.resize(data.size());
                       return ReadAt(original, frame.posn, expected.data(), expected.size()) && expected == data;
                   }) &&
            size == originalSize;
 }
 
-static bool ProcessFile(const fs::path& path, bool bUnpack, int level, int numThreads)
+static bool ProcessFile(const fs::path& path, bool bUnpack, int level, float rdoLevel, int numThreads)
 {
     printf("%s\n", path.string().c_str());
 
@@ -303,8 +325,8 @@ static bool ProcessFile(const fs::path& path, bool bUnpack, int level, int numTh
     }
     else
     {
-        bOk = Pack(in, size, tempPath, level, numThreads);
-        if (bOk && !Verify(in, size, tempPath, numThreads))
+        bOk = Pack(in, size, tempPath, level, rdoLevel, numThreads);
+        if (bOk && !Verify(in, size, tempPath, rdoLevel > 0.0f, numThreads))
         {
             printf("  what was packed isn't the same as the original\n");
             bOk = false;
@@ -323,7 +345,7 @@ static bool ProcessFile(const fs::path& path, bool bUnpack, int level, int numTh
         printf("  %s couldn't be written\n", outPath.string().c_str());
         return false;
     }
-    printf("  %.1f -> %.1f mb%s\n", size / 1048576.0, fs::file_size(outPath) / 1048576.0, bUnpack ? "" : ", checked against the original");
+    printf("  %.1f -> %.1f mb%s\n", size / 1048576.0, fs::file_size(outPath) / 1048576.0, bUnpack ? "" : rdoLevel > 0.0f ? ", checked" : ", checked against the original");
     return true;
 }
 
@@ -331,6 +353,7 @@ int main(int argc, char** argv)
 {
     bool bUnpack = false;
     int level = 19;
+    float rdoLevel = 0.0f;
     int numThreads = std::max(1, (int)std::thread::hardware_concurrency());
     std::vector<fs::path> paths;
     for (int i = 1; i < argc; i++)
@@ -339,6 +362,8 @@ int main(int argc, char** argv)
             bUnpack = true;
         else if (!strcmp(argv[i], "-l") && i + 1 < argc)
             level = std::clamp(atoi(argv[++i]), 1, ZSTD_maxCLevel());
+        else if (!strcmp(argv[i], "--rdo") && i + 1 < argc)
+            rdoLevel = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "-t") && i + 1 < argc)
             numThreads = std::max(1, atoi(argv[++i]));
         else
@@ -346,16 +371,17 @@ int main(int argc, char** argv)
     }
     if (paths.empty())
     {
-        printf("imgzst [-l level] [-t threads] file.img...   packs into file.img.zst\n"
-               "imgzst -d [-t threads] file.img.zst...       unpacks back into file.img\n\n"
+        printf("imgzst [-l level] [--rdo level] [-t threads] file.img...   packs into file.img.zst\n"
+               "imgzst -d [-t threads] file.img.zst...                     unpacks back into file.img\n\n"
                "the game reads a .img.zst when the .img isn't there. nothing is deleted, remove the .img yourself\n"
-               "level is 1 to %d, 19 by default\n",
+               "level is 1 to %d, 19 by default\n"
+               "--rdo changes dxt textures a bit so they pack better, it can't be undone. 1 isn't seen, 2 almost, from 3 on it is\n",
                ZSTD_maxCLevel());
         return 1;
     }
 
     int failed = 0;
     for (const fs::path& path : paths)
-        failed += !ProcessFile(path, bUnpack, level, numThreads);
+        failed += !ProcessFile(path, bUnpack, level, rdoLevel, numThreads);
     return failed ? 1 : 0;
 }

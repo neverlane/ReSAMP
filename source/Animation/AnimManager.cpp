@@ -48,7 +48,7 @@ void CAnimManager::ReadAnimAssociationDefinitions()
     char file[32];
     char type[32];
     int32 numAnims;
-    CAnimManager::AnimAssocDefinition* pDef;
+    CAnimManager::AnimAssocDefinition* pDef = NULL;
 
     fid = CFileMgr::OpenFile(CModData::GetPath("DATA\\ANIMGRP.DAT"), "rb");
 
@@ -60,6 +60,12 @@ void CAnimManager::ReadAnimAssociationDefinitions()
         if (!loadingAnims)
         {
             sscanf(pLine, "%31s %31s %31s %d", name, file, type, &numAnims);
+            const int32 maxAnims = sizeof(aStdAnimDescs) / sizeof(aStdAnimDescs[0]);
+            if (numAnims < 0 || numAnims > maxAnims)
+            {
+                CFileMgr::LogError("animation group %s says it has %d animations, there can be %d", name, numAnims, maxAnims);
+                numAnims = numAnims < 0 ? 0 : maxAnims;
+            }
             pDef = AddAnimAssocDefinition(name, file, 7, numAnims, aStdAnimDescs);
             loadingAnims = true;
         }
@@ -69,7 +75,7 @@ void CAnimManager::ReadAnimAssociationDefinitions()
             {
                 if (!strcmp(name, "end"))
                     loadingAnims = false;
-                else
+                else if (pDef)
                     AddAnimToAssocDefinition(pDef, name);
             }
         }
@@ -219,7 +225,7 @@ CAnimBlendAssociation* CAnimManager::AddAnimation(rw::Clump* pClump, AssocGroupI
 
     PedAnimationQueued(pClump, groupId, animId, -1.0f);
     CAnimBlendAssociation* pAssociation = CreateAnimAssociation(groupId, animId);
-    CAnimBlendAssociation* pSyncAnim;
+    CAnimBlendAssociation* pSyncAnim = NULL;
 
     CAnimBlendClumpData* pAnimBlendClump = RPANIMBLENDCLUMPDATAPTR(pClump);
 
@@ -257,7 +263,7 @@ CAnimBlendAssociation* CAnimManager::AddAnimation(rw::Clump* pClump, CAnimBlendH
     ZoneScopedN("CAnimManager::AddAnimation");
 
     CAnimBlendAssociation* pAssociation = new CAnimBlendAssociation(pClump, pHier);
-    CAnimBlendAssociation* pSyncAnim;
+    CAnimBlendAssociation* pSyncAnim = NULL;
 
     pAssociation->SetFlags(flags);
     pAssociation->ReferenceAnimBlock();
@@ -476,8 +482,14 @@ void CAnimManager::LoadAnimFiles()
 CAnimManager::AnimAssocDefinition* CAnimManager::AddAnimAssocDefinition(const char* pName, const char* pFile, uint32 modelId, uint32 numAnims,
                                                                         CAnimManager::AnimDescriptor* pAnimDescs)
 {
-    while (ms_aAnimAssocDefinitions[ms_numAnimAssocDefinitions].pName[0] != '\0')
+    while (ms_numAnimAssocDefinitions < NUM_ANIM_ASSOC_DEFINITIONS && ms_aAnimAssocDefinitions[ms_numAnimAssocDefinitions].pName[0] != '\0')
         ms_numAnimAssocDefinitions++;
+
+    if (ms_numAnimAssocDefinitions >= NUM_ANIM_ASSOC_DEFINITIONS)
+    {
+        CFileMgr::LogError("animation group %s isn't added: there's room for %d of them", pName, NUM_ANIM_ASSOC_DEFINITIONS);
+        return NULL;
+    }
 
     AnimAssocDefinition* pDef = &ms_aAnimAssocDefinitions[ms_numAnimAssocDefinitions];
 
@@ -504,9 +516,13 @@ CAnimManager::AnimAssocDefinition* CAnimManager::AddAnimAssocDefinition(const ch
 
 void CAnimManager::AddAnimToAssocDefinition(CAnimManager::AnimAssocDefinition* pDef, const char* pName)
 {
-    int32 i = 0;
-    while (pDef->aReqAnims[i][0] != '\0')
+    uint32 i = 0;
+    while (i < pDef->numReqAnims && pDef->aReqAnims[i][0] != '\0')
         i++;
+
+    // more names than the group's line says it has
+    if (i >= pDef->numReqAnims)
+        return;
 
     StrCopy((char*)pDef->aReqAnims[i], ANIM_NAME_LENGTH, pName);
 }
@@ -561,13 +577,12 @@ typedef struct
 } IFFBlockHeader;
 
 // the old format's INFO block: the animation count (an int32), then the block's name
-#define IFF_INFO_BLOCK_MAX_SIZE 256 // LoadAnimFile's buffer for it
+#define IFF_INFO_BLOCK_MAX_SIZE 256
 
 #define ROUNDSIZE(size)                                                                                                                                                            \
     if ((size) & 3)                                                                                                                                                                \
     (size) += 4 - ((size) & 3)
 
-// finds the block or adds it, NULL once all the blocks are taken
 CAnimBlock* CAnimManager::AddAnimBlock(const char* pName)
 {
     CAnimBlock* pAnimBlock = GetAnimationBlock(pName);

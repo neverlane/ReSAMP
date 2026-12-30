@@ -9,7 +9,7 @@ CVehicleAnimGroup CVehicleAnimGroupData::m_vehicleAnimGroups[NUM_VEHICLE_ANIM_GR
 
 int CVehicleAnimGroup::GetGroup(const int index)
 {
-    int compressedIndex;
+    int compressedIndex = 0;
     switch (index)
     {
         case ANIM_VEH_ALIGN_LHS:
@@ -173,6 +173,7 @@ CVector CVehicleAnimGroup::ComputeAnimDoorOffsets(const int offsetType)
                 animID = ANIM_VEH_JACKED_LHS;
                 break;
             case ANIM_OFFSET_JACKED_RHS:
+            default:
                 animID = ANIM_VEH_JACKED_RHS;
                 break;
         }

@@ -28,11 +28,9 @@ public:
     void Init(int32 size, void* pBuffer);
     void AddItem(const CDirectory::DirectoryInfo& dirInfo);
     void ReadDirFile(const char* pFilename);
-    // an image's directory, false if it can't be opened
-    static bool ReadEntries(const char* pFilename, std::vector<DirectoryInfo>& entries);
+    static bool ReadEntries(const char* pFilename, std::vector<DirectoryInfo>& entries);            // an image's directory, false if it can't be opened
     bool FindItem(const char* pFilename, uint32& posn, uint32& size);
     bool FindItem(uint32 key, uint32& posn, uint32& size);
-    // the largest entry's size in sectors
     uint32 GetLargestItemSize() const;
     CDirectory::DirectoryInfo* FindItem(const char* pFilename);
     void Empty()

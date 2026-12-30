@@ -13,8 +13,8 @@
 #include "../Peds/Player.h"
 #include "../Peds/PlayerPed.h"
 #include "../Peds/Stats.h"
-#include "../Renderer/World/Shadows.h"
 #include "../World/Camera/Camera.h"
+#include "../World/Scene/Shadows.h"
 #include "Automobile.h"
 
 CBmx::CBmx(int nModelIndex, uint8 CreatedBy) : CBike(nModelIndex, CreatedBy)
@@ -80,10 +80,10 @@ CBmx::~CBmx()
 }
 
 float BMX_SPRINT_LEANSTART = PI / 2.0f;
-float BMX_SPRINT_LEANMULT = 0.3f;
-float BMX_PEDAL_LEANMULT = 0.07f;
-float MTB_SPRINT_LEANMULT = 0.087f;
-float MTB_PEDAL_LEANMULT = 0.02f;
+static const float BMX_SPRINT_LEANMULT = 0.3f;
+static const float BMX_PEDAL_LEANMULT = 0.07f;
+static const float MTB_SPRINT_LEANMULT = 0.087f;
+static const float MTB_PEDAL_LEANMULT = 0.02f;
 float BMX_PEDAL_LEANSTART;
 
 static const float BMX_LEAN_TO_PITCH_SCALE = -0.05f;
@@ -161,7 +161,7 @@ bool CBmx::ProcessAI(uint32& nProcContFlags)
 
             if (pDriver && pDriver->IsPlayer())
             {
-                ProcessControlInputs(pDriver->GetPedType());
+                ProcessControlInputs(GetDriverPad());
 
                 CPad* pPad = ((CPlayerPed*)pDriver)->GetPadFromPlayer();
                 CPlayerPed* pPlayerPed = (CPlayerPed*)pDriver;
@@ -309,7 +309,6 @@ bool CBmx::ProcessAI(uint32& nProcContFlags)
             }
             SetSteerAngle(0.0f);
             SetGasPedal(0.0f);
-            // the alarm sounds on with no one on it, as a car's
             if (!IsAlarmActivated())
                 m_cHorn = 0;
             nProcContFlags += 2;
@@ -321,7 +320,6 @@ bool CBmx::ProcessAI(uint32& nProcContFlags)
             SetIsHandbrakeOn(true);
             SetSteerAngle(0.0f);
             SetGasPedal(0.0f);
-            // the alarm sounds on with no one on it, as a car's
             if (!IsAlarmActivated())
                 m_cHorn = 0;
             m_nBikeFlags.bWheelieForCamera = false;
@@ -668,7 +666,7 @@ void CBmx::ProcessBunnyHop()
         if (pAnimHop && pAnimHop->GetBlendAmount() > 0.5f)
         {
             SetGasPedal(0.0f);
-            FindPlayerPed()->GetPlayerData()->m_fSprintControlCounter = 0.0f;
+            pDriver->GetPlayerData()->m_fSprintControlCounter = 0.0f;
 
             if (!GetIsHandbrakeOn() && (m_aWheelRatios[0] < 1.0f || m_aWheelRatios[1] < 1.0f || m_aWheelRatios[2] < 1.0f || m_aWheelRatios[3] < 1.0f))
                 m_bIsFreewheeling = true;

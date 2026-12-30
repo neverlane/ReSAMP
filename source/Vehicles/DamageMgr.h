@@ -5,17 +5,13 @@
 
 class CAutomobile;
 
-// GetComponentGroup's component number for none, before it finds one
-#define DAMAGE_COMPONENT_NONE 254
+#define DAMAGE_COMPONENT_NONE 254            // GetComponentGroup's component number for none, before it finds one
 
-// the engine's damage status (CDamageManager::m_Engine), from 0 up to DT_ENGINE_MAX: smoking, smoking heavily, and on
-// fire (set when the car's health drops below 250; from it the engine burns)
-#define DT_ENGINE_SMOKING 100
+#define DT_ENGINE_SMOKING 100            // m_Engine goes from 0 up to DT_ENGINE_MAX
 #define DT_ENGINE_HEAVY_SMOKE 200
 #define DT_ENGINE_ON_FIRE 225
 #define DT_ENGINE_MAX 250
 
-// wheel status
 enum
 {
     DT_WHEEL_INTACT,
@@ -23,7 +19,6 @@ enum
     DT_WHEEL_MISSING,
 };
 
-// door status
 enum
 {
     DT_DOOR_INTACT,
@@ -33,14 +28,12 @@ enum
     DT_DOOR_MISSING,
 };
 
-// light status
 enum
 {
     DT_LIGHT_OK,
     DT_LIGHT_SMASHED,
 };
 
-// aeroplane component status
 enum
 {
     DT_PLANE_INTACT,
@@ -48,7 +41,6 @@ enum
     DT_PLANE_MISSING,
 };
 
-// panel status
 enum
 {
     DT_PANEL_INTACT,
@@ -98,8 +90,7 @@ typedef enum
     MAX_LIGHTS,
 } eLights;
 
-// how m_Lights and m_Panels pack their statuses: 2 bits a light, 4 bits a panel, and an aeroplane's components (from
-// PLANE_STATIC_PROP) in m_Panels at 2 bits each
+// m_Lights has 2 bits a light, m_Panels 4 bits a panel or 2 an aeroplane's component
 #define DT_LIGHT_STATUS_BITS 2
 #define DT_LIGHT_STATUS_MASK 3
 #define DT_PANEL_STATUS_BITS 4
@@ -147,5 +138,4 @@ public:
     static int32 GetCarNodeIndexFromDoor(eDoors DoorIndex);
 };
 
-// DamageMgr.cpp's
 extern const float DAMAGE_THESHOLD;

@@ -2,23 +2,29 @@
 
 #include "../App/Input/Keyboard.h"
 #include "../App/Skeleton.h"
+#include "../Audio/AudioStream.h"
+#include "../Core/Charset.h"
+#include "../Core/Console.h"
+#include "../Core/Log.h"
 #include "../Core/Platform/platform.h"
 #include "../FrontEnd/Frontend.h"
 #include "../FrontEnd/Hud.h"
+#include "../Network/CustomModels/CustomModels.h"
 #include "../Network/LocalPlayer.h"
 #include "../Network/NetGame.h"
 #include "../Network/Pools/LabelPool.h"
 #include "../Network/Pools/PlayerPool.h"
 #include "../Network/Pools/TextDrawPool.h"
+#include "../Network/SyncRecord.h"
 #include "../Peds/PedSpecialActions.h"
 #include "../Peds/PlayerPed.h"
 #include "../Renderer/Font.h"
-#include "../Renderer/Im2dCache.h"
 #include "../Renderer/RenderZone.h"
 #include "../Renderer/ScreenScale.h"
 #include "ClientConfig.h"
 #include "DXUT/DXUTGui.h"
 #include "DXUT/FontFace.h"
+#include "Menu/ImGuiMenu.h"
 #include "Screenshot.h"
 #include "TextDraw/ModelPreview.h"
 #include "Windows/CmdProcs.h"
@@ -27,6 +33,7 @@
 
 static bool s_initialised;
 static int s_fontScreenWidth;
+static int s_layoutWidth, s_layoutHeight;
 
 CDXUTDialogResourceManager* g_pDialogResources;
 CDXUTDialog* g_pGameUiDialog;
@@ -88,8 +95,6 @@ static void CALLBACK GuiDialogEvent(UINT event, int id, CDXUTControl* control, v
         pDialog->Close(1);
 }
 
-static void CALLBACK GuiDownloadEvent(UINT event, int id, CDXUTControl* control, void* context) {}
-
 static CDXUTDialog* GuiCreateDialog(PCALLBACKDXUTGUIEVENT callback, int width, int height, D3DCOLOR background, bool keyboard, bool visible)
 {
     CDXUTDialog* dialog = new CDXUTDialog;
@@ -105,20 +110,17 @@ static CDXUTDialog* GuiCreateDialog(PCALLBACKDXUTGUIEVENT callback, int width, i
     return dialog;
 }
 
-// samp's ClientRefreshGuiFonts
 static void GuiRefreshDialogFonts()
 {
     CDXUTDialog* dialogs[] = {g_pScoreboardDialog, g_pGameUiDialog, g_pSpawnDialog, g_pServerDialog, g_pDownloadDialog};
     for (CDXUTDialog* dialog : dialogs)
         if (dialog)
             dialog->InitFont();
-    if (pDownloadWindow)
-        pDownloadWindow->ResetFonts();
 }
 
 bool GuiIsMenuVisible()
 {
-    return FrontEndMenuManager.m_field5c != 0;
+    return FrontEndMenuManager.m_bMenuActive != 0;
 }
 
 void GuiInitialise()
@@ -152,12 +154,10 @@ void GuiInitialise()
     pObjectMaterialText = new CObjectMaterialText;
     pNetStats = new CNetStats;
     pSvrNetStats = new CSvrNetStats;
-    pDownloadWindow = new CDownloadWindow;
     pHelpDialog = new CHelpDialog;
     // samp makes it once for the process and never frees it
     if (!g_modelPreview)
         g_modelPreview = new CModelPreview;
-    // samp's ClientInitializeDialogResources and ClientInitializeGui
     g_pDialogResources = new CDXUTDialogResourceManager;
     g_pDialogResources->OnCreateDevice();
     g_pScoreboardDialog = GuiCreateDialog(GuiScoreboardEvent, 640, 480, 0x960a0a0a, true, false);
@@ -169,9 +169,11 @@ void GuiInitialise()
     pCmdWindow->ResetDialogControls(g_pGameUiDialog);
     g_pServerDialog = GuiCreateDialog(GuiDialogEvent, 600, 300, 0xdc050505, true, false);
     pDialog->ResetDialogControls(g_pServerDialog);
-    g_pDownloadDialog = GuiCreateDialog(GuiDownloadEvent, 500, 160, 0xdc050505, false, false);
+    pDownloadWindow = new CDownloadWindow;
+    g_pDownloadDialog = GuiCreateDialog(nullptr, 500, 160, 0xdc050505, false, false);
     pDownloadWindow->ResetDialogControls(g_pDownloadDialog);
     SetupCommands();
+    CSyncRecord::Init();
     // samp's ClientInstallWindowProcedure gave the window class double clicks, sdl's clicks count makes them (App/Events.cpp)
 }
 
@@ -190,8 +192,8 @@ void GuiShutdown()
     g_pDialogResources = nullptr;
     CDXUTIMEEditBox::Uninitialize();
     GuiReleaseCursor();
-    delete pHelpDialog;
     delete pDownloadWindow;
+    delete pHelpDialog;
     delete pSvrNetStats;
     delete pNetStats;
     delete pObjectMaterialText;
@@ -208,8 +210,8 @@ void GuiShutdown()
     delete pCmdWindow;
     delete pChatWindow;
     delete pDefaultFont;
-    pHelpDialog = nullptr;
     pDownloadWindow = nullptr;
+    pHelpDialog = nullptr;
     pSvrNetStats = nullptr;
     pNetStats = nullptr;
     pObjectMaterialText = nullptr;
@@ -231,6 +233,22 @@ void GuiShutdown()
     s_initialised = false;
 }
 
+static void GuiUpdateLayout()
+{
+    s_layoutWidth = GuiScreenWidth();
+    s_layoutHeight = GuiScreenHeight();
+    // the open input keeps its own size: the screen's would take the clicks that close it
+    if (pCmdWindow->IsActive())
+        pCmdWindow->ResetLayout();
+    else if (g_pGameUiDialog)
+        g_pGameUiDialog->SetSize(GuiScreenWidth(), GuiScreenHeight());
+    pScoreBoard->Recalc();
+    pSpawnScreen->Recalc();
+    pDownloadWindow->Recalc();
+    if (pDialog->IsActive())
+        pDialog->Recalc();
+}
+
 void GuiRecreateFonts()
 {
     if (!s_initialised)
@@ -241,12 +259,160 @@ void GuiRecreateFonts()
     pChatWindow->RecalcFontSize();
     pChatWindow->UpdateScrollbar();
     GuiRefreshDialogFonts();
-    // the open input keeps its own size: the screen's would take the clicks that close it
+    pDialog->ResetFonts();
+    GuiUpdateLayout();
+}
+
+// the windows' commands. There are no windows before the first scene, and most are sa-mp's
+
+static bool s_bNetStats, s_bServerNetStats;
+
+static void CmdChatOpen(const char* params)
+{
+    if (s_initialised && !GuiIsMenuVisible() && !pCmdWindow->IsActive() && !pScoreBoard->m_bToggle && !pDialog->IsActive())
+        pCmdWindow->Open();
+}
+
+static void CmdChatToggle(const char* params)
+{
+    if (!s_initialised || GuiIsMenuVisible())
+        return;
     if (pCmdWindow->IsActive())
-        pCmdWindow->ResetLayout();
-    else if (g_pGameUiDialog)
-        g_pGameUiDialog->SetSize(GuiScreenWidth(), GuiScreenHeight());
-    pScoreBoard->Recalc();
+        pCmdWindow->Close();
+    else
+        pCmdWindow->Open();
+}
+
+static void CmdChatPageUp(const char* params)
+{
+    if (s_initialised && pNetGame && !pCmdWindow->IsImeActive())
+        pChatWindow->PageUp();
+}
+
+static void CmdChatPageDown(const char* params)
+{
+    if (s_initialised && pNetGame && !pCmdWindow->IsImeActive())
+        pChatWindow->PageDown();
+}
+
+static void CmdChatMode(const char* params)
+{
+    if (s_initialised)
+        pChatWindow->SwitchMode();
+}
+
+static void CmdScoreboard(const char* params)
+{
+    if (!s_initialised || GuiIsMenuVisible())
+        return;
+    if (pScoreBoard->m_bToggle)
+        pScoreBoard->Close(true);
+    else if (pNetGame && !pSpawnScreen->IsVisible())
+        pScoreBoard->Enable();
+}
+
+static void CmdDeathWindow(const char* params)
+{
+    if (s_initialised)
+        pDeathWindow->ToggleEnabled();
+}
+
+static void CmdScreenshot(const char* params)
+{
+    if (s_initialised)
+        ClientRequestScreenshot();
+}
+
+static void CmdShowHelp(const char* params)
+{
+    if (s_initialised && pNetGame && !GuiIsMenuVisible() && !pScoreBoard->m_bToggle)
+        pHelpDialog->Show();
+}
+
+static void CmdChangeClass(const char* params)
+{
+    if (s_initialised && pNetGame && !GuiIsMenuVisible())
+        pNetGame->GetPlayerPool()->GetLocalPlayer()->WantAnotherClass();
+}
+
+// as if typed in the chat, a line of it at most
+static void CmdSay(const char* params)
+{
+    std::string text = CConsole::Unquote(params);
+    if (text.empty())
+    {
+        CLog::Print("! say what? say <text>, or say /<command>");
+        return;
+    }
+    // the client's own commands need no server
+    bool bConnected = pNetGame && pNetGame->GetGameState() == GAMESTATE_CONNECTED;
+    if (!s_initialised || (text[0] != '/' && !bConnected))
+    {
+        CLog::Print("! not connected to a server");
+        return;
+    }
+    char szLine[MAX_CMD_INPUT_BYTES + 1];
+    Utf8Copy(szLine, sizeof(szLine), text.c_str(), MAX_CMD_INPUT);
+    pCmdWindow->ProcessText(szLine);
+}
+
+void GuiInitCommands()
+{
+    CConsole::AddCommand("say", "send to the chat, or run a chat command: say <text>, say /<command>", CmdSay, true);
+    CConsole::AddCommand("chat_open", "open the chat input", CmdChatOpen, true);
+    CConsole::AddCommand("chat_toggle", "open or close the chat input", CmdChatToggle, true);
+    CConsole::AddCommand("chat_pageup", "scroll the chat up", CmdChatPageUp, true);
+    CConsole::AddCommand("chat_pagedown", "scroll the chat down", CmdChatPageDown, true);
+    CConsole::AddCommand("chat_mode", "hide the chat, then the hud too, then show both", CmdChatMode, true);
+    CConsole::AddCommand("scoreboard", "open or close the list of players", CmdScoreboard, true);
+    CConsole::AddCommand("deathwindow", "show or hide the list of kills", CmdDeathWindow, true);
+    CConsole::AddCommand("screenshot", "take a screenshot", CmdScreenshot, true);
+    CConsole::AddCommand("change_class", "choose the class again after the next death", CmdChangeClass, true);
+    CConsole::AddCommand("toggleconsole", "open or close the console", [](const char*) { CImGuiMenu::ToggleConsole(); }, true);
+    CConsole::AddCommand("showhelp", "show sa-mp's keys", CmdShowHelp, true);
+    CConsole::AddHoldCommand("netstats", "show the connection's statistics", [](const char*, bool bDown) { s_bNetStats = bDown; });
+    CConsole::AddHoldCommand("netstats_server", "show the server's network statistics", [](const char*, bool bDown) { s_bServerNetStats = bDown; });
+}
+
+void GuiProcess(bool bSceneSeen)
+{
+    ZoneScopedN("GuiProcess");
+    if (bSceneSeen)
+    {
+        GuiInitialise();
+        if (GuiScreenWidth() != s_fontScreenWidth)
+            GuiRecreateFonts();
+        else if (GuiScreenWidth() != s_layoutWidth || GuiScreenHeight() != s_layoutHeight)
+            GuiUpdateLayout();
+        GuiProcessInputEnabling();
+    }
+    if (!s_initialised)
+        return;
+
+    GuiUpdateMouse();
+    if (GuiIsMenuVisible())
+        return;
+    if (pNetGame)
+    {
+        const bool bScoreBoard = pScoreBoard->m_bToggle;
+        pNetStats->m_bVisible = !bScoreBoard && s_bNetStats && pNetGame->GetGameState() == GAMESTATE_CONNECTED;
+        pSvrNetStats->SetVisible(!bScoreBoard && !pNetStats->m_bVisible && s_bServerNetStats);
+        if (bScoreBoard || pNetStats->m_bVisible || pSvrNetStats->m_bVisible)
+            return;
+    }
+    pCmdWindow->EnableCursor();
+}
+
+void GuiBeforeRender()
+{
+    ZoneScopedN("GuiBeforeRender");
+    if (!s_initialised || !pNetGame)
+        return;
+    PlayerTagsBeforeRender();
+    pLabel->ClearStored();
+    pChatBubble->BeforeRender();
+    if (CLabelPool* labels = pNetGame->GetLabelPool())
+        labels->BeforeRender();
 }
 
 void GuiPreRender()
@@ -273,6 +439,9 @@ bool GuiHudHidden()
         return true;
     if (pNetGame->GetGameState() != GAMESTATE_CONNECTED || pTextDrawSelection->IsActive())
         return true;
+    CCustomModels* pModels = pNetGame->GetCustomModels();
+    if (pModels && !pModels->GetStopFlag())
+        return true;
     CLocalPlayer* pLocal = pNetGame->GetPlayerPool()->GetLocalPlayer();
     if (pLocal->m_bClassSelectionActive || pLocal->IsSpectating())
         return true;
@@ -280,8 +449,8 @@ bool GuiHudHidden()
     return pPed && pPed->IsDancing();
 }
 
-// optimisation: the textdraws are laid out and drawn once, then their triangles are replayed until one of them changes
-static CIm2dCache s_textDrawCache;
+// optimisation: the textdraws are laid out once, then they're drawn from the list until one of them changes
+static rw::vk::DrawList* s_pTextDrawList;
 static uint64 s_textDrawKey;
 
 static uint64 HashBytes(uint64 h, const void* data, size_t size)
@@ -335,13 +504,6 @@ static uint64 TextDrawKey(CTextDrawPool* textDraws)
 void GuiRender2d()
 {
     CRenderZone zone("GuiRender2d");
-    GuiInitialise();
-    if (GuiScreenWidth() != s_fontScreenWidth)
-        GuiRecreateFonts();
-
-    // samp calls it where the game called Render2dStuff, ahead of the present
-    GuiProcessInputEnabling();
-
     if (GuiIsMenuVisible() || !pNetGame)
         return;
     // samp draws the textdraws after Render2dStuff, under the fade and the menu
@@ -352,20 +514,25 @@ void GuiRender2d()
         // what earlier text left in the font buffer isn't theirs
         CFont::RenderFontBuffer();
         uint64 key = TextDrawKey(textDraws);
-        if (key && key == s_textDrawKey && s_textDrawCache.IsValid())
+        if (!key)
         {
-            s_textDrawCache.Replay();
+            s_textDrawKey = 0;
+            textDraws->Draw();
+            CFont::RenderFontBuffer();
             return;
         }
-        s_textDrawKey = key;
-        if (key)
-            s_textDrawCache.BeginRecord();
-        textDraws->Draw();
-        CFont::RenderFontBuffer();
-        if (key)
-            s_textDrawCache.EndRecord();
-        else
-            s_textDrawCache.Invalidate();
+        if (key != s_textDrawKey)
+        {
+            s_textDrawKey = key;
+            if (!s_pTextDrawList)
+                s_pTextDrawList = rw::vk::createDrawList();
+            rw::vk::openList(s_pTextDrawList);
+            rw::vk::beginList(s_pTextDrawList);
+            textDraws->Draw();
+            CFont::RenderFontBuffer();
+            rw::vk::endList(s_pTextDrawList);
+        }
+        rw::vk::drawList(s_pTextDrawList, 0, rw::vk::listLength(s_pTextDrawList));
     }
 }
 
@@ -378,13 +545,11 @@ static void GuiDrawOverlay()
             ZoneScopedN("gui player tags");
             ClientDrawPlayerTags();
             ClientDrawDebugLabels();
+            AudioStreamDraw();
         }
 
         // the scoreboard, or the stats while F5 or F10 is held, is all that gets drawn
-        const bool bScoreBoard = pScoreBoard->m_bToggle;
-        pNetStats->m_bVisible = !bScoreBoard && AsyncKeyState(VK_F5) && pNetGame->GetGameState() == GAMESTATE_CONNECTED;
-        pSvrNetStats->SetVisible(!bScoreBoard && !pNetStats->m_bVisible && AsyncKeyState(VK_F10));
-        if (bScoreBoard)
+        if (pScoreBoard->m_bToggle)
         {
             pScoreBoard->Draw();
             return;
@@ -399,20 +564,13 @@ static void GuiDrawOverlay()
             pSvrNetStats->Draw();
             return;
         }
-        if (AsyncKeyState(VK_F1))
-            pHelpDialog->Show();
-
         ZoneScopedN("gui bubbles and labels");
-        pChatBubble->Draw();
-        CLabelPool* labels = pNetGame->GetLabelPool();
-        if (labels)
-            labels->Draw();
+        pLabel->DrawStored();
     }
 
     {
         ZoneScopedN("gui chat and death window");
         pChatWindow->Draw();
-        pCmdWindow->EnableCursor();
         pDeathWindow->Draw();
     }
     if (pNetGame)
@@ -438,23 +596,8 @@ void GuiSetScriptHooks(void (*render)(bool draw), bool (*msgProc)(UINT message, 
     s_scriptMsgProc = msgProc;
 }
 
-void GuiRender()
+static void GuiSetRenderStates()
 {
-    CRenderZone zone("GuiRender");
-    if (!s_initialised)
-        return;
-
-    GuiUpdateMouse();
-    if (GuiIsMenuVisible())
-    {
-        if (s_scriptRender)
-            s_scriptRender(false);
-        return;
-    }
-
-    // the fade and the menu run between Render2dStuff and here, their states are set again
-    uint32 alphaFunc = rw::GetRenderState(rw::ALPHATESTFUNC);
-    uint32 alphaRef = rw::GetRenderState(rw::ALPHATESTREF);
     rw::SetRenderState(rw::ZTESTENABLE, FALSE);
     rw::SetRenderState(rw::ZWRITEENABLE, FALSE);
     rw::SetRenderState(rw::FOGENABLE, FALSE);
@@ -465,10 +608,50 @@ void GuiRender()
     rw::SetRenderState(rw::SRCBLEND, rw::BLENDSRCALPHA);
     rw::SetRenderState(rw::DESTBLEND, rw::BLENDINVSRCALPHA);
     rw::SetRenderState(rw::TEXTUREADDRESS, rw::Texture::CLAMP);
+}
+
+// GuiRender drew this frame and its cursor is still to come
+static bool s_cursorPending;
+
+void GuiRender()
+{
+    CRenderZone zone("GuiRender");
+    if (!s_initialised)
+        return;
+
+    if (GuiIsMenuVisible())
+    {
+        if (s_scriptRender)
+            s_scriptRender(false);
+        return;
+    }
+
+    // the fade and the menu run between Render2dStuff and here, their states are set again
+    uint32 alphaFunc = rw::GetRenderState(rw::ALPHATESTFUNC);
+    uint32 alphaRef = rw::GetRenderState(rw::ALPHATESTREF);
+    GuiSetRenderStates();
 
     GuiDrawOverlay();
     if (s_scriptRender)
         s_scriptRender(true);
+    s_cursorPending = true;
+
+    rw::SetRenderStatePtr(rw::TEXTURERASTER, nullptr);
+    rw::SetRenderState(rw::ALPHATESTFUNC, alphaFunc);
+    rw::SetRenderState(rw::ALPHATESTREF, alphaRef);
+}
+
+void GuiRenderCursor()
+{
+    if (!s_cursorPending)
+        return;
+    s_cursorPending = false;
+    if (!s_initialised)
+        return;
+
+    uint32 alphaFunc = rw::GetRenderState(rw::ALPHATESTFUNC);
+    uint32 alphaRef = rw::GetRenderState(rw::ALPHATESTREF);
+    GuiSetRenderStates();
     GuiDrawCursor();
 
     rw::SetRenderStatePtr(rw::TEXTURERASTER, nullptr);
@@ -479,7 +662,6 @@ void GuiRender()
 // a press outside the chat input or the scoreboard closes it on the release
 static bool s_inputOutsideClick, s_scoreboardOutsideClick;
 
-// samp's ClientHandleCharacter
 static void GuiHandleCharacter(WPARAM character)
 {
     if (pCmdWindow->IsActive())
@@ -497,11 +679,8 @@ static void GuiHandleCharacter(WPARAM character)
         if (character == VK_ESCAPE)
             pDialog->Close(0);
     }
-    else if ((character == 'T' || character == 't' || character == '`') && !GuiIsMenuVisible())
-        pCmdWindow->Open();
 }
 
-// samp's ClientHandleKeyRelease
 static void GuiHandleKeyRelease(WPARAM key)
 {
     switch (key)
@@ -514,14 +693,6 @@ static void GuiHandleKeyRelease(WPARAM key)
             if (pCmdWindow->IsActive() && !pCmdWindow->IsImeActive())
                 pCmdWindow->Close();
             break;
-        case VK_PRIOR:
-            if (pNetGame && !pCmdWindow->IsImeActive())
-                pChatWindow->PageUp();
-            break;
-        case VK_NEXT:
-            if (pNetGame && !pCmdWindow->IsImeActive())
-                pChatWindow->PageDown();
-            break;
         case VK_UP:
             if (pCmdWindow->IsActive() && !pCmdWindow->IsImeActive())
                 pCmdWindow->RecallUp();
@@ -530,22 +701,13 @@ static void GuiHandleKeyRelease(WPARAM key)
             if (pCmdWindow->IsActive() && !pCmdWindow->IsImeActive())
                 pCmdWindow->RecallDown();
             break;
-        case VK_F6:
-            if (!pCmdWindow->IsActive())
-                pCmdWindow->Open();
-            else
-                pCmdWindow->Close();
-            break;
-        case VK_F7:
-            pChatWindow->SwitchMode();
-            break;
-        case VK_F8:
-            ClientRequestScreenshot();
-            break;
-        case VK_F9:
-            pDeathWindow->ToggleEnabled();
-            break;
     }
+}
+
+bool GuiTakesEscape()
+{
+    return pCmdWindow->IsActive() || pScoreBoard->m_bToggle || pDialog->IsActive() || pSpawnScreen->IsVisible() || pObjectEdit->IsActive() || pObjectSelection->IsActive() ||
+           pTextDrawSelection->IsActive();
 }
 
 // samp's ClientWindowProcedure, true where it returns 0 instead of calling the game's procedure
@@ -555,9 +717,7 @@ bool GuiWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
         return false;
     bool menu = GuiIsMenuVisible();
 
-    // the gui builds its frame mouse from the window's mouse messages
     GuiMouseMessage(message, wparam, lparam);
-    // the dxut dialogs lay out in gui coordinates
     LPARAM dialogLparam = lparam;
     if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
     {
@@ -571,7 +731,6 @@ bool GuiWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
     // samp's CInput and CDialog MsgProc both run the ime's static MsgProc, here once
     CDXUTIMEEditBox::StaticMsgProc(message, wparam, lparam);
 
-    // the chat input while open, else the scoreboard's tab and list
     if (pCmdWindow->IsActive() && !menu)
     {
         if (pCmdWindow->MsgProc(message, wparam, dialogLparam))
@@ -583,17 +742,6 @@ bool GuiWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
     }
     else
     {
-        if (!menu && message == WM_KEYUP && wparam == VK_TAB)
-        {
-            if (!pScoreBoard->m_bToggle)
-            {
-                // samp's scoreboard is drawn only with a netgame
-                if (pNetGame)
-                    pScoreBoard->Enable();
-            }
-            else
-                pScoreBoard->Close(true);
-        }
         // its result is ignored, the game keeps the keys
         if (pScoreBoard->m_bToggle && !menu)
             pScoreBoard->MsgProc(message, wparam, dialogLparam);
@@ -642,8 +790,7 @@ bool GuiWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
             break;
         case WM_KEYDOWN:
             // escape would open the pause menu
-            if (wparam == VK_ESCAPE && (pCmdWindow->IsActive() || pScoreBoard->m_bToggle || pDialog->IsActive() || pSpawnScreen->IsVisible() || pObjectEdit->IsActive() ||
-                                        pObjectSelection->IsActive() || pTextDrawSelection->IsActive()))
+            if (wparam == VK_ESCAPE && GuiTakesEscape())
                 return true;
             break;
         case WM_KEYUP:

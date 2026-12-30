@@ -4,6 +4,9 @@
 #include "../Core/Templates/Pool.h"
 #include "../Core/_types.h"
 
+#include <vector>
+
+struct SColRecord;
 class CQuadTreeNode;
 class CRect;
 class CVector;
@@ -21,25 +24,22 @@ typedef struct
     bool interior;
 } ColDef;
 
-#define NUM_COL_SLOTS 20000 // SA-MP increases the collision file pool capacity
-// CColStore's quad tree (over WORLD_HALF_SIZE's square): the tree's depth
-#define COLSTORE_QUADTREE_DEPTH 3
+#define NUM_COL_SLOTS 20000                  // SA-MP increases the collision file pool capacity
+#define COLSTORE_QUADTREE_DEPTH 3            // CColStore's quad tree (over WORLD_HALF_SIZE's square): the tree's depth
 // BoundingBoxesPostProcess grows each slot's box by COLDEF_BOX_GROWTH. A slot of another area than the current one is
 // required only COLDEF_OTHER_AREA_INSET inside that box, and LoadCollision, RequestCollision and HasCollisionLoaded
 // load one only COLDEF_LOAD_INSET inside it (negative: DoesIntersect's margin)
 #define COLDEF_BOX_GROWTH 120.0f
 #define COLDEF_OTHER_AREA_INSET -80.0f
 #define COLDEF_LOAD_INSET -110.0f
-// LoadCollision looks this many time steps ahead of the player's vehicle
-#define COLSTORE_VEHICLE_LOOKAHEAD 20.0f
+#define COLSTORE_VEHICLE_LOOKAHEAD 20.0f            // LoadCollision looks this many time steps ahead of the player's vehicle
 
 class CColStore
 {
     static CPool<ColDef, ColDef>* ms_pColPool;
     static CQuadTreeNode* ms_pQuadTree;
     static bool m_onlyBB;
-    // optimisation: one past the highest slot ever added, the loops stop there and not at the 20000 slots sa-mp allows
-    static int32 ms_nNumSlots;
+    static int32 ms_nNumSlots;            // optimisation: one past the highest slot ever added, the loops stop there and not at the 20000 slots sa-mp allows
 
 public:
     static void Initialise();
@@ -49,8 +49,7 @@ public:
         return NUM_COL_SLOTS;
     }
     static int32 AddColSlot(const char* pName);
-    // the slots and those in memory, for the debug overlay
-    static void GetNumLoaded(int32* pNumSlots, int32* pNumLoaded);
+    static void GetNumLoaded(int32* pNumSlots, int32* pNumLoaded);            // the slots and those in memory, for the debug overlay
     static void RemoveColSlot(int32 index);
     static bool IsValidSlot(int32 index)
     {
@@ -60,7 +59,7 @@ public:
     static void AddRef(int32 index);
     static void RemoveRef(int32 index);
     static void LoadCol(int32 index, const char* pFilename);
-    static bool LoadCol(int32 index, uint8* pBuffer, int32 size);
+    static void LoadCol(int32 index, std::vector<SColRecord>& aRecords);
     static void RemoveCol(int32 index);
     static void IncludeModelIndex(int32 index, int32 modelIndex);
     static int32 GetFirstModel(int32 index)
@@ -77,7 +76,6 @@ public:
     static CRect& GetBoundingBox(int32 index);
     static void SetCollisionRequired(const CVector& posn, int32 areaCode);
     static void LoadCollision(CVector posn, bool bLoadScene);
-    static void EnsureCollisionIsInMemory(const CVector& posn);
     static void AddCollisionNeededAtPosn(const CVector& posn);
     static void RequestCollision(const CVector& posn, int32 areaCode);
     static bool HasCollisionLoaded(const CVector& posn, int32 areaCode);

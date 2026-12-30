@@ -24,10 +24,6 @@
 #include "../Peds/Tasks/TaskTypes.h"
 #include "../Peds/Wanted.h"
 #include "../Renderer/Font.h"
-#include "../Renderer/World/Effects/SpecialFX.h"
-#include "../Renderer/World/PointLights.h"
-#include "../Renderer/World/PostEffects.h"
-#include "../Renderer/World/Renderer.h"
 #include "../Vehicles/Automobile.h"
 #include "../Vehicles/Bike.h"
 #include "../Vehicles/HandlingMgr.h"
@@ -41,6 +37,10 @@
 #include "../World/Objects/Object.h"
 #include "../World/Pickups.h"
 #include "../World/Pools.h"
+#include "../World/Scene/Effects/SpecialFX.h"
+#include "../World/Scene/PointLights.h"
+#include "../World/Scene/PostEffects.h"
+#include "../World/Scene/Renderer.h"
 #include "../World/Streaming/Streaming.h"
 #include "../World/World.h"
 #include "../World/ZoneCull.h"
@@ -403,7 +403,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
                     ModelIndex = CTheScripts::UsedObjectArray[ArrayIndex].Index;
                 }
 
-                UpdateCompareFlag(pObject->GetModelIndex() == ModelIndex);
+                UpdateCompareFlag((int32)pObject->GetModelIndex() == ModelIndex);
             }
             return 0;
         case COMMAND_SET_TRAIN_FORCED_TO_SLOW_DOWN:
@@ -593,8 +593,6 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_IS_PLAYER_CONTROL_ON:
             CollectParameters(1);
             {
-                CPlayerInfo* pPlayer = &CWorld::Players[ScriptParams[0]];
-
                 CPad* pPad = CPad::GetPad(ScriptParams[0]);
 
                 if (pPad->DisablePlayerControls & DISABLE_CONTROLS_SCRIPT)
@@ -680,7 +678,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_REPORT_MISSION_AUDIO_EVENT_AT_CHAR:
             CollectParameters(2);
             {
-                CPed* pPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
+                pPed = CPools::GetPedPool().GetAt(ScriptParams[0]);
 
                 AudioEngine.ReportMissionAudioEvent(ScriptParams[1], pPed);
             }
@@ -713,7 +711,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_REPORT_MISSION_AUDIO_EVENT_AT_CAR:
             CollectParameters(2);
             {
-                CVehicle* pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
+                pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
 
                 AudioEngine.ReportMissionAudioEvent(ScriptParams[1], (CPhysical*)pVehicle, 0.0f, 1.0f);
             }
@@ -726,7 +724,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_SET_MENU_HEADER_ORIENTATION:
             return 0;
         case COMMAND_HAS_GAME_JUST_RETURNED_FROM_FRONTEND:
-            if (CPad::GetPad(0)->JustOutOfFrontEnd == true)
+            if (CPad::GetPad(0)->JustOutOfFrontEnd)
                 LatestCmpFlagResult = TRUE;
             else
                 LatestCmpFlagResult = FALSE;
@@ -739,7 +737,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_IS_OBJECT_INTERSECTING_WORLD:
             CollectParameters(1);
             {
-                CObject* pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
+                pObject = CPools::GetObjectPool().GetAt(ScriptParams[0]);
 
                 LatestCmpFlagResult = pObject->TestCollision(false);
                 UpdateCompareFlag(LatestCmpFlagResult);
@@ -760,7 +758,7 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
         case COMMAND_RESET_VEHICLE_HYDRAULICS:
             CollectParameters(1);
             {
-                CVehicle* pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
+                pVehicle = CPools::GetVehiclePool().GetAt(ScriptParams[0]);
 
                 if ((pVehicle->hFlagsLocal & HF_HYDRAULICS_INSTALLED) && pVehicle->GetBaseVehicleType() == VEHICLE_TYPE_CAR)
                 {
@@ -1084,13 +1082,13 @@ int8 CRunningScript::ProcessCommands2500To2599(int32 CurrCommand)
 
                 if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FOLLOWPED)
                 {
-                    TheCamera.Cams[TheCamera.ActiveCam].Process_FollowPed_SA(FindPlayerPed()->GetPosition(), 0.0f, 0.0f, 0.0f, true);
+                    TheCamera.Cams[TheCamera.ActiveCam].Process_FollowPed_SA(FindPlayerPed()->GetPosition(), 0.0f, true);
                 }
                 else if (FindPlayerVehicle() &&
                          (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_CAM_ON_A_STRING || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_BEHINDBOAT ||
                           TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_BEHINDCAR))
                 {
-                    TheCamera.Cams[TheCamera.ActiveCam].Process_FollowCar_SA(FindPlayerVehicle()->GetPosition(), 0.0f, 0.0f, 0.0f, true);
+                    TheCamera.Cams[TheCamera.ActiveCam].Process_FollowCar_SA(FindPlayerVehicle()->GetPosition(), 0.0f, true);
                 }
             }
             return 0;

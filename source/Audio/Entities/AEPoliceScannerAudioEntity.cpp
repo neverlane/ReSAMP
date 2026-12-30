@@ -16,15 +16,14 @@
 
 #include <tracy/Tracy.hpp>
 
-// the delays and volumes
-int AE_PS_GAP_BETWEEN_SCANNER_DIALOGUE = 10000;
-int AE_PS_WAIT_A_WEE_WHILE_GAP = 2000;
-int AE_PS_CALL_IT_QUITS_GAP = 5000;
-int16 AE_PS_OVERLAP = 40;
-float AE_PS_VOL_FADE_STEP = 6.0f;
-int AE_PS_GAP_AFTER_ON_CLICK_START = 300;
-float AE_PS_NOISE_VOL = -6.0f;
-float AE_PS_ON_FOOT_VOLUME = -8.0f;
+static const int AE_PS_GAP_BETWEEN_SCANNER_DIALOGUE = 10000;
+static const int AE_PS_WAIT_A_WEE_WHILE_GAP = 2000;
+static const int AE_PS_CALL_IT_QUITS_GAP = 5000;
+static const int16 AE_PS_OVERLAP = 40;
+static const float AE_PS_VOL_FADE_STEP = 6.0f;
+static const int AE_PS_GAP_AFTER_ON_CLICK_START = 300;
+static const float AE_PS_NOISE_VOL = -6.0f;
+static const float AE_PS_ON_FOOT_VOLUME = -8.0f;
 float AE_PS_CLICK_VOL;
 
 enum ePoliceScannerPlaybackState

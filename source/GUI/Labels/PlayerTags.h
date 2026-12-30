@@ -13,7 +13,7 @@ public:
     void DrawLabel(const CVector* position, const PlayerTagCache& label, float distance, uint8 drawStatus, int status);
 };
 
-// walk the player pool and draw tags, called once per frame by the gui
+void PlayerTagsBeforeRender();
 void ClientDrawPlayerTags();
 
 extern CPlayerTags* pPlayerTags;

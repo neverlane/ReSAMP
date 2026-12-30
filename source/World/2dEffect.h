@@ -5,43 +5,34 @@
 #include "../Core/_types.h"
 #include "../Renderer/RwStuff/Handy.h"
 
-// the 2d effects' names as the model files have them: a light's corona and shadow textures, a particle effect's name, a
-// ped queue's script, an entry-exit's title, and a roadsign's text (its four lines of up to 16 letters)
+// the names' sizes in the model files
 #define EFFECT_TEXTURE_NAME_LENGTH 24
 #define EFFECT_PARTICLE_NAME_LENGTH 24
 #define PEDQUEUE_SCRIPT_NAME_LENGTH 8
-#define ENTRYEXIT_TITLE_LENGTH 8 // control/EntryExits.h defines it too, identically
+#define ENTRYEXIT_TITLE_LENGTH 8            // control/EntryExits.h defines it too, identically
 #define ROADSIGN_TEXT_SIZE 64
-// the older light format's direction, which has none: straight up (CLightAttr::m_lightDirZ is in hundredths)
-#define EFFECT_LIGHT_DEFAULT_DIR_Z 100
-// CEntryExitAttr::shutTime for an entry-exit open all day (the hour it shuts, with openTime 0). World/EntryExits.h
-// defines it too, identically
-#define ENTRYEXIT_OPEN_ALL_DAY_SHUT_TIME 24
+#define EFFECT_LIGHT_DEFAULT_DIR_Z 100                 // straight up in hundredths, the older light format has no direction
+#define ENTRYEXIT_OPEN_ALL_DAY_SHUT_TIME 24            // open all day, with openTime 0 (EntryExits.h defines it too)
 
-// CLightAttr::m_flags, as CEntity::ProcessLightsForEntity reads them
-#define LIGHT_FLAG_CORONA_LOS_CHECK 0x1
-// - its fog effect: bits 1-2 are a CPointLights::FOGEFF_ value (FOGEFF_ON or FOGEFF_ALWAYS)
+#define LIGHT_FLAG_CORONA_LOS_CHECK 0x1            // CLightAttr::m_flags
+// bits 1-2 are a CPointLights::FOGEFF_ value
 #define LIGHT_FLAG_FOG_ON 0x2
 #define LIGHT_FLAG_FOG_ALWAYS 0x4
 #define LIGHT_FLAG_FOG_SHIFT 1
 #define LIGHT_FLAG_FOG_MASK 3
-// - its corona's neon fade (RegisterCorona's bNeonFade)
-#define LIGHT_FLAG_CORONA_NEON_FADE 0x10
-// - it's lit by day (fading out as night comes) and at night (fading in)
+#define LIGHT_FLAG_CORONA_NEON_FADE 0x10            // RegisterCorona's bNeonFade
+// lit by day (fading out as night comes) and at night (fading in)
 #define LIGHT_FLAG_AT_DAY 0x20
 #define LIGHT_FLAG_AT_NIGHT 0x40
-// - its corona flickers: a random dimming of up to 37% each frame
-#define LIGHT_FLAG_FLICKER 0x80
-// - its corona is only seen from below, and has a white core (RegisterCorona's bOnlyFromBelow and bWhiteCore)
+#define LIGHT_FLAG_FLICKER 0x80            // a random dimming of up to 37% each frame
+// the corona is only seen from below, and has a white core
 #define LIGHT_FLAG_CORONA_ONLY_FROM_BELOW 0x100
 #define LIGHT_FLAG_CORONA_WHITE_CORE 0x400
-// - it blinks fast (off three frames out of four) or slowly (on one frame in 64, at half on the next)
+// off three frames out of four, or on one frame in 64 and at half on the next
 #define LIGHT_FLAG_BLINK_FAST 0x200
 #define LIGHT_FLAG_BLINK_SLOW 0x1000
-// - it's seen only from the side its direction (m_lightDirX/Y/Z) points to
-#define LIGHT_FLAG_DIRECTIONAL 0x800
+#define LIGHT_FLAG_DIRECTIONAL 0x800            // seen only from the side m_lightDirX/Y/Z points to
 
-// CPedQueueAttr::m_type
 enum ePedQueueType
 {
     QT_ATM,
@@ -57,7 +48,7 @@ enum ePedQueueType
     MAX_NUM_QUEUE_TYPES,
 };
 
-// CInteriorAttr::m_type; also the furniture group FurnitureManager_c reads (GetGroupId)
+// also the furniture group FurnitureManager_c reads (GetGroupId)
 enum eInteriorType
 {
     IT_SHOP,
@@ -257,6 +248,7 @@ public:
     } attr;
     void Shutdown();
     static bool PluginAttach();
+    static void FindParticleTxd();            // the game does before another thread reads a model, the slots are its own
     static uint16 Roadsign_GetNumLinesFromFlags(CRoadsignAttrFlags rsFlags);
     static uint16 Roadsign_GetNumLettersFromFlags(CRoadsignAttrFlags rsFlags);
     static uint16 Roadsign_GetPaletteIDFromFlags(CRoadsignAttrFlags rsFlags);
@@ -296,8 +288,7 @@ inline void C2dEffect::Shutdown()
 
 extern int32 g2dEffectPluginOffset;
 
-// the clump's first atomic with 2d effects
-rw::Atomic* Get2DEffectAtomic(rw::Clump* pClump);
+rw::Atomic* Get2DEffectAtomic(rw::Clump* pClump);            // the clump's first atomic with 2d effects
 
 inline uint32 RpGeometryGetNum2dEffects(rw::Geometry* pGeom)
 {

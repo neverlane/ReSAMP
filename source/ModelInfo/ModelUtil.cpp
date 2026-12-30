@@ -1,6 +1,7 @@
 #include "ModelUtil.h"
 
 #include "../World/Streaming/Streaming.h"
+#include "CustomModelSlots.h"
 #include "ModelIds.h"
 #include "ModelInfo.h"
 
@@ -28,6 +29,57 @@ bool LoadVehicleUpgrade(int iModel)
         CStreaming::LoadAllRequestedModels(false);
     }
     return CStreaming::HasVehicleUpgradeLoaded(iModel);
+}
+
+#define MODEL_QUESTION_MARK 18631
+
+int GetObjectModel(int iServerModel)
+{
+    if (iServerModel < 0)
+        iServerModel = CCustomModelSlots::Find(iServerModel);
+    else if (iServerModel >= NUM_STOCK_MODEL_INFOS || !CModelInfo::GetModelInfo(iServerModel))
+        iServerModel = -1;
+    return iServerModel >= 0 ? iServerModel : MODEL_QUESTION_MARK;
+}
+
+int LoadObjectModel(int iServerModel)
+{
+    const int iModel = GetObjectModel(iServerModel);
+    if (LoadModel(iModel))
+        return iModel;
+    return CCustomModelSlots::IsCustomModel(iModel) && LoadModel(MODEL_QUESTION_MARK) ? MODEL_QUESTION_MARK : -1;
+}
+
+int LoadLateObjectModel(int iServerModel, int iModel)
+{
+    if (iServerModel >= 0 || iModel != MODEL_QUESTION_MARK || CCustomModelSlots::Find(iServerModel) < 0)
+        return -1;
+    const int iLate = LoadObjectModel(iServerModel);
+    return iLate != MODEL_QUESTION_MARK ? iLate : -1;
+}
+
+int GetSkinModel(int iBaseSkin, int iCustomSkin)
+{
+    // AddPlayerClass sends a custom one as the base
+    if (iCustomSkin == 0 && iBaseSkin >= NUM_STOCK_MODEL_INFOS)
+        iCustomSkin = iBaseSkin;
+    if (iCustomSkin >= NUM_STOCK_MODEL_INFOS)
+    {
+        const int iModel = CCustomModelSlots::Find(iCustomSkin);
+        if (iModel >= 0)
+            return iModel;
+    }
+    return iBaseSkin < NUM_STOCK_MODEL_INFOS && IsValidPedModel(iBaseSkin) ? iBaseSkin : -1;
+}
+
+int LoadSkinModel(int iBaseSkin, int iCustomSkin)
+{
+    const int iModel = GetSkinModel(iBaseSkin, iCustomSkin);
+    if (LoadModel(iModel))
+        return iModel;
+    // its file is known to be no good by now
+    const int iBase = CCustomModelSlots::IsCustomModel(iModel) ? GetSkinModel(iBaseSkin) : -1;
+    return LoadModel(iBase) ? iBase : -1;
 }
 
 static bool IsModelOfType(int iModel, int iType)
@@ -105,7 +157,6 @@ int GetWeaponModel(int iWeapon)
     return s_Models[iWeapon];
 }
 
-// upgrade models REMOVE_VEHICLE_MOD can take
 bool IsValidUpgradeModel(int iModel)
 {
     return iModel >= 1000 && iModel <= 1193 && IsModelOfType(iModel, MI_TYPE_ATOMIC);
@@ -122,7 +173,6 @@ bool IsTrailerVehicleModel(int iModel)
            iModel == MODEL_TUGSTAIR || iModel == MODEL_FARMTR1 || iModel == MODEL_UTILTR1;
 }
 
-// sa-mp's CVehicle::IsTrainPart, engines and carriages
 bool IsTrainPartModel(int iModel)
 {
     return IsTrainVehicleModel(iModel) || iModel == MODEL_FREIFLAT || iModel == MODEL_STREAKC;
@@ -133,7 +183,6 @@ bool IsRCVehicleModel(int iModel)
     return iModel == MODEL_RCBANDIT || iModel == MODEL_RCBARON || iModel == MODEL_RCRAIDER || iModel == MODEL_RCGOBLIN || iModel == MODEL_RCTIGER || iModel == MODEL_RCCAM;
 }
 
-// sa-mp's CVehicle::HasTurret
 bool HasTurretModel(int iModel)
 {
     return iModel == MODEL_RHINO || iModel == MODEL_RCTIGER || iModel == MODEL_FIRETRUK || iModel == MODEL_SWATVAN;

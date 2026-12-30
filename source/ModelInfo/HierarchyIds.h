@@ -1,6 +1,5 @@
 #pragma once
 
-// car frame ids
 enum
 {
     CAR_NULL,
@@ -51,7 +50,6 @@ enum
 #define TRUCK_LOADBAY 21
 #define TRUCK_MISC_A 22
 #define MAX_TRUCK_NODES 23
-// the boats' frames
 #define BOAT_NULL 0
 #define BOAT_MOVING 1
 #define BOAT_WINDSCREEN 2

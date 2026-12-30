@@ -22,7 +22,7 @@ bool CCustomRoadsignMgr::Initialise()
     {
         rw::Texture* texture;
         texture = rw::Texture::read("roadsignfont", NULL);
-        // the plates copy the charset's pixels at 4 bytes each, which the gl3 raster may not have
+        // the plates copy the charset's pixels at 4 bytes each, which the raster may not have
         TextureMake8888(texture);
         texture->setFilter(rw::Texture::NEAREST);
         texture->setAddressU(rw::Texture::CLAMP);
@@ -62,35 +62,13 @@ void CCustomRoadsignMgr::Shutdown()
     }
 }
 
-static rw::Material* SetMaterialAlphaCB(rw::Material* pMaterial, void* data)
-{
-    uint32 alpha = (uint32)(uintptr_t)data;
-    rw::RGBA* matCol = (&pMaterial->color);
-    rw::RGBA color = *matCol;
-    color.alpha = alpha;
-    pMaterial->color = color;
-
-    return pMaterial;
-}
-
-rw::Atomic* CCustomRoadsignMgr::SetAtomicAlpha(rw::Atomic* pAtomic, uint8 alpha)
-{
-    rw::Geometry* pGeometry = pAtomic->geometry;
-
-    for (rw::int32 i_ = 0; i_ < pGeometry->matList.numMaterials; i_++)
-        if (!SetMaterialAlphaCB(pGeometry->matList.materials[i_], (void*)(uintptr_t)alpha))
-            break;
-
-    return pAtomic;
-}
-
 #define DESTROY_ROADSIGN_PARTS()                                                                                                                                                   \
     do                                                                                                                                                                             \
     {                                                                                                                                                                              \
-        for (int32 i = 0; i < 4; i++)                                                                                                                                              \
+        for (int32 part = 0; part < 4; part++)                                                                                                                                     \
         {                                                                                                                                                                          \
-            if (pMaterials[i])                                                                                                                                                     \
-                pMaterials[i]->destroy();                                                                                                                                          \
+            if (pMaterials[part])                                                                                                                                                  \
+                pMaterials[part]->destroy();                                                                                                                                       \
         }                                                                                                                                                                          \
         if (pGeometry)                                                                                                                                                             \
             pGeometry->destroy();                                                                                                                                                  \
@@ -395,13 +373,14 @@ rw::Atomic* CCustomRoadsignMgr::RenderRoadsignAtomic(rw::Atomic* pAtomic, const 
     {
         const float ratio = (ROADSIGN_DRAW_DIST_SQR - distSqr) / ROADSIGN_FADE_DIST_SQR;
         const uint8 alpha = ratio * ROADSIGN_FADE_MAX_ALPHA;
-        SetAtomicAlpha(pAtomic, alpha);
+        // the material is shared by the model's signs
+        rw::vk::drawSwaps.maxAlpha = alpha;
         pAtomic->render();
+        rw::vk::drawSwaps.maxAlpha = -1;
     }
     else
     {
         rw::SetRenderState(rw::ALPHATESTREF, ROADSIGN_ALPHA_REF);
-        SetAtomicAlpha(pAtomic, 255);
         pAtomic->render();
     }
 
@@ -791,7 +770,7 @@ static bool drawPlateTextEE(char* TheText, int32 nNumLetters, rw::Raster* pChars
         int32 PX = 1, PY = 1;
         getCharPXPY(TheText[LETTER], &PX, &PY);
 
-        // gl3's locked rows run bottom up, so rows are found with RasterLockedRow and walked downwards
+        // librw's locked rows run bottom up, so rows are found with RasterLockedRow and walked downwards
         uint8* Src = RasterLockedRow(pCharsetRaster, pCharset, PY * ROADSIGN_CHAR_HEIGHT) + PX * ROADSIGN_CHAR_BYTES;
         uint8* Dst = RasterLockedRow(pPlateRaster, pDestRaster, 0) + LETTER * ROADSIGN_CHAR_BYTES;
 

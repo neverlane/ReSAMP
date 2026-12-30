@@ -8,157 +8,38 @@
 #pragma once
 
 #include "ArchiveCommon.h"
-#include "Obfuscator.h"
-#include "Stream.h"
-#include "keys/pkey.h"
-#include "keys/skey.h"
 
-#include <stddef.h>
+#include <stdio.h>
 
-// a file index is the entry's tree node, pointer wide (the original's DWORD truncates it on x64)
-typedef uintptr_t AFS_FILE_INDEX;
-#define FS_INVALID_FILE ((AFS_FILE_INDEX) - 1)
+#define FS_INVALID_FILE (-1)
 
-typedef struct _AFS_ENTRYBT_NODE
-{
-    SAA_ENTRY* pEntry;
-    _AFS_ENTRYBT_NODE* pLNode;
-    _AFS_ENTRYBT_NODE* pRNode;
-    uint8* pbData;
-
-    _AFS_ENTRYBT_NODE()
-    {
-        this->pEntry = NULL;
-        this->pLNode = NULL;
-        this->pRNode = NULL;
-        this->pbData = NULL;
-    }
-
-    _AFS_ENTRYBT_NODE(SAA_ENTRY* pSAAEntry)
-    {
-        this->pEntry = pSAAEntry;
-        this->pLNode = NULL;
-        this->pRNode = NULL;
-        this->pbData = NULL;
-    }
-
-    void AddEntry(SAA_ENTRY* pSAAEntry)
-    {
-        if (this->pEntry == NULL)
-        {
-            this->pEntry = pSAAEntry;
-        }
-        else
-        {
-            if (pSAAEntry->dwFileNameHash < this->pEntry->dwFileNameHash)
-            {
-                if (this->pLNode == NULL)
-                    this->pLNode = new _AFS_ENTRYBT_NODE(pSAAEntry);
-                else
-                    this->pLNode->AddEntry(pSAAEntry);
-            }
-            else
-            {
-                if (this->pRNode == NULL)
-                    this->pRNode = new _AFS_ENTRYBT_NODE(pSAAEntry);
-                else
-                    this->pRNode->AddEntry(pSAAEntry);
-            }
-        }
-    }
-
-    _AFS_ENTRYBT_NODE* FindEntry(uint32 dwHash)
-    {
-        // an empty tree finds nothing, the original read through the null entry
-        if (this->pEntry == NULL)
-            return NULL;
-
-        if (this->pEntry->dwFileNameHash == dwHash)
-        {
-            return this;
-        }
-        else
-        {
-            if (dwHash < this->pEntry->dwFileNameHash)
-            {
-                if (this->pLNode == NULL)
-                    return NULL;
-                else
-                    return this->pLNode->FindEntry(dwHash);
-            }
-            else
-            {
-                if (this->pRNode == NULL)
-                    return NULL;
-                else
-                    return this->pRNode->FindEntry(dwHash);
-            }
-        }
-    }
-
-    // empties the tree, for an archive loaded again (the original's Unload left the old nodes in)
-    void Clear()
-    {
-        if (this->pLNode != NULL)
-            delete this->pLNode;
-        if (this->pRNode != NULL)
-            delete this->pRNode;
-        if (this->pbData != NULL)
-            delete[] this->pbData;
-        this->pEntry = NULL;
-        this->pLNode = NULL;
-        this->pRNode = NULL;
-        this->pbData = NULL;
-    }
-
-    ~_AFS_ENTRYBT_NODE()
-    {
-        if (this->pLNode != NULL)
-            delete this->pLNode;
-        if (this->pRNode != NULL)
-            delete this->pRNode;
-        if (this->pbData != NULL)
-            delete[] this->pbData;
-    }
-
-} AFS_ENTRYBT_NODE;
-
-#pragma pack(push, 1)
 class CArchiveFS
 {
 private:
-    bool m_bLoaded;
-    CAbstractStream* m_pStream;
-    bool m_bEntriesLoaded;
+    FILE* m_pFile;
     SAA_FILE_HEADER m_Header;
-    SAA_ENTRY m_pEntries[SAA_MAX_ENTRIES];
-    AFS_ENTRYBT_NODE m_EntryBTreeRoot;
-    uint32 m_dwObfsMask;
-    uint32 m_dwNumEntries;
+    SAA_ENTRY m_aEntries[SAA_MAX_ENTRIES];            // as the file has them, tea decrypted but still obfuscated: the files' keys are taken from these bytes
+    uint8* m_apFileData[SAA_MAX_ENTRIES];
+    uint32 m_dwObfsMask;            // all bits set if the signature checked out, else 0
 
-    void LoadEntries();
-
-    static uint32 ms_dwHashInit;
-
-    uint32 HashString(const char* szString);
+    bool VerifySignature(uint32 dwSignOffset);
+    SAA_ENTRY GetEntry(uint32 dwIndex) const;
 
 public:
-    CArchiveFS(void);
+    CArchiveFS();
+    ~CArchiveFS();
 
-    virtual ~CArchiveFS(void);
+    CArchiveFS(const CArchiveFS&) = delete;
+    CArchiveFS& operator=(const CArchiveFS&) = delete;
 
-    virtual bool Load(const char* szFileName);
-    virtual void Unload();
+    bool Load(const char* szFileName);            // once per object, false if the file isn't there or isn't an archive
 
-    virtual AFS_FILE_INDEX GetFileIndex(uint32 dwFileHash);
-    virtual AFS_FILE_INDEX GetFileIndex(const char* szFileName);
-    virtual uint32 GetFileSize(AFS_FILE_INDEX dwFileIndex);
-    virtual uint8* GetFileData(AFS_FILE_INDEX dwFileIndex);
+    static uint32 HashFileName(const char* szFileName);
 
-    uint32 GetNumFiles();
-    // whether the rsa signature checked out, an unsigned archive loads too
-    bool IsVerified();
+    int32 GetFileIndex(uint32 dwFileHash) const;
+    uint32 GetFileSize(int32 nFileIndex) const;
+    const uint8* GetFileData(int32 nFileIndex);            // stays until the archive is deleted
+
+    uint32 GetNumFiles() const;
+    bool IsVerified() const;            // whether the rsa signature checked out, an unsigned archive loads too
 };
-#pragma pack(pop)
-
-extern CArchiveFS* g_pArchive;

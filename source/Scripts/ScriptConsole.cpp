@@ -1,8 +1,8 @@
 #include "ScriptConsole.h"
 
+#include "../Core/Console.h"
 #include "../Core/Log.h"
 #include "../Core/Platform/platform.h"
-#include "../GUI/Windows/Console.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "Commands.h"
 #include "CustomScript.h"
@@ -132,7 +132,6 @@ static bool IsVariadic(int32 command)
     return command == COMMAND_START_NEW_SCRIPT || command == 0x0913 || command == 0x0E6F || CCustomScripts::IsVariadic(command);
 }
 
-// the line's command as bytecode
 static bool Compile(const char* line, std::vector<uint8>& code, uint16* pCommand)
 {
     const char* p = line;
@@ -234,7 +233,6 @@ static bool Compile(const char* line, std::vector<uint8>& code, uint16* pCommand
             return false;
         }
     }
-    // those that take any number of them
     if (IsVariadic(command & COMMAND_ID_MASK))
         Write8(code, ARGLIST_END);
     return true;

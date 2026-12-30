@@ -7,8 +7,6 @@
 #define NUM_CROSSHAIRS 2
 #define CROSSHAIR_CLEAR_TIME 400
 
-// CWeaponEffects::m_type, the crosshair's kind (on foot, or a
-// flying vehicle's lock-on)
 enum
 {
     TARGET_STANDARD,

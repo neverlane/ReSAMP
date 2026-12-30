@@ -20,7 +20,6 @@ void LoadingScreen()
     title.SetTexture("title");
     CTxdStore::PopCurrentTxd();
 
-    // black if there's no title
     rw::RGBA black = {0, 0, 0, 255};
     Scene.camera->clear(&black, rw::Camera::CLEARIMAGE | rw::Camera::CLEARZ);
     Scene.camera->beginUpdate();

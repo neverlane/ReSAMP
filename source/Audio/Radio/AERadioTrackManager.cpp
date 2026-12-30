@@ -28,7 +28,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// the radio channel's streams (the hardware client's channel)
 enum eRadioStreams
 {
     RADIO_STREAM_FULL,
@@ -105,7 +104,6 @@ bool CAERadioTrackManager::Initialise(int HardwareClientHandle)
 {
     int i, i2;
 
-    m_nHardwareClientHandle = HardwareClientHandle;
     m_nRadioStatus = RADIO_STOPPED;
     m_bStationChangePending = false;
     m_bDisplayNewStationName = false;
@@ -137,7 +135,7 @@ bool CAERadioTrackManager::Initialise(int HardwareClientHandle)
 
     m_RequestedSettings.StationID = CAEAudioUtility::GetRandomNumberInRange(RS_CLASSIC_HIP_HOP, RS_OFF);
     m_RequestedSettings.BassSetting = BASS_NORMAL;
-    m_RequestedSettings.TrackFlags = 2; // not looped (STREAM_FLAG_LOOP)
+    m_RequestedSettings.TrackFlags = 2;            // not looped (STREAM_FLAG_LOOP)
     for (i2 = 0; i2 < 5; i2++)
     {
         m_RequestedSettings.MusicTrackIndices[i2] = -1;
@@ -174,7 +172,7 @@ bool CAERadioTrackManager::Initialise(int HardwareClientHandle)
     m_fDialogueRadioDuckingVolume = 0.0f;
     m_fDialogueRadioDuckingReleaseStep = 0.0f;
 
-    m_lastRadioMode = userTracksStuff.GetPlayMode();
+    m_lastRadioMode = AEUserRadioTrackManager.GetPlayMode();
 
     return true;
 }
@@ -184,7 +182,7 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
     ZoneScopedN("CAERadioTrackManager::Service");
 
     int8 TrackIndex;
-    static int OldPlayTime = -1; // written and never read
+    static int OldPlayTime = -1;
 
     OldPlayTime = m_ActiveSettings.PlayTime;
     m_ActiveSettings.PlayTime = TrackPlayTime;
@@ -303,8 +301,7 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
                 m_ActiveSettings.PlayingTrackMusicTrackIndex = m_ActiveSettings.PreviousMusicTrackIndex;
             }
 
-            // the user track skip button stops the MP3 player and starts it again on its next track
-            if (m_ActiveSettings.StationID == RS_MP3 && (m_ActiveSettings.TrackTypes[0] == RADIO_TRACK_TYPE_USER || userTracksStuff.GetPlayMode() == AE_PLAY_MODE_RADIO) &&
+            if (m_ActiveSettings.StationID == RS_MP3 && (m_ActiveSettings.TrackTypes[0] == RADIO_TRACK_TYPE_USER || AEUserRadioTrackManager.GetPlayMode() == AE_PLAY_MODE_RADIO) &&
                 CPad::GetPad(0)->UserTrackSkipButtonJustPressed())
             {
                 // the station change waits for the stop in the next frames instead of spinning here until the stream
@@ -415,7 +412,7 @@ void CAERadioTrackManager::Reset()
 void CAERadioTrackManager::StartRadio(int8 Station, int8 BassSetting, float BassFactor, bool bSkipTrack)
 {
     // no user tracks (a rescan can leave none), the MP3 player is off rather than silent
-    if (Station >= NUM_RADIO_STATIONS || (Station == RS_MP3 && !userTracksStuff.HasTracks()))
+    if (Station >= NUM_RADIO_STATIONS || (Station == RS_MP3 && !AEUserRadioTrackManager.HasTracks()))
         Station = RS_OFF;
 
     if (TIMER_PAUSED)
@@ -636,7 +633,7 @@ void CAERadioTrackManager::StopRadio(tVehicleAudioSettings* pSettings, bool bFor
 
 void CAERadioTrackManager::RetuneRadio(int8 Station)
 {
-    if (Station == RS_MP3 && !userTracksStuff.HasTracks())
+    if (Station == RS_MP3 && !AEUserRadioTrackManager.HasTracks())
         Station = RS_OFF;
 
     if (TIMER_PAUSED)
@@ -714,6 +711,25 @@ void CAERadioTrackManager::GetRadioStationNameKey(int8 Station, char* KeyName)
         sprintf(KeyName, "FEA_R%d", Station - 1);
 }
 
+// the stations go round in a ring from 0, RS_OFF the last one. without the user's tracks the MP3 player isn't in it: it was
+// off too, so from RS_OFF back there was no way past it
+static int32 GetNumRingStations()
+{
+    return AEUserRadioTrackManager.HasTracks() ? RS_OFF : RS_OFF - 1;
+}
+
+static int32 GetRingIndex(int8 nStation)
+{
+    return MIN(nStation - 1, GetNumRingStations() - 1);
+}
+
+static int8 GetRetunedStation(int8 nStation, int32 nRetunes)
+{
+    const int32 nStations = GetNumRingStations();
+    const int32 nIndex = ((GetRingIndex(nStation) + nRetunes) % nStations + nStations) % nStations;
+    return nIndex == nStations - 1 ? RS_OFF : nIndex + 1;
+}
+
 void CAERadioTrackManager::DisplayRadioStationName()
 {
     int CurrentStationID;
@@ -729,14 +745,9 @@ void CAERadioTrackManager::DisplayRadioStationName()
 
         if (CTimer::GetTimeInMilliseconds() < m_nStationNameDisplayEndTimeMs)
         {
-            // the station the pending retunes land on, wrapping round past RS_OFF
-            CurrentStationID = m_RequestedSettings.StationID + m_nRetunesPending;
-            if (CurrentStationID != RS_POLICE_BAND)
+            if (m_RequestedSettings.StationID != RS_POLICE_BAND)
             {
-                if (CurrentStationID <= 0)
-                    CurrentStationID += RS_OFF;
-                else if (CurrentStationID >= NUM_RADIO_STATIONS)
-                    CurrentStationID -= RS_OFF;
+                CurrentStationID = GetRetunedStation(m_RequestedSettings.StationID, m_nRetunesPending);
                 pStationName = (char*)GetRadioStationName(CurrentStationID);
                 CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
                 CFont::SetJustify(false);
@@ -767,8 +778,7 @@ int8 CAERadioTrackManager::GetCurrentRadioStationID()
 
 void CAERadioTrackManager::StartTrackPlayback()
 {
-    AEAudioHardware.SetChannelFlags(m_nHardwareClientHandle, RADIO_STREAM_FULL,
-                                    AE_CHANNEL_FRONT_END | AE_CHANNEL_UNCOMPRESSABLE | AE_CHANNEL_UNDUCKABLE | AE_CHANNEL_MUSIC_MASTERED | AE_CHANNEL_STREAM);
+    AEAudioHardware.SetStreamFlags(AE_CHANNEL_FRONT_END | AE_CHANNEL_UNCOMPRESSABLE | AE_CHANNEL_UNDUCKABLE | AE_CHANNEL_MUSIC_MASTERED | AE_CHANNEL_STREAM);
     AEAudioHardware.StartTrackPlayback();
     UpdateRadioVolumes();
 }
@@ -796,7 +806,7 @@ void CAERadioTrackManager::UpdateRadioVolumes()
             {
                 for (int i = 0; i < 2; i++)
                 {
-                    if (!AudioEngine.IsMissionAudioSampleFinished(i) && AudioEngine.GetMissionAudioEvent(i) != 0xffff) // 0xffff: none loaded
+                    if (!AudioEngine.IsMissionAudioSampleFinished(i) && AudioEngine.GetMissionAudioEvent(i) != 0xffff)            // 0xffff: none loaded
                     {
                         pvMissionAudioPosition = AudioEngine.GetMissionAudioPosition(i);
                         if (!pvMissionAudioPosition)
@@ -823,7 +833,7 @@ void CAERadioTrackManager::UpdateRadioVolumes()
             }
             else if (m_fDialogueRadioDuckingVolume < 0.0f)
             {
-                m_fDialogueRadioDuckingVolume = MIN(m_fDialogueRadioDuckingVolume + m_fDialogueRadioDuckingReleaseStep, 0.0f);
+                m_fDialogueRadioDuckingVolume = MIN(m_fDialogueRadioDuckingVolume + m_fDialogueRadioDuckingReleaseStep * CTimer::GetTimeStepRatio30(), 0.0f);
                 fRadioVolume = m_fDialogueRadioDuckingVolume - 4.0f;
             }
         }
@@ -848,7 +858,7 @@ void CAERadioTrackManager::UpdateRadioVolumes()
         }
     }
 
-    AEAudioHardware.SetChannelVolume(m_nHardwareClientHandle, RADIO_STREAM_FULL, fRadioVolume, false);
+    AEAudioHardware.SetStreamVolume(fRadioVolume);
 }
 
 void CAERadioTrackManager::CheckForStationRetune()
@@ -871,7 +881,7 @@ void CAERadioTrackManager::CheckForStationRetune()
         if (m_nScriptRetuneStationID >= 0)
         {
             m_nPreviousRetunesPending = m_nRetunesPending;
-            m_nRetunesPending = m_nScriptRetuneStationID - m_RequestedSettings.StationID;
+            m_nRetunesPending = GetRingIndex(m_nScriptRetuneStationID) - GetRingIndex(m_RequestedSettings.StationID);
             m_nScriptRetuneStationID = -1;
             m_nLastRetuneTimeMs = CTimer::GetTimeInMilliseconds();
             m_bDisplayNewStationName = true;
@@ -897,13 +907,9 @@ void CAERadioTrackManager::CheckForStationRetune()
 
     if (m_nRetunesPending || m_nPreviousRetunesPending)
     {
-        NewStationID = m_RequestedSettings.StationID + m_nRetunesPending;
-        if (NewStationID <= 0)
-            NewStationID += RS_OFF;
-        else if (NewStationID >= NUM_RADIO_STATIONS)
-            NewStationID -= RS_OFF;
+        NewStationID = GetRetunedStation(m_RequestedSettings.StationID, m_nRetunesPending);
 
-        if (NewStationID == RS_OFF || (NewStationID == RS_MP3 && !userTracksStuff.HasTracks()))
+        if (NewStationID == RS_OFF)
         {
             StopRadio(NULL, false);
             AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_RADIO_CLICK_OFF, 0.0f, 1.0f);
@@ -1201,7 +1207,7 @@ bool CAERadioTrackManager::QueueUpTracksForStation(int8 Station, int8* pTrackInd
         case RADIO_TRACK_TYPE_MUSIC:
             if (Station == RS_MP3)
             {
-                pSettings->TrackIDs[*pTrackIndex] = userTracksStuff.GetNextTrackID();
+                pSettings->TrackIDs[*pTrackIndex] = AEUserRadioTrackManager.GetNextTrackID();
                 pSettings->TrackTypes[*pTrackIndex] = RADIO_TRACK_TYPE_USER;
                 pSettings->MusicTrackIndices[*pTrackIndex] = pSettings->TrackIDs[*pTrackIndex];
                 (*pTrackIndex)++;
@@ -1277,16 +1283,16 @@ void CAERadioTrackManager::CheckForTrackConcatenation()
     if (m_ActiveSettings.StationID == RS_MP3)
     {
         OldRadioMode = m_lastRadioMode;
-        if (OldRadioMode != userTracksStuff.GetPlayMode())
+        if (OldRadioMode != AEUserRadioTrackManager.GetPlayMode())
         {
-            if ((OldRadioMode == AE_PLAY_MODE_SEQUENTIAL || userTracksStuff.GetPlayMode() == AE_PLAY_MODE_SEQUENTIAL) && m_ActiveSettings.PlayTime != -4)
+            if ((OldRadioMode == AE_PLAY_MODE_SEQUENTIAL || AEUserRadioTrackManager.GetPlayMode() == AE_PLAY_MODE_SEQUENTIAL) && m_ActiveSettings.PlayTime != -4)
             {
-                userTracksStuff.SetLastTrackID(m_ActiveSettings.TrackIDs[0]);
+                AEUserRadioTrackManager.SetLastTrackID(m_ActiveSettings.TrackIDs[0]);
                 QueueUpTracksForStation(RS_MP3, &TrackIndex, RADIO_TRACK_TYPE_MUSIC, &m_ActiveSettings);
                 AEAudioHardware.PlayTrack(m_ActiveSettings.TrackIDs[0], m_ActiveSettings.TrackIDs[1], 0, m_ActiveSettings.TrackFlags,
                                           m_ActiveSettings.TrackTypes[0] == RADIO_TRACK_TYPE_USER, m_ActiveSettings.TrackTypes[1] == RADIO_TRACK_TYPE_USER);
             }
-            m_lastRadioMode = userTracksStuff.GetPlayMode();
+            m_lastRadioMode = AEUserRadioTrackManager.GetPlayMode();
         }
     }
 
@@ -1479,13 +1485,11 @@ int32 CAERadioTrackManager::ChooseDJBanterIndex(int8 Station)
     uint8 CurrentGameHours;
     int32 DJBanterIndex = -1;
 
-    // no riots in multiplayer
     if (Station == RS_POLICE_BAND)
         return ChooseDJBanterIndexFromList(RS_POLICE_BAND, gRadioDJBanterGN);
 
     if (CAEAudioUtility::ResolveProbability(0.6f) && CGame::currArea == AREA_MAIN_MAP)
     {
-        // Then weather banter (rain, sun, fog), banter for the time of day, and general banter
         CurrentGameHours = CClock::GetGameClockHours();
 
         if (CWeather::ForecastWeather(WEATHER_RAINY_COUNTRYSIDE, 3) || CWeather::ForecastWeather(WEATHER_RAINY_SF, 3))
@@ -1627,9 +1631,7 @@ void CAERadioTrackManager::CheckForPause()
         AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_RADIO_RETUNE_STOP, 0.0f, 1.0f);
         return;
     }
-    // the radio channel's one stream
-    for (int StreamIndex = 0; StreamIndex < 1; StreamIndex++)
-        AEAudioHardware.SetChannelFrequencyScalingFactor(m_nHardwareClientHandle, StreamIndex, fFrequencyScalingFactor);
+    AEAudioHardware.SetStreamFrequencyScalingFactor(fFrequencyScalingFactor);
 }
 
 bool CAERadioTrackManager::IsVehicleRadioActive()

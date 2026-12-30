@@ -1,13 +1,11 @@
 #pragma once
 
 #include "../../Core/Maths/CompressedFloat.h"
-#include "../../Core/Templates/Pool.h"
 #include "../../Core/_types.h"
 #include "CustomPipelinesCommon.h"
 
 #include <string.h>
 
-// the pipeline's ID (GetPipelineID) and its plugins'
 #define CUSTOM_CAR_ENVMAP_PIPE_ID 0x53F2009A
 #define rwID_CUSTOMENVMAPMATPLUGIN 0x253F2FC
 #define rwID_CUSTOMENVMAPATMPLUGIN 0x253F2F4
@@ -20,10 +18,9 @@ struct CustomEnvMapPipeMaterialDiskData
     float fEnvTransSclX;
     float fEnvTransSclY;
     float fShininess;
-    // the file's layout has a 32-bit pointer here, so the record stays 24 bytes on 64-bit
-    uint32 pEnvTexture;
+    uint32 pEnvTexture;            // the file's layout has a 32-bit pointer here, so the record stays 24 bytes on 64-bit
 };
-static_assert(sizeof(CustomEnvMapPipeMaterialDiskData) == 24, "env map plugin record as in the files");
+VALIDATE_SIZE(CustomEnvMapPipeMaterialDiskData, 24);            // env map plugin record as in the files
 
 struct CustomEnvMapPipeMaterialData
 {
@@ -33,7 +30,6 @@ struct CustomEnvMapPipeMaterialData
     CompressedFloat8 cfEnvTransSclY;
     uint8 cfShininess;
     uint8 __pad0;
-    uint16 nCurrentRenderFrame;
     rw::Texture* pEnvTexture;
     float GetfEnvScaleX()
     {
@@ -84,6 +80,7 @@ struct CustomEnvMapPipeAtomicData
     float fOffsetU;
     float fPrevMapPosX;
     float fPrevMapPosY;
+    uint16 nCurrentRenderFrame;
 };
 
 struct CustomSpecMapPipeMaterialDiskData
@@ -98,30 +95,16 @@ struct CustomSpecMapPipeMaterialData
     rw::Texture* pSpecularTexture;
 };
 
-// the pools' sizes
-#define NUM_ENVMAP_PIPE_MATERIAL_DATA 4096
-#define NUM_ENVMAP_PIPE_ATOMIC_DATA 1024
-#define NUM_SPECMAP_PIPE_MATERIAL_DATA 4096
-
-typedef class CPool<CustomEnvMapPipeMaterialData, CustomEnvMapPipeMaterialData> CustomEnvMapPipeMaterialDataPool;
-
-typedef class CPool<CustomEnvMapPipeAtomicData, CustomEnvMapPipeAtomicData> CustomEnvMapPipeAtomicDataPool;
-
-typedef class CPool<CustomSpecMapPipeMaterialData, CustomSpecMapPipeMaterialData> CustomSpecMapPipeMaterialDataPool;
-
 class CCustomCarEnvMapPipeline
 {
     static rwpipe::ObjPipeline* ObjPipeline;
 
 public:
     static int32 ms_envMapPluginOffset;
-    static CustomEnvMapPipeMaterialDataPool* m_gEnvMapPipeMatDataPool;
     static CustomEnvMapPipeMaterialData fakeEnvMapPipeMatData;
-    static float m_EnvMapLightingMult;
+    static thread_local float m_EnvMapLightingMult;
     static int32 ms_envMapAtmPluginOffset;
-    static CustomEnvMapPipeAtomicDataPool* m_gEnvMapPipeAtmDataPool;
     static int32 ms_specularMapPluginOffset;
-    static CustomSpecMapPipeMaterialDataPool* m_gSpecMapPipeMatDataPool;
 
 private:
     static void* pluginEnvMatDestructorCB(void* object, int32 offsetInObject, int32 sizeInObject);
@@ -150,9 +133,7 @@ private:
     static void SetCustomEnvMapPipeMaterialDataDefaults(CustomEnvMapPipeMaterialData* pData);
     static rw::Material* CustomPipeMaterialSetup(rw::Material* pMaterial, void* __unused__);
     static rwpipe::ObjPipeline* CreateCustomObjPipe();
-#ifndef RW_METAL
-    static void CustomPipeRenderCB(rw::Atomic* atomic, rwpipe::InstanceDataHeader* header);
-#endif
+    static void CustomPipeRenderCB(const rwpipe::DrawItem* pItem, rwpipe::InstanceDataHeader* header);
 
 public:
     CCustomCarEnvMapPipeline();
@@ -160,8 +141,7 @@ public:
     static rw::bool32 CreatePipe(bool (*pHasNoExtraPasses)(rw::Atomic*));
     static void DestroyPipe();
     static rw::bool32 RegisterPlugin();
-    static CustomEnvMapPipeAtomicData* AllocEnvMapPipeAtomicData(rw::Atomic* pAtomic);
-    static void SetCustomEnvMapPipeAtomicDataDefaults(CustomEnvMapPipeAtomicData* pData);
+    static CustomEnvMapPipeAtomicData* GetEnvMapPipeAtomicData(rw::Atomic* pAtomic);
     static void SetFxEnvTexture(rw::Material* pMaterial, rw::Texture* fxTexture);
     static rw::Texture* GetFxEnvTexture(rw::Material* pMaterial);
     static float GetFxEnvShininess(rw::Material* pMaterial);
@@ -183,7 +163,5 @@ public:
     static void SetDirtLevel(uint32 dirtLevel);
 };
 
-// the material's slot in the env map plugin
 #define ENVMAPPIPEDATAPTRPTR(_material) ((CustomEnvMapPipeMaterialData**)((uint8*)(_material) + CCustomCarEnvMapPipeline::ms_envMapPluginOffset))
-// the material's data itself
 #define ENVMAPPIPEDATAPTR(_material) (*ENVMAPPIPEDATAPTRPTR(_material))

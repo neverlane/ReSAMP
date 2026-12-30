@@ -1,4 +1,3 @@
-// loadTextureDictionary and loadSprite: a dictionary of the script's own and its sprites
 #include "LuaNatives.h"
 #include "LuaScript.h"
 #include "MoonLoader.h"
@@ -62,7 +61,6 @@ static int loadTextureDictionary(lua_State* L)
     return 1;
 }
 
-// the sprite's id for drawSprite, 0 if there's no dictionary or no free sprite
 static int loadSprite(lua_State* L)
 {
     const char* name = luaL_checkstring(L, 1);

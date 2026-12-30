@@ -6,6 +6,7 @@
 #include "../../Audio/GameAudioEvents.h"
 #include "../../Collision/ColSphere.h"
 #include "../../Core/General.h"
+#include "../../Core/Maths/Maths.h"
 #include "../../Core/Timer.h"
 #include "../../ModelInfo/ModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
@@ -157,7 +158,7 @@ CTaskComplexEvasiveStep::~CTaskComplexEvasiveStep()
 
 float CTaskComplexEvasiveStep::ComputeTargetHeading() const
 {
-    float fTargetHeading = CGeneral::GetRadianAngleBetweenPoints(-m_vMoveDir.x, -m_vMoveDir.y, 0.0f, 0.0f);
+    float fTargetHeading = CMaths::GetRadianAngleBetweenPoints(-m_vMoveDir.x, -m_vMoveDir.y, 0.0f, 0.0f);
     return fTargetHeading;
 }
 
@@ -279,6 +280,7 @@ CTask* CTaskComplexHitPedWithCar::CreateSubTask(const int iSubTaskType)
             switch (m_iPedHitSide)
             {
                 case 0:
+                default:
                     animID = ANIM_STD_HIGHIMPACT_BACK;
                     break;
                 case 2:
@@ -429,7 +431,6 @@ bool CTaskSimpleKillPedWithCar::ProcessPed(CPed* pPed)
     {
         iPedPushDir = KILL_PED_WITH_CAR_PUSH_UP;
         eHitType = WEAPONTYPE_RAMMEDBYCAR;
-        const CMatrix& mat = m_pVehicle->GetMatrix();
         const CVector& vForward = mat.GetForward();
         const CVector& vUp = mat.GetUp();
 
@@ -656,7 +657,7 @@ bool CTaskComplexEvasiveDiveAndGetUp::MakeAbortable(CPed* pPed, const int iPrior
 
 float CTaskComplexEvasiveDiveAndGetUp::ComputeTargetHeading() const
 {
-    float fTargetHeading = CGeneral::GetRadianAngleBetweenPoints(m_vDiveDir.x, m_vDiveDir.y, 0.0f, 0.0f);
+    float fTargetHeading = CMaths::GetRadianAngleBetweenPoints(m_vDiveDir.x, m_vDiveDir.y, 0.0f, 0.0f);
     return fTargetHeading;
 }
 
@@ -670,7 +671,7 @@ CTask* CTaskComplexEvasiveDiveAndGetUp::CreateNextSubTask(CPed* pPed)
             break;
         case CTaskTypes::TASK_SIMPLE_PAUSE:
         {
-            float fHeading = CGeneral::LimitRadianAngle(pPed->m_fCurrentHeading) - (double)HALFPI;
+            float fHeading = CMaths::LimitRadianAngle(pPed->m_fCurrentHeading) - (double)HALFPI;
             pPed->m_fCurrentHeading = fHeading;
             pPed->m_fDesiredHeading = fHeading;
             pNextSubTask = CreateSubTask(CTaskTypes::TASK_SIMPLE_GET_UP);

@@ -20,8 +20,7 @@
 #define MI_ATOMIC_DISPLAY_WET_ONLY 10
 #define MI_WET_ROAD_REFLECTION 0x100
 
-// the upgrade id's bits (VEH_UPGRADE_* or a CAR_* node), MI_UPGRADE_ID_SHIFT up
-#define MI_UPGRADE_ID_MASK 0x7c00
+#define MI_UPGRADE_ID_MASK 0x7c00            // the upgrade id's bits (VEH_UPGRADE_* or a CAR_* node), MI_UPGRADE_ID_SHIFT up
 // SetupVehicleUpgradeFlags' name prefixes, each table ended by a NULL
 #define NUM_UPGRADE_PREFIXES 13
 #define NUM_REPLACEMENT_PREFIXES 8

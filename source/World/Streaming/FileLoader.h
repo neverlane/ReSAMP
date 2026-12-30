@@ -15,7 +15,6 @@ public:
     float quatz;
     float quatw;
     int32 instanceIndex;
-    // aaf.flags
     enum
     {
         FLAG_NONE,
@@ -75,8 +74,8 @@ public:
     static void LoadClumpFile(const char* pFilename);
     static rw::TexDictionary* LoadTexDictionary(const char* pFilename);
     static void AddTexDictionaries(rw::TexDictionary* pMasterTxd, rw::TexDictionary* pTxd);
-    static bool LoadAtomicFile(rw::Stream* pStream, uint32 index);
-    static bool LoadClumpFile(rw::Stream* pStream, uint32 index);
+    static bool SetModelAtomics(rw::Clump* pClump, uint32 index);            // the model gets what was read of its file. false if there's nothing of it in there
+    static void SetModelClump(rw::Clump* pClump, uint32 index);
 
 private:
     static rw::Atomic* FindRelatedModelInfoCB(rw::Atomic* pAtomic, void* data);
@@ -93,7 +92,6 @@ private:
     static void Load2dEffect(const char* pLine);
     static void LoadTXDParent(const char* pLine);
     static void LoadCullZone(const char* pLine);
-    static void LoadOcclusionVolume(const char* pLine, const char* pFilename);
     static void LoadAudioZone(const char* pLine);
 
 public:
@@ -103,5 +101,4 @@ public:
     static void LoadTimeCyclesModifier(const char* pLine);
 };
 
-// a frame name's object name, and whether it's a damage model
 void GetNameAndDamage(const char* pName, char* pObjName, size_t objNameSize, bool& bIsDamageModel);

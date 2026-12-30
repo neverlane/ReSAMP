@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-rw::RWDEVICE::Im2DVertex CSprite2d::maVertices[8];
+thread_local rw::RWDEVICE::Im2DVertex CSprite2d::maVertices[8];
 float CSprite2d::RecipNearClip;
 float CSprite2d::NearScreenZ;
 int32 CSprite2d::nextBufferVertex;

@@ -6,33 +6,27 @@
 #include "../../Renderer/RwStuff/Setup.h"
 #include "../../Renderer/RwStuff/TxdStore.h"
 #include "../../Renderer/Sprite2d.h"
+#include "../Scene/GpuScene.h"
 #include "../Streaming/Streaming.h"
 #include "Object.h"
 #include "ObjectMaterialText.h"
 
+#include <SDL3/SDL_timer.h>
 #include <unordered_map>
 
 #include <string.h>
 #include <vector>
 
+// what a frame spends on new texts
+static const uint64 FRAME_TEXTS_NS = 2000000;
+
 // objects holding any material, looked up from their render
 static std::unordered_map<CObject*, NetObject*> s_objects;
 
-// state the render swap saves, restored after
-struct SavedMaterial
-{
-    rw::Material* pMaterial;
-    rw::Texture* pTexture;
-    rw::RGBA color;
-};
-struct SavedGeometry
-{
-    rw::Geometry* pGeometry;
-    uint32 flags;
-};
-static std::vector<SavedMaterial> s_savedMaterials;
-static std::vector<SavedGeometry> s_savedGeometries;
-static NetObject* s_pRendering;
+// what the thread's object is drawn with, the model's own stay as they are
+static thread_local std::vector<rw::vk::MaterialSwap> s_swaps;
+static thread_local std::vector<rw::Geometry*> s_modulated;
+static thread_local NetObject* s_pRendering;
 
 static bool HasMaterials(NetObject* pNet)
 {
@@ -46,15 +40,17 @@ static void UpdateRegistration(NetObject* pNet)
 {
     if (!pNet->pObject)
         return;
+    CGpuScene::MaterialsChanged(pNet->pObject);
     if (HasMaterials(pNet))
         s_objects[pNet->pObject] = pNet;
     else
         s_objects.erase(pNet->pObject);
 }
 
-static CRGBA ArgbToRGBA(uint32 argb)
+// the server sends a script's argb as abgr, red in the lowest byte
+static CRGBA AbgrToRGBA(uint32 abgr)
 {
-    return CRGBA((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >> 24) & 0xFF);
+    return CRGBA(abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF, (abgr >> 24) & 0xFF);
 }
 
 static void ReleaseTexture(NetObjectMaterial* pMat)
@@ -98,13 +94,16 @@ static void LoadTexture(NetObjectMaterial* pMat)
         if (!CTxdStore::GetTxd(slot))
             return;
     }
-    rw::Texture* pTex = CTxdStore::GetTxd(slot)->find(pMat->szTexture);
+    // as sa-mp reads it, with the reference: the txd's parents are searched too
+    CTxdStore::PushCurrentTxd();
+    CTxdStore::SetCurrentTxd(slot);
+    rw::Texture* pTex = rw::Texture::read(pMat->szTexture, NULL);
+    CTxdStore::PopCurrentTxd();
     if (!pTex)
         return;
     // the ref keeps the txd from being streamed out while the object uses it
     CTxdStore::AddRef(slot);
     pMat->iTxdSlot = slot;
-    pTex->addRef();
     pMat->pTexture = pTex;
 }
 
@@ -129,18 +128,26 @@ static void CreateBlankTexture(NetObjectMaterial* pMat)
     pMat->pTexture->setFilter(rw::Texture::LINEAR);
 }
 
-// sa-mp's ConstructMaterialText, the text texture takes the blank one's place
+// the text texture takes the blank one's place
 static void CreateTextTexture(NetObjectMaterial* pMat)
 {
     int w, h;
-    if (!pMat->pTexture || !CObjectMaterialText::GetMaterialSize(pMat->byteMaterialSize, &w, &h))
+    if (!pMat->pTexture)
         return;
-    rw::Texture* pText = CObjectMaterialText::Create(pMat->szText ? pMat->szText : "", pMat->szFont, pMat->byteFontSize, w, h, pMat->dwFontColor, pMat->dwBackgroundColor,
-                                                     pMat->byteBold, pMat->byteAlignment);
-    if (!pText)
-        return;
+    rw::Texture* pText = NULL;
+    if (CObjectMaterialText::GetMaterialSize(pMat->byteMaterialSize, &w, &h))
+        pText = CObjectMaterialText::Create(pMat->szText ? pMat->szText : "", pMat->szFont, pMat->byteFontSize, w, h, pMat->dwFontColor, pMat->dwBackgroundColor, pMat->byteBold,
+                                            pMat->byteAlignment);
     pMat->pTexture->destroy();
     pMat->pTexture = pText;
+    // it may have been the text before this one
+    if (!pText)
+        CreateBlankTexture(pMat);
+}
+
+bool ObjectMaterialKeepsText(const NetObjectMaterial* pMat)
+{
+    return pMat->byteType == 2 && pMat->pTexture;
 }
 
 void ObjectMaterialApply(NetObject* pNet, NetObjectMaterial* pMat)
@@ -176,10 +183,12 @@ void ObjectMaterialsShutdown() {}
 void ObjectMaterialsPreRender()
 {
     CRenderZone zone("ObjectMaterialsPreRender");
+    const uint64 nStart = SDL_GetTicksNS();
     for (auto& it : s_objects)
     {
         NetObject* pNet = it.second;
-        // only streamed in objects get their text, as sa-mp's ConstructMaterialText
+        // only streamed in objects get their text, as sa-mp's ConstructMaterialText. many come at once, the rest of them wait
+        // blank for the next frames
         if (!pNet->pObject || !pNet->pObject->m_pRwObject)
             continue;
         for (int i = 0; i < MAX_OBJECT_MATERIALS; i++)
@@ -188,13 +197,15 @@ void ObjectMaterialsPreRender()
             if (pMat->byteType != 2 || pMat->bTextDrawn)
                 continue;
             CreateTextTexture(pMat);
+            CGpuScene::MaterialsChanged(pNet->pObject);
             // the attempt counts even when it made nothing
             pMat->bTextDrawn = true;
+            if (SDL_GetTicksNS() - nStart > FRAME_TEXTS_NS)
+                return;
         }
     }
 }
 
-// swaps one atomic's materials for the object's overrides
 static rw::Atomic* SwapAtomicMaterials(rw::Atomic* pAtomic, void* data)
 {
     NetObject* pNet = (NetObject*)data;
@@ -209,30 +220,19 @@ static rw::Atomic* SwapAtomicMaterials(rw::Atomic* pAtomic, void* data)
         if (!pMat->byteType)
             continue;
         rw::Material* pMaterial = pGeometry->matList.materials[i];
-        SavedMaterial saved = {pMaterial, pMaterial->texture, *(&pMaterial->color)};
-        // as the car plate swap, the extra ref keeps the original alive while it is out of the material
-        if (saved.pTexture)
-            saved.pTexture->addRef();
-        s_savedMaterials.push_back(saved);
-        if (pMat->pTexture)
-            pMaterial->setTexture(pMat->pTexture);
+        rw::vk::MaterialSwap swap = {pMaterial, pMat->pTexture ? pMat->pTexture : pMaterial->texture, pMaterial->color, pMaterial->surfaceProps};
         // an alpha-0 colour (servers send 00ffffff and the like) leaves the material as it is, sa-mp shows these
         if (pMat->byteType == 1 && (pMat->dwColor >> 24))
         {
-            CRGBA col = ArgbToRGBA(pMat->dwColor);
-            rw::RGBA rgba = {col.red, col.green, col.blue, col.alpha};
-            pMaterial->color = rgba;
+            CRGBA col = AbgrToRGBA(pMat->dwColor);
+            swap.color = {col.red, col.green, col.blue, col.alpha};
             bColour = true;
         }
+        s_swaps.push_back(swap);
     }
+    // prelit stays, the colour multiplies it
     if (bColour)
-    {
-        SavedGeometry saved = {pGeometry, pGeometry->flags};
-        s_savedGeometries.push_back(saved);
-        // prelit stays, librw picks the vertex layout when it first instances the shared geometry, so
-        // a cleared flag there drops prelight for every user of the model and leaves it unlit, the colour multiplies it
-        pGeometry->flags = saved.flags | rw::Geometry::MODULATE;
-    }
+        s_modulated.push_back(pGeometry);
     return pAtomic;
 }
 
@@ -252,6 +252,10 @@ bool ObjectMaterialRenderBegin(CObject* pObject)
     }
     else
         SwapAtomicMaterials((rw::Atomic*)pObject->m_pRwObject, s_pRendering);
+    rw::vk::drawSwaps.materials = s_swaps.data();
+    rw::vk::drawSwaps.numMaterials = (int32)s_swaps.size();
+    rw::vk::drawSwaps.modulated = s_modulated.data();
+    rw::vk::drawSwaps.numModulated = (int32)s_modulated.size();
     return true;
 }
 
@@ -262,17 +266,9 @@ bool ObjectHasMaterials(CObject* pObject)
 
 void ObjectMaterialRenderEnd(CObject* pObject)
 {
-    for (size_t i = s_savedMaterials.size(); i-- > 0;)
-    {
-        SavedMaterial& saved = s_savedMaterials[i];
-        saved.pMaterial->setTexture(saved.pTexture);
-        if (saved.pTexture)
-            saved.pTexture->destroy();
-        saved.pMaterial->color = saved.color;
-    }
-    for (size_t i = s_savedGeometries.size(); i-- > 0;)
-        s_savedGeometries[i].pGeometry->flags = s_savedGeometries[i].flags;
-    s_savedMaterials.clear();
-    s_savedGeometries.clear();
+    rw::vk::drawSwaps.numMaterials = 0;
+    rw::vk::drawSwaps.numModulated = 0;
+    s_swaps.clear();
+    s_modulated.clear();
     s_pRendering = nullptr;
 }

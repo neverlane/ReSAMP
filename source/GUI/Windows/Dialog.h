@@ -18,10 +18,8 @@ enum
     DIALOG_STYLE_TABLIST_HEADERS = 5
 };
 
-// sends RPC_DialogResponse, set by the netcode
-typedef void (*DialogResponseProc)(uint16 id, uint8 button, uint16 listItem, const char* input);
+typedef void (*DialogResponseProc)(uint16 id, uint8 button, uint16 listItem, const char* input);            // sends RPC_DialogResponse, set by the netcode
 
-// samp's server dialog on the shared server CDXUTDialog: caption, text, ime input or list, two buttons
 class CDialog
 {
 public:
@@ -33,15 +31,13 @@ public:
     int m_nType, m_nId;
     char* m_szText;
     int m_nTextWidth, m_nTextHeight;
-    // utf-8, the sizes hold samp's lengths in characters
-    char m_szTitle[64 * UTF8_MAX_CHAR + 1];
+    char m_szTitle[64 * UTF8_MAX_CHAR + 1];            // utf-8, the sizes hold samp's lengths in characters
     bool m_bServerSide;
     int m_nColumnCount;
     char m_szColumnTitles[4][128 * UTF8_MAX_CHAR + 1];
     int m_nColumnWidths[4];
     DialogResponseProc m_pResponseProc;
-    // a client side dialog's (sampfuncs' show_dialog)
-    DialogResponseProc m_pClientResponseProc;
+    DialogResponseProc m_pClientResponseProc;            // a client side dialog's (sampfuncs' show_dialog)
 
     CDialog();
     ~CDialog();
@@ -49,14 +45,12 @@ public:
     void ResetDialogControls(CDXUTDialog* dialog);
     void Show(int id, int type, const char* title, const char* text, const char* button1, const char* button2, bool serverSide);
     void Hide();
-    // samp's response: 1 for the first button, 0 for the second or escape
-    void Close(char response);
-    // the server dialog's part of samp's wndproc, true when consumed
-    bool MsgProc(UINT message, WPARAM wparam, LPARAM lparam);
-    // an ime composition runs in the input
-    bool IsInputHidden();
+    void Close(char response);                                           // samp's response: 1 for the first button, 0 for the second or escape
+    bool MsgProc(UINT message, WPARAM wparam, LPARAM lparam);            // the server dialog's part of samp's wndproc, true when consumed
+    bool IsInputHidden();                                                // an ime composition runs in the input
     void Draw();
     void Recalc();
+    void ResetFonts();            // an open one measured again with new fonts, what's typed or selected stays
     RECT* GetRect(RECT* rect);
     bool IsActive()
     {
@@ -72,10 +66,10 @@ public:
     }
 
 private:
+    void MeasureContent();
     int GetTextWidth(const char* text);
     int GetFontHeight();
-    // limit counts characters, output holds limit * UTF8_MAX_CHAR + 1 bytes
-    const char* CopyColumn(const char* text, char* output, int limit);
+    const char* CopyColumn(const char* text, char* output, int limit);            // limit counts characters, output holds limit * UTF8_MAX_CHAR + 1 bytes
     const char* CopyLine(const char* text, char* output, int limit);
     bool PopulateList(const char* text, SIZE* size);
     int PopulateTable(const char* text, SIZE* size, bool header);

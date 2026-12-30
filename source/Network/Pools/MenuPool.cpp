@@ -5,6 +5,7 @@
 #include "../../Peds/Input/Pad.h"
 #include "../../Renderer/ScreenScale.h"
 #include "../NetGame.h"
+#include "../Transport/NetSend.h"
 
 #include <tracy/Tracy.hpp>
 
@@ -153,7 +154,6 @@ void CMenuPool::HideMenu(uint8 byteMenuID)
 {
     if (!GetSlotState(byteMenuID) || m_byteCurrentMenu == MAX_MENUS)
         return;
-    // COMMAND_DELETE_MENU
     if (m_iEngineMenu >= 0)
         CMenuSystem::SwitchOffMenu(m_iEngineMenu);
     m_iEngineMenu = -1;
@@ -170,23 +170,19 @@ void CMenuPool::Process()
     CPad* pPad = CPad::GetPad(0);
     if (pPad->ButtonCrossJustDown())
     {
-        // CMenu::GetActiveRow, COMMAND_GET_MENU_ITEM_SELECTED for an interactive menu
         uint8 row = 0xFF;
         if (pMenu && pMenu->interaction.bMenu && m_iEngineMenu >= 0)
             row = (uint8)CMenuSystem::CheckForSelected(m_iEngineMenu);
         if (row != 0xFF)
         {
             m_bPendingClose = true;
-            RakNet::BitStream bs;
-            bs.Write(row);
-            pNetGame->GetRakClient()->RPC(&RPC_MenuSelect, &bs, HIGH_PRIORITY, RELIABLE, 0, false);
+            CNetSend::MenuSelect(row);
         }
     }
     else if (pPad->ButtonTriangleJustDown())
     {
         m_bPendingClose = true;
-        RakNet::BitStream bs;
-        pNetGame->GetRakClient()->RPC(&RPC_MenuQuit, &bs, HIGH_PRIORITY, RELIABLE, 0, false);
+        CNetSend::MenuQuit();
     }
     else if (m_bPendingClose)
     {

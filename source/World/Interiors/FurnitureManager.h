@@ -7,9 +7,7 @@
 class CEntity;
 class Furniture_c;
 
-// the furniture subgroups of each furniture group (an eInteriorType: IT_SHOP's, IT_OFFICE's...), as
-// FurnitureManager_c::GetSubGroupId reads them from furnitur.dat; _L, _R, _M: left, right,
-// middle
+// the numbers are furnitur.dat's; _L, _R, _M: left, right, middle
 #define SHOP_UNIT1_L 0
 #define SHOP_UNIT1_R 1
 #define SHOP_UNIT1_M 2
@@ -67,7 +65,6 @@ class Furniture_c;
 #define MISC_MAGAZINES 5
 #define MISC_CLOTHES 6
 
-// the furniture entities FurnitureManager_c has room for, and the subgroup and furniture stores furnitur.dat fills
 #define MAX_FURNITURE_ENTITIES 512
 #define MAX_FURNITURE_SUBGROUPS 128
 #define MAX_FURNITURE 256
@@ -135,7 +132,6 @@ public:
     int32 GetSubGroupId(char* subGroupString);
 };
 
-// defined in FurnitureManager.cpp
 extern FurnitureManager_c g_furnitureMan;
 extern uint16 g_currSubGroupId;
 extern FurnitureSubGroup_c g_subGroupStore[MAX_FURNITURE_SUBGROUPS];

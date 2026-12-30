@@ -21,18 +21,18 @@
 #include "../../ModelInfo/PedModelInfo.h"
 #include "../../ModelInfo/VehicleModelInfo.h"
 #include "../../Renderer/RwStuff/Handy.h"
-#include "../../Renderer/World/Effects/FxManager.h"
-#include "../../Renderer/World/Effects/FxSystem.h"
-#include "../../Renderer/World/PointLights.h"
-#include "../../Renderer/World/RtShadows.h"
-#include "../../Renderer/World/Shadows.h"
-#include "../../Renderer/World/VisibilityPlugins.h"
 #include "../../Vehicles/Vehicle.h"
 #include "../../Weapons/Weapon.h"
 #include "../../Weapons/WeaponInfo.h"
 #include "../../World/Camera/Camera.h"
 #include "../../World/Game.h"
 #include "../../World/Pickups.h"
+#include "../../World/Scene/Effects/FxManager.h"
+#include "../../World/Scene/Effects/FxSystem.h"
+#include "../../World/Scene/PointLights.h"
+#include "../../World/Scene/RtShadows.h"
+#include "../../World/Scene/Shadows.h"
+#include "../../World/Scene/VisibilityPlugins.h"
 #include "../../World/Sector.h"
 #include "../../World/Streaming/Streaming.h"
 #include "../../World/World.h"
@@ -65,20 +65,9 @@ const float CTaskSimpleFall::ms_fFallingLoopEnd = 0.667f;
 // the player's shortened pause (ms)
 static const uint32 MAX_PLAYER_DOWNTIME = 500;
 
-int CTaskSimpleInAir::ms_iNumStuckFallingFramesBeforeQuitting = 10;
-float CTaskSimpleInAir::ms_fMaxStuckVelocity = -0.05f;
-
 static TweakFloat IN_AIR_PUSH_FRAC = 0.5f;
 static TweakFloat IN_AIR_FALLTODEATH_ANIMSTART_VEL = 0.0f;
 static TweakFloat IN_AIR_PRETEND_GRAB_UP_FORCE = 0.35f;
-
-float CTaskComplexFallToDeath::ms_NearEdgeDist = 1.5f;
-float CTaskComplexFallToDeath::ms_FallVerticalDistance = 4.0f;
-float CTaskComplexFallToDeath::ms_PedChestHeightOffset = 0.375f;
-float CTaskComplexFallToDeath::ms_PedShinHeightOffset = 0.5f;
-float CTaskComplexFallToDeath::ms_NoRailingVerticalForce = 4.5f;
-float CTaskComplexFallToDeath::ms_OverRailingVerticalForce = 9.0f;
-float CTaskComplexFallToDeath::ms_LateralForceMagnitude = 6.0f;
 
 const float CTaskSimpleJump::ms_fMinJumpSpeed = 0.1f;
 const float CTaskSimpleJump::ms_fRunJumpSpeed = 0.17f;
@@ -90,16 +79,6 @@ CColModel CTaskSimpleClimb::ms_ClimbColModel;
 CColModel CTaskSimpleClimb::ms_StandupColModel;
 CColModel CTaskSimpleClimb::ms_VaultColModel;
 CColModel CTaskSimpleClimb::ms_FindEdgeColModel;
-
-float CTaskSimpleClimb::ms_fHangingOffsetHorz = -0.4f;
-float CTaskSimpleClimb::ms_fHangingOffsetVert = -1.1f;
-float CTaskSimpleClimb::ms_fAtEdgeOffsetHorz = -0.4f;
-float CTaskSimpleClimb::ms_fAtEdgeOffsetVert = 0.0f;
-float CTaskSimpleClimb::ms_fStandUpOffsetHorz = 0.15f;
-float CTaskSimpleClimb::ms_fStandUpOffsetVert = 1.0f;
-float CTaskSimpleClimb::ms_fVaultOffsetHorz = 0.5f;
-float CTaskSimpleClimb::ms_fVaultOffsetVert = 0.0f;
-float CTaskSimpleClimb::ms_fMinForStretchGrab = 1.4f;
 
 // ray traced lights: the jetpack's flames' light, how far down the flames from the nozzles, past the feet when they
 // point down: between the legs they'd throw huge shadows to the sides. its range idling and thrusting, its colour at
@@ -125,18 +104,8 @@ static TweakFloat CLIMB_VAULT_DROP_STICK_X_RATE = -0.05f;
 static TweakFloat CLIMB_VAULT_DROP_STICK_X_CAP = -0.05f;
 static TweakFloat CLIMB_HOLD_IDLE_BETA_RATE = 0.02f;
 
-float CTaskSimpleJetPack::THRUST_NOMINAL = 0.8f;
-float CTaskSimpleJetPack::THRUST_FULL = 0.6f;
-float CTaskSimpleJetPack::THRUST_STRAFE = 0.3f;
-float CTaskSimpleJetPack::THRUST_STOP = 0.5f;
 float CTaskSimpleJetPack::THRUST_MAX_ANGLE = DEGTORAD(75.0f);
-float CTaskSimpleJetPack::THRUST_MOVE_DAMPING = 0.02f;
-float CTaskSimpleJetPack::JETPACK_TURN_RATE = -0.05f;
-float CTaskSimpleJetPack::JETPACK_ANGLE_RATE = 0.9f;
 float CTaskSimpleJetPack::LEG_SWING_MAX_ANGLE = DEGTORAD(45.0f);
-float CTaskSimpleJetPack::LEG_SWING_DELTA_V_MULT = -0.2f;
-float CTaskSimpleJetPack::LEG_SWING_GRAVITY_MULT = 0.01f;
-float CTaskSimpleJetPack::LEG_SWING_DAMP_FRAC = 0.98f;
 rw::V3d JETPACK_POS_OFFSET = {0.1f, 0.08f, 0.0f};
 rw::V3d JETPACK_ROT_AXIS = {0.0f, 1.0f, 0.0f};
 
@@ -228,7 +197,7 @@ bool CTaskSimpleGetUp::StartAnim(CPed* pPed)
              ((CVehicle*)pPed->m_pNOCollisionVehicle)->GetBaseVehicleType() != VEHICLE_TYPE_BIKE &&
              ((CVehicle*)pPed->m_pNOCollisionVehicle)->GetVehicleType() != VEHICLE_TYPE_QUADBIKE && IsVehiclePointerValid((CVehicle*)pPed->m_pNOCollisionVehicle))
     {
-        if (((CTimer::m_FrameCounter + pPed->RandomSeed + GETUP_CAR_TEST_FRAME_OFFSET) & GETUP_CAR_TEST_FRAME_MASK) == 0)
+        if (((pPed->GetTickFrame() + pPed->RandomSeed + GETUP_CAR_TEST_FRAME_OFFSET) & GETUP_CAR_TEST_FRAME_MASK) == 0)
         {
             if (CCollision::ProcessColModels(pPed->GetMatrix(), CModelInfo::GetColModel(pPed->m_nModelIndex), pPed->m_pNOCollisionVehicle->GetMatrix(),
                                              CModelInfo::GetColModel(pPed->m_pNOCollisionVehicle->GetModelIndex()), aTempPedColPts, NULL, NULL, false) > 0)
@@ -2367,7 +2336,7 @@ CEntity* CTaskSimpleClimb::ScanToGrabSectorList(CPtrList& list, CPed* pPed, CVec
                             {
                                 if (pEntity->GetIsTypeVehicle() && nNoOfSpheres > -1)
                                     pEntity->GetColModel().GetCollisionData()->m_nNoOfSpheres = nNoOfSpheres;
-                                return (CEntity*)1; // something is in the way: a sentinel, not an entity
+                                return (CEntity*)1;            // something is in the way: a sentinel, not an entity
                             }
                         }
                     }
@@ -2632,8 +2601,9 @@ void CTaskSimpleJetPack::ProcessControlInput(CPlayerPed* pPlayerPed)
     {
         vec2DStickVector = vec2DStickVector / PAD_STICK_RANGE;
 
-        CVector vecCamFront = TheCamera.Cams[TheCamera.ActiveCam].Front;
-        if (TheCamera.GetLookDirection() != LOOKING_FORWARD)
+        const SPlayerAim aim = pPlayerPed->GetAim();
+        CVector vecCamFront = aim.vecFront;
+        if (aim.nLookDirection != LOOKING_FORWARD)
             vecCamFront *= -1.0f;
 
         pPlayerPed->m_fDesiredHeading = CMaths::ATan2(-vecCamFront.x, vecCamFront.y);
@@ -2668,9 +2638,9 @@ void CTaskSimpleJetPack::ProcessControlInput(CPlayerPed* pPlayerPed)
     }
     else if (moveBlendRatio > 0.0f)
     {
-        float fStickAngle = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2DStickVector.x, vec2DStickVector.y);
-        fStickAngle = fStickAngle - TheCamera.Orientation;
-        pPlayerPed->m_fDesiredHeading = CGeneral::LimitRadianAngle(fStickAngle);
+        float fStickAngle = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -vec2DStickVector.x, vec2DStickVector.y);
+        fStickAngle = fStickAngle - pPlayerPed->GetAim().fOrientation;
+        pPlayerPed->m_fDesiredHeading = CMaths::LimitRadianAngle(fStickAngle);
 
         m_fThrustAngle = THRUST_MAX_ANGLE * moveBlendRatio * (-JETPACK_STICK_THRUST_ANGLE_FRAC * JETPACK_BLEND_RATIO_TO_STICK);
     }
@@ -2793,8 +2763,9 @@ void CTaskSimpleJetPack::ProcessThrust(CPed* pPed)
             if (vecForce.z > JETPACK_LIMIT_Z_VEC)
                 vecForce.z = JETPACK_LIMIT_Z_VEC;
 
+            // the ground is under our camera, a remote player has its own limit
             float fThrustLimit = 1.0f;
-            if (pPed->GetPosition().z > TheCamera.CalculateGroundHeight(2) + JETPACK_HEIGHT_LIMIT_ABOVE_GROUND)
+            if (!pPed->IsRemotePlayer() && pPed->GetPosition().z > TheCamera.CalculateGroundHeight(2) + JETPACK_HEIGHT_LIMIT_ABOVE_GROUND)
                 fThrustLimit =
                     CMaths::Max(0.0f, (pPed->GetPosition().z - (TheCamera.CalculateGroundHeight(2) + JETPACK_HEIGHT_LIMIT_ABOVE_GROUND)) / -JETPACK_HEIGHT_LIMIT_FADE + 1.0f);
 
@@ -2868,15 +2839,17 @@ void CTaskSimpleJetPack::ApplyRollAndPitch(CPed* pPed)
 void CTaskSimpleJetPack::RenderJetPack(CPed* pPed)
 {
     if (PlaceJetPack(pPed))
-    {
         m_pJetPackClump->render();
 
+    m_fOldHeading = pPed->m_fCurrentHeading;
+}
+
+void CTaskSimpleJetPack::UpdateJetPackEffect(CPed* pPed)
+{
+    if (PlaceJetPack(pPed))
         DoJetPackEffect(pPed);
-    }
     else
         StopJetPackEffect();
-
-    m_fOldHeading = pPed->m_fCurrentHeading;
 }
 
 // the jetpack on the ped's back with its nozzles turned, null when it has none
@@ -3175,9 +3148,9 @@ CTask* CTaskComplexStuckInAir::ControlSubTask(CPed* pPed)
                     float fStickY = pPad->GetPedWalkUpDown();
                     if (CMaths::Abs(fStickX) > 0.0f || CMaths::Abs(fStickY) > 0.0f)
                     {
-                        float fNewHeading = CGeneral::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY);
-                        fNewHeading -= TheCamera.Orientation;
-                        fNewHeading = CGeneral::LimitRadianAngle(fNewHeading);
+                        float fNewHeading = CMaths::GetRadianAngleBetweenPoints(0.0f, 0.0f, -fStickX, fStickY);
+                        fNewHeading -= pPed->GetAim().fOrientation;
+                        fNewHeading = CMaths::LimitRadianAngle(fNewHeading);
                         pPed->m_fDesiredHeading = fNewHeading;
                     }
 

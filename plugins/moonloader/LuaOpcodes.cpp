@@ -1,4 +1,3 @@
-// the natives over script commands: each runs its command through the interpreter, as the original does
 #include "LuaNatives.h"
 #include "LuaScript.h"
 #include "MoonLoader.h"
@@ -25,7 +24,6 @@ static const SScriptNative s_aNatives[] = {
 #include "ScriptNatives.inc"
 };
 
-// each lua script's own thread for the commands
 static std::unordered_map<int32_t, IScriptThread*> ms_threads;
 
 static IScriptThread* GetThread(CLuaScript* pScript)
@@ -72,7 +70,6 @@ struct SNativeCall
     }
 
     std::vector<ReSAMPArg> args;
-    // the copies and buffers it hands out by address
     std::vector<uint32> allocations;
 };
 
@@ -112,7 +109,6 @@ static void WriteInput(lua_State* L, SNativeCall& call, char type, int index)
             call.args.push_back(StringArg(text ? text : "", length));
             break;
         }
-        // by address, as the original passes its pointer
         case 'p':
         {
             size_t length = 0;
@@ -134,7 +130,6 @@ static void WriteInput(lua_State* L, SNativeCall& call, char type, int index)
     }
 }
 
-// a value of any type: whole numbers as ints, the rest as floats
 static void WriteAny(lua_State* L, SNativeCall& call, int index)
 {
     switch (lua_type(L, index))
@@ -177,7 +172,6 @@ static int RunNative(lua_State* L, const SScriptNative* pNative, IScriptThread* 
 {
     const char* slots = pNative->slots;
     SNativeCall call;
-    // the outputs' places, a slot has one at most
     std::vector<UResult> results(strlen(slots));
     uint32 aBuffers[8] = {};
     int numBuffers = 0;
@@ -209,7 +203,6 @@ static int RunNative(lua_State* L, const SScriptNative* pNative, IScriptThread* 
                     WriteAny(L, call, index);
                     break;
                 }
-                // a table's values as the new thread's locals
                 if (lua_istable(L, index))
                 {
                     lua_pushnil(L);
